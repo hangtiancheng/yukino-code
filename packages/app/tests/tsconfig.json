@@ -1,0 +1,18 @@
+{
+  "extends": "../tsconfig.web.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "../playwright.config.ts",
+    "**/*.ts",
+    "**/*.d.ts",
+    "../src/preload/*.d.ts",
+    "@shared/**/*",
+    "@main/**/*",
+    "../src/renderer/src/lib/**/*"
+  ]
+}

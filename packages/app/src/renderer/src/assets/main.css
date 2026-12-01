@@ -1,0 +1,433 @@
+@import "tailwindcss";
+@import "@catppuccin/tailwindcss/mocha.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Streamdown ships Tailwind utilities (incl. shiki light/dark token classes)
+ * inside node_modules, which Tailwind v4 does not scan automatically. */
+@source "../../../../../../node_modules/streamdown/dist/*.js";
+@source "../../../../../../node_modules/@streamdown/code/dist/*.js";
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant mac (&:where(html[data-platform="mac"] *));
+
+@theme inline {
+  --color-success: var(--success);
+  --color-scrim: var(--scrim);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-sans:
+    "Aptos", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  --animate-status-pulse: status-pulse 1.6s ease-in-out infinite;
+
+  @keyframes status-pulse {
+    50% {
+      box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 5%, transparent);
+    }
+  }
+}
+
+:root {
+  @apply scheme-light;
+  --radius: 0.625rem;
+  --scrim: color-mix(in srgb, var(--catppuccin-color-crust) 65%, #000000);
+  --background: var(--catppuccin-color-base);
+  --foreground: var(--catppuccin-color-text);
+  --card: #fafafd;
+  --card-foreground: var(--catppuccin-color-text);
+  --popover: var(--card);
+  --popover-foreground: var(--catppuccin-color-text);
+  --primary: var(--catppuccin-color-mauve);
+  --primary-foreground: var(--catppuccin-color-base);
+  --secondary: var(--catppuccin-color-surface0);
+  --secondary-foreground: var(--catppuccin-color-text);
+  --muted: var(--catppuccin-color-mantle);
+  --muted-foreground: var(--catppuccin-color-subtext1);
+  --accent: color-mix(
+    in srgb,
+    var(--catppuccin-color-mauve) 12%,
+    var(--background)
+  );
+  --accent-foreground: color-mix(
+    in srgb,
+    var(--catppuccin-color-mauve) 90%,
+    var(--foreground)
+  );
+  --destructive: color-mix(
+    in srgb,
+    var(--catppuccin-color-red) 90%,
+    var(--foreground)
+  );
+  --destructive-foreground: var(--catppuccin-color-base);
+  --warning: color-mix(
+    in srgb,
+    var(--catppuccin-color-yellow) 30%,
+    var(--foreground)
+  );
+  --warning-foreground: var(--catppuccin-color-text);
+  --border: var(--catppuccin-color-surface0);
+  --input: var(--catppuccin-color-surface1);
+  --ring: var(--catppuccin-color-mauve);
+  --sidebar: var(--catppuccin-color-mantle);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --success: color-mix(
+    in srgb,
+    var(--catppuccin-color-green) 40%,
+    var(--foreground)
+  );
+  --chart-1: var(--catppuccin-color-mauve);
+  --chart-2: var(--catppuccin-color-blue);
+  --chart-3: var(--catppuccin-color-teal);
+  --chart-4: var(--catppuccin-color-peach);
+  --chart-5: var(--catppuccin-color-pink);
+  --chrome: var(--catppuccin-color-mantle);
+  --explorer: color-mix(in srgb, var(--card) 32%, var(--catppuccin-color-base));
+  --workspace-shadow: 0 5px 16px
+    color-mix(in srgb, var(--foreground) 8%, transparent);
+  --dialog-shadow: 0 24px 80px color-mix(in srgb, var(--scrim) 24%, transparent);
+}
+.dark {
+  @apply scheme-dark;
+  --card: var(--catppuccin-color-base);
+  --popover: var(--catppuccin-color-mantle);
+  --explorer: color-mix(in srgb, var(--card) 42%, var(--chrome));
+  --accent-foreground: var(--catppuccin-color-mauve);
+  --destructive: var(--catppuccin-color-red);
+  --warning: var(--catppuccin-color-yellow);
+  --success: var(--catppuccin-color-green);
+  --workspace-shadow: 0 8px 24px
+    color-mix(in srgb, var(--catppuccin-color-crust) 65%, transparent);
+  --dialog-shadow: 0 24px 80px color-mix(in srgb, var(--scrim) 65%, transparent);
+}
+
+.window-frame[data-window-mode="normal"]::after {
+  @apply pointer-events-none fixed inset-0 z-[60] rounded-[10px] border border-[color-mix(in_srgb,var(--primary)_26%,var(--border))] content-[''];
+}
+
+.window-titlebar {
+  @apply flex h-9 shrink-0 items-center justify-between gap-3 border-b border-b-[color-mix(in_srgb,var(--primary)_12%,var(--border))] bg-[color-mix(in_srgb,var(--chrome)_75%,var(--card))] pr-2 pl-3.5 select-none [-webkit-app-region:drag];
+}
+
+.window-brand {
+  @apply flex items-center gap-1.5 text-xs font-semibold;
+}
+
+.window-brand > svg {
+  @apply text-primary size-4;
+}
+
+.window-controls {
+  @apply flex items-center gap-0.5 [-webkit-app-region:no-drag];
+}
+
+.window-controls > button {
+  @apply text-muted-foreground hover:bg-accent hover:text-accent-foreground grid h-6 w-8 place-items-center rounded-md outline-offset-0 transition-colors;
+}
+
+.window-controls > button > svg {
+  @apply size-3.5;
+}
+
+.window-controls > .window-close:hover {
+  @apply bg-destructive/14 text-destructive;
+}
+
+.workspace-toolbar {
+  @apply bg-(--chrome);
+}
+
+.workspace-conversation,
+.editor-workspace {
+  @apply bg-card;
+}
+
+.project-picker {
+  @apply hover:bg-accent hover:text-accent-foreground flex max-w-[32%] min-w-0 shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors;
+}
+
+.session-row {
+  @apply hover:bg-accent/60 my-0.5 flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left shadow-[inset_0_0_0_1px_transparent] transition-colors;
+}
+
+.session-row[aria-current] {
+  @apply bg-accent text-accent-foreground shadow-[inset_2px_0_var(--primary)];
+}
+
+.conversation-heading,
+.editor-heading {
+  @apply flex h-12 min-w-0 shrink-0 items-center gap-2 border-b bg-[color-mix(in_srgb,var(--card)_70%,var(--chrome))] px-4 text-xs;
+}
+
+.conversation-heading {
+  @apply justify-between;
+}
+
+.conversation-start {
+  @apply relative grid min-h-0 flex-1 place-items-center overflow-y-auto px-5 py-6 sm:px-7;
+}
+
+.conversation-start::before {
+  @apply pointer-events-none absolute inset-0 [background-image:radial-gradient(circle,color-mix(in_srgb,var(--muted-foreground)_27%,transparent)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_60%_70%_at_50%_32%,black,transparent_82%)] [background-size:21px_21px] content-[''];
+}
+
+.conversation-welcome {
+  @apply relative flex w-full max-w-100 flex-col items-start rounded-2xl bg-[color-mix(in_srgb,var(--card)_91%,transparent)] px-4 py-7 sm:px-7;
+}
+
+.welcome-mark {
+  @apply bg-accent mb-6 grid size-[72px] place-items-center rounded-2xl border border-[color-mix(in_srgb,var(--primary)_24%,var(--border))] shadow-[inset_0_0_0_5px_color-mix(in_srgb,var(--card)_60%,transparent)];
+}
+
+.composer-frame {
+  @apply bg-card relative min-w-0 rounded-[14px] border border-[color-mix(in_srgb,var(--primary)_18%,var(--border))] shadow-[var(--workspace-shadow)] transition-[border-color,box-shadow];
+}
+
+.composer-frame:focus-within {
+  @apply border-ring shadow-[0_0_0_3px_color-mix(in_srgb,var(--ring)_10%,transparent)];
+}
+
+.workbench-tile {
+  @apply bg-(--explorer) transition-[border-color,background-color] duration-150;
+}
+
+.workbench-tile:hover {
+  @apply bg-accent border-[color-mix(in_srgb,var(--primary)_38%,var(--border))];
+}
+
+.workspace-divider {
+  @apply bg-border z-5 w-px shrink-0 touch-none outline-none;
+}
+
+.workspace-divider:is(
+  :hover,
+  :focus-visible,
+  [data-separator="hover"],
+  [data-separator="active"]
+) {
+  @apply bg-accent-foreground shadow-[0_0_0_1px_var(--accent-foreground)];
+}
+
+.terminal-divider {
+  @apply h-px w-full;
+}
+
+.session-divider {
+  @apply absolute inset-y-0 right-0 cursor-col-resize select-none;
+}
+
+.session-divider::before {
+  @apply absolute inset-y-0 right-0 -left-2 content-[''];
+}
+
+.file-explorer {
+  @apply flex h-full min-w-0 flex-col bg-(--explorer);
+}
+
+.explorer-project {
+  @apply flex h-10 shrink-0 items-center gap-2 px-3.5 text-xs font-semibold;
+}
+
+.explorer-views {
+  @apply mx-2 mb-1.5 flex shrink-0 gap-0.5 rounded-md border bg-[color-mix(in_srgb,var(--chrome)_80%,var(--explorer))] p-0.5;
+}
+
+.explorer-views button {
+  @apply text-muted-foreground flex min-w-0 flex-1 items-center justify-center gap-1 rounded-sm px-1 py-[3px] text-[11px] leading-4 font-medium outline-offset-0;
+}
+
+.explorer-views button:is(:hover, [aria-pressed="true"]) {
+  @apply text-foreground bg-card;
+}
+
+.explorer-views button[aria-pressed="true"] {
+  @apply shadow-[0_1px_3px_color-mix(in_srgb,var(--foreground)_14%,transparent)];
+}
+
+.explorer-views button > span {
+  @apply text-accent-foreground min-w-0 truncate text-[10px];
+}
+
+.file-list {
+  @apply min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 pb-2;
+}
+
+.file-row {
+  @apply hover:bg-accent/60 flex h-[23px] w-full min-w-0 items-center gap-1.5 rounded-[5px] px-2 text-left text-[12px] outline-offset-[-2px];
+}
+
+.file-row[aria-current] {
+  @apply bg-accent text-accent-foreground shadow-[inset_2px_0_var(--primary)];
+}
+
+.file-icon {
+  --vscode-ctp-blue: var(--catppuccin-color-blue);
+  --vscode-ctp-green: var(--catppuccin-color-green);
+  --vscode-ctp-maroon: var(--catppuccin-color-maroon);
+  --vscode-ctp-mauve: var(--catppuccin-color-mauve);
+  --vscode-ctp-overlay1: var(--catppuccin-color-overlay1);
+  --vscode-ctp-peach: var(--catppuccin-color-peach);
+  --vscode-ctp-pink: var(--catppuccin-color-pink);
+  --vscode-ctp-red: var(--catppuccin-color-red);
+  --vscode-ctp-rosewater: var(--catppuccin-color-rosewater);
+  --vscode-ctp-sapphire: var(--catppuccin-color-sapphire);
+  --vscode-ctp-sky: var(--catppuccin-color-sky);
+  --vscode-ctp-teal: var(--catppuccin-color-teal);
+  --vscode-ctp-text: var(--catppuccin-color-text);
+  --vscode-ctp-yellow: var(--catppuccin-color-yellow);
+}
+
+.explorer-empty {
+  @apply text-muted-foreground px-2.5 py-2 text-xs;
+}
+
+.explorer-footer,
+.editor-status {
+  @apply text-muted-foreground flex h-7 min-w-0 shrink-0 items-center gap-2 border-t bg-(--explorer) px-2 text-[11px];
+}
+
+.explorer-follow,
+.editor-tab-close {
+  @apply hover:bg-accent hover:text-accent-foreground grid shrink-0 place-items-center rounded outline-offset-0;
+}
+
+.explorer-follow {
+  @apply ml-auto flex h-5 items-center gap-1 px-1;
+}
+
+.explorer-follow[aria-pressed="true"] {
+  @apply bg-accent text-accent-foreground;
+}
+
+.editor-tabs {
+  @apply flex h-9 shrink-0 overflow-x-auto overflow-y-hidden border-b bg-(--explorer);
+}
+
+.editor-tab {
+  @apply text-muted-foreground flex shrink-0 items-center gap-1 border-r px-2;
+}
+
+.editor-tab[data-active="true"] {
+  @apply bg-card text-foreground shadow-[inset_0_2px_var(--primary)];
+}
+
+.editor-tab-label {
+  @apply flex h-full max-w-40 min-w-0 items-center gap-1.5 text-[12px] whitespace-nowrap outline-offset-[-2px];
+}
+
+.editor-tab-close {
+  @apply size-5;
+}
+
+.editor-actions {
+  @apply flex h-9 shrink-0 items-center gap-0.5 border-b px-2;
+}
+
+.editor-path {
+  @apply text-muted-foreground flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1 text-[11px] whitespace-nowrap;
+}
+
+.editor-path > li:last-child {
+  @apply max-w-full shrink-0;
+}
+
+.editor-empty {
+  @apply text-muted-foreground flex h-full flex-col items-center justify-center gap-2.5 px-3 text-center;
+}
+
+.editor-empty-icon {
+  @apply text-accent-foreground bg-accent grid size-12 place-items-center rounded-xl border border-[color-mix(in_srgb,var(--primary)_20%,var(--border))];
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    @apply bg-background text-foreground h-full overflow-hidden;
+  }
+  body {
+    @apply font-sans text-[13px] antialiased;
+  }
+  button,
+  select,
+  input {
+    @apply [font:inherit];
+  }
+  button:not(:disabled),
+  select:not(:disabled) {
+    @apply cursor-pointer;
+  }
+  button:disabled {
+    @apply cursor-default opacity-[0.45];
+  }
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    @apply outline-ring outline-2 outline-offset-[3px];
+  }
+  ::selection {
+    @apply bg-[color-mix(in_srgb,var(--primary)_40%,transparent)];
+  }
+  ::-webkit-scrollbar {
+    @apply size-[7px];
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-lg border-2 border-transparent bg-[color-mix(in_srgb,var(--muted-foreground)_27%,transparent)] bg-clip-padding;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    @apply scroll-auto! [transition-duration:0.01ms]! [animation-duration:0.01ms]!;
+  }
+}

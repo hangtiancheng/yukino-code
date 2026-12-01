@@ -1,0 +1,81 @@
+import type { WindowMode } from "@shared/ipc-types";
+import {
+  CopyIcon,
+  MinusIcon,
+  SnowflakeIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+
+export function WindowFrame({
+  children,
+}: {
+  children: ReactNode;
+}): React.JSX.Element {
+  const [mode, setMode] = useState<WindowMode>("normal");
+  useEffect(() => window.api.onWindowMode(setMode), []);
+
+  const maximizeLabel =
+    mode === "fullscreen"
+      ? "Exit full screen"
+      : mode === "maximized"
+        ? "Restore window"
+        : "Maximize window";
+
+  return (
+    <div
+      className="window-frame flex h-full min-w-0 flex-col"
+      data-window-mode={mode}
+    >
+      <div className="window-titlebar">
+        <span className="window-brand">
+          <SnowflakeIcon aria-hidden="true" strokeWidth={1.75} />
+          Yukino
+        </span>
+        <div
+          className="window-controls"
+          role="group"
+          aria-label="Window controls"
+        >
+          <button
+            type="button"
+            aria-label="Minimize window"
+            title="Minimize window"
+            onClick={() => {
+              window.api.controlWindow("minimize");
+            }}
+          >
+            <MinusIcon aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={maximizeLabel}
+            title={maximizeLabel}
+            onClick={() => {
+              window.api.controlWindow("toggle-maximize");
+            }}
+          >
+            {mode === "normal" ? (
+              <SquareIcon aria-hidden="true" />
+            ) : (
+              <CopyIcon aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            className="window-close"
+            aria-label="Close window"
+            title="Close window"
+            onClick={() => {
+              window.api.controlWindow("close");
+            }}
+          >
+            <XIcon aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1">{children}</div>
+    </div>
+  );
+}

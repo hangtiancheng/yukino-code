@@ -1,0 +1,322 @@
+import { join } from "path";
+
+import { createAppLogger, redactLogText } from "@main/logger";
+import type { YukinoBridge } from "@main/yukino-bridge";
+import type { WindowMode } from "@shared/ipc-types";
+import {
+  app,
+  dialog,
+  ipcMain,
+  shell,
+  BrowserWindow,
+  nativeTheme,
+} from "electron";
+
+declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
+
+const isDevelopment = !app.isPackaged;
+const appIcon = app.isPackaged
+  ? join(process.resourcesPath, "icon.png")
+  : join(__dirname, "../../resources/icon.png");
+const logDirectory = join(app.getPath("userData"), "logs");
+const logging = createAppLogger({
+  directory: logDirectory,
+  version: app.getVersion(),
+  level: process.env.YUKINO_LOG_LEVEL,
+  console: isDevelopment,
+});
+if (logging.filePath) {
+  app.setAppLogsPath(logDirectory);
+}
+const log = logging.logger.child({ component: "main" });
+let bridge: Promise<YukinoBridge> | undefined;
+let shuttingDown = false;
+
+log.info(
+  { logFile: logging.filePath, electron: process.versions.electron },
+  "Application starting",
+);
+process.on("uncaughtExceptionMonitor", (err, origin) => {
+  log.fatal({ err, origin }, "Uncaught main process exception");
+  logging.flush();
+});
+process.on("unhandledRejection", (err: unknown) => {
+  log.fatal({ err }, "Unhandled main process rejection");
+  logging.flush();
+  app.exit(1);
+});
+process.on("exit", () => {
+  logging.flush();
+});
+app.on("child-process-gone", (_event, details) => {
+  if (details.reason !== "clean-exit") {
+    log.error(
+      {
+        processType: details.type,
+        reason: details.reason,
+        exitCode: details.exitCode,
+      },
+      "Child process exited unexpectedly",
+    );
+  }
+});
+
+function registerWindowControls(window: BrowserWindow): void {
+  const { webContents } = window;
+  const sendMode = (): void => {
+    const mode: WindowMode = window.isFullScreen()
+      ? "fullscreen"
+      : window.isMaximized()
+        ? "maximized"
+        : "normal";
+    webContents.send("window:mode", mode);
+  };
+  window.on("maximize", sendMode);
+  window.on("unmaximize", sendMode);
+  window.on("enter-full-screen", sendMode);
+  window.on("leave-full-screen", sendMode);
+
+  webContents.ipc.on("window:control", (event, action: unknown) => {
+    if (event.senderFrame !== webContents.mainFrame) {
+      return;
+    }
+    switch (action) {
+      case "get-mode":
+        sendMode();
+        break;
+      case "minimize":
+        window.minimize();
+        break;
+      case "toggle-maximize":
+        if (window.isFullScreen()) {
+          window.setFullScreen(false);
+        } else if (window.isMaximized()) {
+          window.unmaximize();
+        } else {
+          window.maximize();
+        }
+        break;
+      case "close":
+        window.close();
+        break;
+    }
+  });
+}
+
+function createWindow(): void {
+  // Create the browser window.
+  const mainWindow = new BrowserWindow({
+    width: 1480,
+    height: 920,
+    minWidth: 880,
+    minHeight: 540,
+    show: false,
+    autoHideMenuBar: true,
+    // 无边框
+    frame: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e1e2e" : "#eff1f5",
+    icon: appIcon,
+    webPreferences: {
+      preload: join(__dirname, "../preload/index.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+
+  registerWindowControls(mainWindow);
+  const { webContents } = mainWindow;
+  webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") {
+      return;
+    }
+
+    const commandOrControl = input.meta || input.control;
+    const zoomShortcut =
+      commandOrControl &&
+      (input.code === "Minus" || (input.code === "Equal" && input.shift));
+    const reloadShortcut = commandOrControl && input.code === "KeyR";
+    const devToolsShortcut =
+      input.code === "KeyI" &&
+      ((input.meta && input.alt) || (input.control && input.shift));
+
+    if (
+      zoomShortcut ||
+      (!isDevelopment && (reloadShortcut || devToolsShortcut))
+    ) {
+      event.preventDefault();
+    }
+
+    if (isDevelopment && input.code === "F12") {
+      event.preventDefault();
+      if (webContents.isDevToolsOpened()) {
+        webContents.closeDevTools();
+      } else {
+        webContents.openDevTools({ mode: "undocked" });
+      }
+    }
+  });
+
+  mainWindow.once("ready-to-show", () => {
+    log.info({ windowId: mainWindow.id }, "Window ready");
+    mainWindow.show();
+  });
+  const rendererLog = logging.logger.child({
+    component: "renderer",
+    windowId: mainWindow.id,
+  });
+  mainWindow.webContents.on("console-message", (details) => {
+    if (details.level === "error" || details.level === "warning") {
+      rendererLog[details.level === "error" ? "error" : "warn"](
+        {
+          err: new Error(details.message),
+          source: redactLogText(details.sourceId),
+          line: details.lineNumber,
+        },
+        "Renderer console message",
+      );
+    }
+  });
+  mainWindow.webContents.on("preload-error", (_event, path, err) => {
+    rendererLog.error({ err, path }, "Preload failed");
+  });
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    if (details.reason !== "clean-exit") {
+      rendererLog.error(
+        { reason: details.reason, exitCode: details.exitCode },
+        "Renderer exited unexpectedly",
+      );
+    }
+  });
+  mainWindow.webContents.on("unresponsive", () => {
+    rendererLog.warn("Renderer is unresponsive");
+  });
+  mainWindow.webContents.on(
+    "did-fail-load",
+    (_event, code, description, _url, isMainFrame) => {
+      if (isMainFrame && code !== -3) {
+        rendererLog.error({ code, description }, "Renderer failed to load");
+      }
+    },
+  );
+
+  mainWindow.webContents.on("will-prevent-unload", (event) => {
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: "warning",
+      buttons: ["Return to Save", "Discard and Close"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "Unsaved files",
+      detail: "Closing the window will discard drafts in the editor.",
+    });
+    if (choice === 1) {
+      event.preventDefault();
+    }
+  });
+
+  webContents.on("will-navigate", (event) => {
+    if (event.url !== webContents.getURL()) {
+      event.preventDefault();
+    }
+  });
+  webContents.setWindowOpenHandler((details) => {
+    if (/^https?:\/\//u.test(details.url)) {
+      void shell.openExternal(details.url).catch((err: unknown) => {
+        log.warn({ err }, "Could not open an external link");
+      });
+    }
+    return { action: "deny" };
+  });
+
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+    void mainWindow
+      .loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL)
+      .catch((err: unknown) => {
+        rendererLog.error({ err }, "Could not load the development renderer");
+      });
+  } else {
+    void mainWindow
+      .loadFile(join(__dirname, "../renderer/index.html"))
+      .catch((err: unknown) => {
+        rendererLog.error({ err }, "Could not load the renderer");
+      });
+  }
+}
+
+// This method will be called when Electron has finished
+// initialization and is ready to create browser windows.
+// Some APIs can only be used after this event occurs.
+void app
+  .whenReady()
+  .then(() => {
+    log.info("Application ready");
+    if (isDevelopment) {
+      app.dock?.setIcon(appIcon);
+    }
+    if (process.platform === "win32") {
+      app.setAppUserModelId(
+        isDevelopment ? process.execPath : "com.yukino.app",
+      );
+    }
+
+    ipcMain.handle("yukino:ready", async () => {
+      await bridge;
+    });
+    createWindow();
+    bridge = import("@main/yukino-bridge").then(({ YukinoBridge }) => {
+      const instance = new YukinoBridge(logging.logger);
+      instance.applyTheme();
+      instance.registerIpc();
+      return instance;
+    });
+
+    app.on("activate", function () {
+      // On macOS it's common to re-create a window in the app when the
+      // dock icon is clicked and there are no other windows open.
+      if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+    return bridge;
+  })
+  .catch((err: unknown) => {
+    log.fatal({ err }, "Application startup failed");
+    logging.flush();
+    app.exit(1);
+  });
+
+// Quit when all windows are closed, except on macOS. There, it's common
+// for applications and their menu bar to stay active until the user quits
+// explicitly with Cmd + Q.
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
+});
+
+app.on("will-quit", (event) => {
+  event.preventDefault();
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+  log.info("Application stopping");
+  void Promise.resolve(bridge)
+    .then((instance) => instance?.dispose())
+    .catch((err: unknown) => {
+      log.error({ err }, "Agent cleanup failed");
+    })
+    .then(async () => {
+      log.info("Application stopped");
+      await logging.close();
+    })
+    .catch((err: unknown) => {
+      console.error(
+        `Could not close application logs: ${redactLogText(String(err))}`,
+      );
+    })
+    .finally(() => {
+      setImmediate(() => {
+        app.exit(0);
+      });
+    });
+});
