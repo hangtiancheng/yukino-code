@@ -23,6 +23,7 @@ import {
   type ProjectTrustRequest,
   type TrustDecision,
 } from "@/project/index.js";
+import * as projectTrust from "@/project/trust.js";
 import {
   createRuntimeEnvironment,
   type RuntimeEnvironment,
@@ -537,10 +538,7 @@ describe("SDK project authorization across rebuilds", () => {
           return runtime;
         },
       );
-      const write = vi.spyOn(
-        await import("@/project/trust.js"),
-        "writeProjectTrust",
-      );
+      const write = vi.spyOn(projectTrust, "writeProjectTrust");
       await expect(transition()).rejects.toThrow("setup failed");
       expect(write).not.toHaveBeenCalled();
       expect(sessionManager.leafId).toBe(user);

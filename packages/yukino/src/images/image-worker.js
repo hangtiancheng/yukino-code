@@ -8,7 +8,10 @@ import decodeWebp, { init as initWebp } from "@jsquash/webp/decode.js";
 import { fileTypeFromBuffer } from "file-type";
 import { Jimp } from "jimp";
 
-/** @type {import("./types.js").ImageWorkerData} */
+/** @import { JimpInstance } from "jimp" */
+/** @import { ImageMediaType, ImageWorkerData } from "./types.js" */
+
+/** @type {ImageWorkerData} */
 const { request, maxDimension, maxBytes } = workerData;
 
 /** @param {Buffer} bytes */
@@ -59,7 +62,7 @@ async function decode(bytes) {
   return image;
 }
 
-/** @param {Pick<import("jimp").JimpInstance, "width" | "height" | "bitmap" | "mime">} image */
+/** @param {Pick<JimpInstance, "width" | "height" | "bitmap" | "mime">} image */
 async function compress(image) {
   const scale = Math.min(
     1,
@@ -96,7 +99,7 @@ async function compress(image) {
 
 /**
  * @param {Buffer} bytes
- * @param {import("./types.js").ImageMediaType} mediaType
+ * @param {ImageMediaType} mediaType
  * @param {{width: number, height: number}} image
  */
 function result(bytes, mediaType, image) {

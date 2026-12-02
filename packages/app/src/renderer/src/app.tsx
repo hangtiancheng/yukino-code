@@ -1,3 +1,4 @@
+import { ChatArea } from "@renderer/components/chat/chat-area";
 import { ChatItemRow } from "@renderer/components/chat/chat-item";
 import { Composer } from "@renderer/components/chat/composer";
 import { Header } from "@renderer/components/chat/header";
@@ -58,11 +59,6 @@ import {
 } from "react-resizable-panels";
 import { toast } from "sonner";
 
-const ChatArea = lazy(() =>
-  import("@renderer/components/chat/chat-area").then((module) => ({
-    default: module.ChatArea,
-  })),
-);
 const CommandPalette = lazy(() =>
   import("@renderer/components/chat/command-palette").then((module) => ({
     default: module.CommandPalette,
@@ -592,16 +588,14 @@ function App(): React.JSX.Element {
                       Connecting to the agent…
                     </div>
                   ) : hasItems ? (
-                    <Suspense fallback={<div className="min-h-0 flex-1" />}>
-                      <ChatArea
-                        key={`${state.activeSessionId}:${state.historyVersion}`}
-                        items={state.items}
-                        streaming={state.streaming}
-                        activeSubagents={state.activeSubagents}
-                        onRespondPermission={chat.respondPermission}
-                        onRespondAsk={chat.respondAsk}
-                      />
-                    </Suspense>
+                    <ChatArea
+                      key={`${state.activeSessionId}:${state.historyVersion}`}
+                      items={state.items}
+                      streaming={state.streaming}
+                      activeSubagents={state.activeSubagents}
+                      onRespondPermission={chat.respondPermission}
+                      onRespondAsk={chat.respondAsk}
+                    />
                   ) : (
                     <div className="conversation-start">
                       <section

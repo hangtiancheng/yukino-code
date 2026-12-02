@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeIndexFixture, type IndexFixture } from "./fixture.js";
 
 import { LockConflictError } from "@/tools/docs/indexer.js";
+import type * as Indexer from "@/tools/docs/indexer.js";
 import { buildChunks, syncDocs } from "@/tools/docs/pipeline.js";
 import type { DocsContext } from "@/tools/docs/store.js";
 import { sha256 } from "@/tools/docs/utils.js";
@@ -32,8 +33,7 @@ const scannerMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/tools/docs/indexer.js", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/tools/docs/indexer.js")>();
+  const actual = await importOriginal<typeof Indexer>();
   return { ...indexerMocks, LockConflictError: actual.LockConflictError };
 });
 vi.mock("@/tools/docs/scanner.js", () => scannerMocks);

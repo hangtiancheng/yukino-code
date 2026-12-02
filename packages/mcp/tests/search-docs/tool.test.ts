@@ -4,6 +4,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import type * as Store from "@/tools/docs/store.js";
 import { docsModule } from "@/tools/docs/tool.js";
 
 const storeState = vi.hoisted(() => ({
@@ -39,7 +40,7 @@ function makeFakeDb(): FakeDb {
 }
 
 vi.mock("@/tools/docs/store.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/tools/docs/store.js")>();
+  const actual = await importOriginal<typeof Store>();
   return {
     ...actual,
     openStore: vi.fn(() => {

@@ -1,4 +1,12 @@
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync } from "fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { tmpdir } from "node:os";
 import { join } from "path";
@@ -693,8 +701,7 @@ describe("rule file caching", () => {
   // Same length as allowRule, padded with trailing whitespace that YAML parsing ignores
   const denyRuleSameSize = '- rule: "Bash(git *)"\n  effect: deny \n';
 
-  it("reuses parsed rules when the file looks unchanged", async () => {
-    const { utimesSync } = await import("node:fs");
+  it("reuses parsed rules when the file looks unchanged", () => {
     const dir = makeTmpDir();
     const rulesDir = yukinoPath();
     mkdirSync(rulesDir, { recursive: true });
@@ -725,8 +732,7 @@ describe("rule file caching", () => {
     ).toBe("allow");
   });
 
-  it("re-parses when only the mtime moves", async () => {
-    const { utimesSync } = await import("node:fs");
+  it("re-parses when only the mtime moves", () => {
     const dir = makeTmpDir();
     const rulesDir = yukinoPath();
     mkdirSync(rulesDir, { recursive: true });
@@ -750,8 +756,7 @@ describe("rule file caching", () => {
     ).toBe("deny");
   });
 
-  it("drops the cache when the file is removed", async () => {
-    const { unlinkSync } = await import("node:fs");
+  it("drops the cache when the file is removed", () => {
     const dir = makeTmpDir();
     const rulesDir = yukinoPath();
     mkdirSync(rulesDir, { recursive: true });

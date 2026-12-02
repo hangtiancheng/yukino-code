@@ -14,7 +14,7 @@ import type {
   TerminalEvent,
   WindowMode,
   WindowUnloadAction,
-  YukinoApi,
+  // YukinoApi,
 } from "@shared/ipc-types";
 import type {
   FileEntry,
@@ -33,6 +33,8 @@ const invoke = async <T>(channel: string, ...args: unknown[]): Promise<T> => {
   await ready;
   return ipcRenderer.invoke(channel, ...args) as Promise<T>;
 };
+
+const API_KEY = "electronApi";
 
 /**
  * Typed facade over the main-process yukino bridge. Exposed as `window.electronApi`.
@@ -179,6 +181,6 @@ const electronApi = {
     ipcRenderer.on("yukino:theme", listener);
     return () => ipcRenderer.removeListener("yukino:theme", listener);
   },
-} satisfies YukinoApi;
+} satisfies Window[typeof API_KEY]; // satisfies YukinoApi
 
-contextBridge.exposeInMainWorld("electronApi", electronApi);
+contextBridge.exposeInMainWorld(API_KEY, electronApi);

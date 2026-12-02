@@ -428,6 +428,6 @@
   *,
   *::before,
   *::after {
-    @apply scroll-auto! duration-[0.01ms]! animation-duration-[0.01ms]!;
+    @apply animation-duration-[0.01ms]! scroll-auto! duration-[0.01ms]!;
   }
 }

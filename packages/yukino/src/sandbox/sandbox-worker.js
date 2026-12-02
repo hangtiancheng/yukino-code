@@ -3,7 +3,9 @@
 import { SandboxManager } from "@anthropic-ai/sandbox-runtime";
 import { execa } from "execa";
 
-/** @type {{ command: string; config: import("@anthropic-ai/sandbox-runtime").SandboxRuntimeConfig; shellPath: string; commandId?: string }} */
+/** @import { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime" */
+
+/** @type {{ command: string; config: SandboxRuntimeConfig; shellPath: string; commandId?: string }} */
 const { command, config, shellPath, commandId } = JSON.parse(process.argv[2]);
 
 const commandTempDirectory = process.env.TMPDIR;

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
+import { execa } from "execa";
 import { Box, Text, useApp } from "ink";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 
@@ -2111,7 +2112,6 @@ export function App({
         }
         case "worktree": {
           try {
-            const { execa } = await import("execa");
             const { stdout: output } = await execa(
               "git",
               ["worktree", "list"],

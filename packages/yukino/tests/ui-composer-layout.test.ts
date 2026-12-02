@@ -4,7 +4,7 @@ import chalk from "chalk";
 import { render, renderToString } from "ink";
 import type { Instance, Key } from "ink";
 import type * as Ink from "ink";
-import { act, createElement, useState } from "react";
+import { act, createElement, useEffect, useState } from "react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MockInstance } from "vitest";
@@ -32,7 +32,6 @@ const terminal = vi.hoisted(() => {
 // public renderToString/render APIs; no real CLI, filesystem scan or model runs.
 vi.mock("ink", async (importOriginal) => {
   const ink = await importOriginal<typeof Ink>();
-  const { useEffect } = await import("react");
   const stdout = {
     get columns() {
       return terminal.columns;

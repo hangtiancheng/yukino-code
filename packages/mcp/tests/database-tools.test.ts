@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { BSON } from "mongodb";
+import type * as MongoDB from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -51,7 +52,7 @@ vi.mock("pg", () => ({ Client: drivers.createPostgres }));
 vi.mock("mysql2/promise", () => ({ createConnection: drivers.createMysql }));
 vi.mock("redis", () => ({ createClient: drivers.createRedis }));
 vi.mock("mongodb", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("mongodb")>()),
+  ...(await importOriginal<typeof MongoDB>()),
   MongoClient: drivers.createMongo,
 }));
 

@@ -147,17 +147,12 @@ export async function createClient(
       });
     }
 
-    case "openai": {
-      const { OpenAIClient } = await import("./openai.js");
-      return registerLlmClient(new OpenAIClient(config, systemPrompt), {
-        model: config.model,
-        protocol: config.protocol,
-      });
-    }
-
+    case "openai":
     case "openai-compat": {
-      const { OpenAICompatClient } = await import("./openai.js");
-      return registerLlmClient(new OpenAICompatClient(config, systemPrompt), {
+      const { OpenAIClient, OpenAICompatClient } = await import("./openai.js");
+      const Client =
+        config.protocol === "openai" ? OpenAIClient : OpenAICompatClient;
+      return registerLlmClient(new Client(config, systemPrompt), {
         model: config.model,
         protocol: config.protocol,
       });

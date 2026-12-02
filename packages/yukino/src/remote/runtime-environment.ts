@@ -23,6 +23,7 @@ import type {
   ProjectTrustRequest,
   TrustDecision,
 } from "@/project/types.js";
+import { buildSystemPrompt, detectEnvironment } from "@/prompt/builder.js";
 import { createAgentRuntime } from "@/runtime/factory.js";
 import {
   projectSkillOptions,
@@ -128,8 +129,6 @@ export async function createRuntimeEnvironment(
       );
     }
     if (invocation.appendSystemPromptFile) {
-      const { buildSystemPrompt, detectEnvironment } =
-        await import("@/prompt/builder.js");
       const env = detectEnvironment(manager.cwd);
       env.model = provider.model;
       systemPrompt =

@@ -107,10 +107,10 @@ describe.skipIf(!existsSync(libEntry))("library entry (dist/lib)", () => {
       }
     `;
     const script = `
+      import assert from "node:assert/strict";
       import { register } from "node:module";
       register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(loader)}`)}, import.meta.url);
       const { createTelemetryRuntime, parseExporterTypes, initializeTelemetry, getTelemetryRuntime } = await import(${JSON.stringify(pathToFileURL(libEntry).href)});
-      const assert = await import("node:assert/strict");
       assert.deepEqual(parseExporterTypes("otlp, console, none"), ["otlp", "console"]);
       await assert.rejects(createTelemetryRuntime(), /Optional telemetry dependency unavailable/);
       process.env.OTEL_SDK_DISABLED = "false";

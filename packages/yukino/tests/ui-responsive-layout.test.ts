@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import { Box, Text, render, useInput } from "ink";
 import type { Instance, Key } from "ink";
 import type * as Ink from "ink";
-import { act, createElement } from "react";
+import { act, createElement, useEffect } from "react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,7 +32,6 @@ const caret = vi.hoisted(() => {
   return state;
 });
 vi.mock("ink", async (importOriginal) => {
-  const { useEffect } = await import("react");
   return {
     ...(await importOriginal<typeof Ink>()),
     useInput: vi.fn(

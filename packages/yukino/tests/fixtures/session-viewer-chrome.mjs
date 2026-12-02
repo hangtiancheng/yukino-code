@@ -9,21 +9,27 @@ import { pathToFileURL } from "node:url";
 
 import WebSocket from "ws";
 
+import {
+  SESSION_EXPORT_CSP,
+  SESSION_TRANSPORT_CHUNK_BYTES,
+} from "../../src/session/constants.ts";
+import {
+  createSessionHeader,
+  makeArtifact,
+  sessionUtf8Chunks,
+  validateDocument,
+} from "../../src/session/records.ts";
+import {
+  sessionHtmlParts,
+  renderSessionHtml,
+  SESSION_VIEWER_SCRIPT,
+} from "../../src/session/transfer.ts";
+
 const root = await mkdtemp(join(tmpdir(), "yukino-offline-viewer-"));
 const home = join(root, "home");
 await mkdir(home);
 process.env.HOME = home;
 process.env.YUKINO_TEST_HOME = home;
-const {
-  createSessionHeader,
-  makeArtifact,
-  sessionUtf8Chunks,
-  validateDocument,
-} = await import("../../src/session/records.ts");
-const { sessionHtmlParts, renderSessionHtml, SESSION_VIEWER_SCRIPT } =
-  await import("../../src/session/transfer.ts");
-const { SESSION_EXPORT_CSP, SESSION_TRANSPORT_CHUNK_BYTES } =
-  await import("../../src/session/constants.ts");
 const attack =
   '<script>globalThis.transcriptExecuted=true;fetch("https://invalid.example/transcript")</script><img src="https://invalid.example/image" onerror="globalThis.transcriptExecuted=true"><a href="javascript:globalThis.transcriptExecuted=true">hostile URL</a>';
 const artifact = makeArtifact(Buffer.from(attack), "text/html", 1);

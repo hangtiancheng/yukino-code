@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -245,7 +246,6 @@ describe("ApplyPatch unified diff tool", () => {
       (await apply(change("source.txt", " one\nthree", "one\nfour"))).isError,
     ).toBe(true);
     if (process.platform !== "win32") {
-      const { chmodSync } = await import("node:fs");
       chmodSync(path, 0o755);
       await new ReadFileTool().execute(ctx, { file_path: path });
       expect(

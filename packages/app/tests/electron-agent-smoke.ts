@@ -14,6 +14,8 @@ import { join, resolve } from "node:path";
 
 import { _electron, expect, type ElectronApplication } from "@playwright/test";
 
+import type { HistoryMessage } from "../src/shared/ipc-types";
+
 async function run(): Promise<void> {
   const fixture = await realpath(
     await mkdtemp(join(tmpdir(), "yukino-native-agent-")),
@@ -193,8 +195,7 @@ async function run(): Promise<void> {
     assert.ok(listed.some((session) => session.id === initialized.sessionId));
     const readHistory = (id: string) =>
       page.evaluate(async (id) => {
-        const messages: import("../src/shared/ipc-types").HistoryMessage[][] =
-          [];
+        const messages: HistoryMessage[][] = [];
         const historyReceived = Promise.withResolvers<undefined>();
         let timeout: number | undefined;
         const off = window.electronApi.onEvent((event) => {

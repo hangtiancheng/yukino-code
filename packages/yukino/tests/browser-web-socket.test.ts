@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useWebSocket } from "#/hooks/use-web-socket.js";
 import type { ClientMessage } from "#/types.js";
 
 const harness = vi.hoisted(() => {
@@ -32,7 +33,6 @@ vi.mock("partysocket", () => ({
     }
   },
 }));
-const { useWebSocket } = await import("#/hooks/use-web-socket.js");
 const cleanups: (() => void)[] = [];
 const message: ClientMessage = {
   type: "user_message",

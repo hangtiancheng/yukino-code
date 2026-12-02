@@ -1,6 +1,9 @@
+import { Readable } from "node:stream";
+
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
+import type * as Kafka from "@platformatic/kafka";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -37,8 +40,7 @@ const state = vi.hoisted(() => ({
   offsets: [] as { partitionIndex: number; committedOffset: bigint }[],
 }));
 vi.mock("@platformatic/kafka", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@platformatic/kafka")>();
-  const { Readable } = await import("node:stream");
+  const actual = await importOriginal<typeof Kafka>();
   class Base {
     constructor(options: Record<string, unknown>) {
       state.options.push(options);

@@ -6,6 +6,7 @@ import path from "node:path";
 
 import {
   auth,
+  discoverOAuthServerInfo,
   refreshAuthorization,
 } from "@modelcontextprotocol/sdk/client/auth.js";
 import type {
@@ -578,8 +579,6 @@ export class MCPOAuthProvider implements OAuthClientProvider {
     }
     // SDK discovery validates/stamps credentials; refresh itself has no interactive fallback.
     if (!this.discovery) {
-      const { discoverOAuthServerInfo } =
-        await import("@modelcontextprotocol/sdk/client/auth.js");
       await this.saveDiscoveryState(
         await discoverOAuthServerInfo(this.serverUrl, {
           fetchFn: this.authFetch,
