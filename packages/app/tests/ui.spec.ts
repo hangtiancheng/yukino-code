@@ -115,6 +115,8 @@ async function bootstrap(
     window.electronApi = {
       controlWindow: () => undefined,
       onWindowMode: () => () => undefined,
+      onWindowUnloadRequest: () => () => undefined,
+      respondToWindowUnload: () => undefined,
       terminalOpen: async () => undefined,
       terminalInput: () => undefined,
       terminalResize: () => undefined,

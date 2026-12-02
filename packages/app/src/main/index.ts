@@ -2,15 +2,8 @@ import { join } from "path";
 
 import { createAppLogger, redactLogText } from "@main/logger";
 import type { YukinoBridge } from "@main/yukino-bridge";
-import type { WindowMode } from "@shared/ipc-types";
-import {
-  app,
-  dialog,
-  ipcMain,
-  shell,
-  BrowserWindow,
-  nativeTheme,
-} from "electron";
+import type { WindowMode, WindowUnloadAction } from "@shared/ipc-types";
+import { app, ipcMain, shell, BrowserWindow, nativeTheme } from "electron";
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
@@ -103,6 +96,71 @@ function registerWindowControls(window: BrowserWindow): void {
   });
 }
 
+function registerWindowUnloadConfirmation(window: BrowserWindow): void {
+  const { webContents } = window;
+  let closeAction: "close" | "quit" | null = null;
+  let pending: WindowUnloadAction | null = null;
+  let confirmed: WindowUnloadAction | null = null;
+
+  const markQuit = (): void => {
+    closeAction = "quit";
+  };
+  app.on("before-quit", markQuit);
+  window.once("closed", () => {
+    app.removeListener("before-quit", markQuit);
+  });
+  window.on("close", () => {
+    closeAction ??= "close";
+  });
+  webContents.on("did-navigate", () => {
+    pending = null;
+    confirmed = null;
+    closeAction = null;
+  });
+  webContents.on("will-prevent-unload", (event) => {
+    const action = closeAction ?? "reload";
+    closeAction = null;
+    if (confirmed === action) {
+      confirmed = null;
+      // Prevent Electron from honoring the renderer's unload veto.
+      event.preventDefault();
+    } else {
+      pending = action;
+      webContents.send("window:unload-request", action);
+    }
+  });
+  webContents.ipc.on(
+    "window:unload-response",
+    (event, action: unknown, discard: unknown) => {
+      const request = pending;
+      if (
+        event.senderFrame !== webContents.mainFrame ||
+        request === null ||
+        request !== action ||
+        typeof discard !== "boolean"
+      ) {
+        return;
+      }
+      pending = null;
+      if (!discard) {
+        return;
+      }
+      confirmed = request;
+      switch (request) {
+        case "close":
+          window.close();
+          break;
+        case "quit":
+          app.quit();
+          break;
+        case "reload":
+          window.reload();
+          break;
+      }
+    },
+  );
+}
+
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -124,6 +182,7 @@ function createWindow(): void {
   });
 
   registerWindowControls(mainWindow);
+  registerWindowUnloadConfirmation(mainWindow);
   const { webContents } = mainWindow;
   webContents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") {
@@ -198,20 +257,6 @@ function createWindow(): void {
       }
     },
   );
-
-  mainWindow.webContents.on("will-prevent-unload", (event) => {
-    const choice = dialog.showMessageBoxSync(mainWindow, {
-      type: "warning",
-      buttons: ["Return to Save", "Discard and Close"],
-      defaultId: 0,
-      cancelId: 0,
-      message: "Unsaved files",
-      detail: "Closing the window will discard drafts in the editor.",
-    });
-    if (choice === 1) {
-      event.preventDefault();
-    }
-  });
 
   webContents.on("will-navigate", (event) => {
     if (event.url !== webContents.getURL()) {

@@ -349,14 +349,18 @@ async function run(): Promise<void> {
       },
       [join(loose, "notes.txt"), join(loose, "other.txt")],
     );
-    await recovery
-      .getByRole("button", { name: "View files", exact: true })
-      .click();
+    const viewFiles = recovery.getByRole("button", {
+      name: "View files",
+      exact: true,
+    });
+    await viewFiles.click();
     const viewer = recovery.getByRole("region", { name: "Files", exact: true });
     await expect(recovery.getByRole("dialog")).toHaveCount(0);
-    await viewer
-      .getByRole("button", { name: "Open files", exact: true })
-      .click();
+    const openFiles = viewer.getByRole("button", {
+      name: "Open files",
+      exact: true,
+    });
+    await openFiles.click();
     const lines = viewer.locator(".view-lines");
     await expect(lines).toContainText("Local notes");
     const notes = viewer.getByRole("textbox", {
@@ -390,6 +394,87 @@ async function run(): Promise<void> {
       path: "test-results/electron-file-viewer.png",
       animations: "disabled",
     });
+
+    const other = viewer.getByRole("textbox", {
+      name: "File editor: other.txt",
+    });
+    await other.press("End");
+    await recovery.keyboard.insertText(" draft");
+    await expect(save).toBeEnabled();
+    const unsaved = recovery.getByRole("dialog", { name: "Unsaved files" });
+    const returnToSave = unsaved.getByRole("button", {
+      name: "Return to Save",
+    });
+    await recovery.getByRole("button", { name: "files", exact: true }).click();
+    await expect(
+      unsaved.getByRole("button", { name: "Switch anyway" }),
+    ).toBeVisible();
+    await unsaved.getByRole("button", { name: "Keep editing" }).click();
+    await expect(unsaved).toBeHidden();
+    await expect(lines).toContainText("Other notes draft");
+
+    await recovery
+      .getByRole("button", { name: "Close window", exact: true })
+      .click();
+    await expect(
+      unsaved.getByRole("button", { name: "Discard and Close" }),
+    ).toBeVisible();
+    await expect(returnToSave).toBeFocused();
+    await returnToSave.click();
+    await expect(unsaved).toBeHidden();
+    await expect(lines).toContainText("Other notes draft");
+
+    await desktop.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].reload();
+    });
+    const discardAndReload = unsaved.getByRole("button", {
+      name: "Discard and Reload",
+    });
+    await expect(discardAndReload).toBeVisible();
+    await recovery.keyboard.press("Escape");
+    await expect(unsaved).toBeHidden();
+    await expect(lines).toContainText("Other notes draft");
+
+    await desktop.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].reload();
+    });
+    await expect(discardAndReload).toBeVisible();
+    await Promise.all([
+      recovery.waitForEvent("domcontentloaded", { timeout: 10_000 }),
+      discardAndReload.click(),
+    ]);
+    await viewFiles.click();
+    await openFiles.click();
+    await viewer.getByRole("tab", { name: "other.txt", exact: true }).click();
+    await expect(lines).toContainText("Other notes");
+    await expect(lines).not.toContainText("draft");
+    await other.press("End");
+    await recovery.keyboard.insertText(" draft");
+    await expect(save).toBeEnabled();
+
+    await desktop.evaluate(({ app }) => {
+      app.quit();
+    });
+    const discardAndQuit = unsaved.getByRole("button", {
+      name: "Discard and Quit",
+    });
+    await expect(discardAndQuit).toBeVisible();
+    await returnToSave.click();
+    await expect(unsaved).toBeHidden();
+    await expect(lines).toContainText("Other notes draft");
+
+    await desktop.evaluate(({ app }) => {
+      app.quit();
+    });
+    await expect(discardAndQuit).toBeVisible();
+    await Promise.all([
+      recovery.waitForEvent("close", { timeout: 10_000 }),
+      discardAndQuit.click(),
+    ]);
+    assert.equal(
+      await readFile(join(loose, "other.txt"), "utf8"),
+      "Other notes\n",
+    );
   } finally {
     try {
       if (desktop) {
@@ -413,7 +498,7 @@ async function run(): Promise<void> {
     }
   }
   console.log(
-    "Electron smoke passed: preload IPC, integrated terminal, file reads/writes, traversal rejection, save conflict, missing-project recovery, Pino logs, credential redaction and graceful shutdown.",
+    "Electron smoke passed: preload IPC, integrated terminal, file reads/writes, traversal rejection, save conflict, unsaved drafts, missing-project recovery, Pino logs, credential redaction and graceful shutdown.",
   );
 }
 

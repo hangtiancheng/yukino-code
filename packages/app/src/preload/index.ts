@@ -13,6 +13,7 @@ import type {
   SettingsSnapshot,
   TerminalEvent,
   WindowMode,
+  WindowUnloadAction,
   YukinoApi,
 } from "@shared/ipc-types";
 import type {
@@ -49,6 +50,16 @@ const electronApi = {
     ipcRenderer.on("window:mode", listener);
     ipcRenderer.send("window:control", "get-mode");
     return () => ipcRenderer.removeListener("window:mode", listener);
+  },
+  onWindowUnloadRequest: (callback) => {
+    const listener = (_: unknown, action: WindowUnloadAction): void => {
+      callback(action);
+    };
+    ipcRenderer.on("window:unload-request", listener);
+    return () => ipcRenderer.removeListener("window:unload-request", listener);
+  },
+  respondToWindowUnload: (action, confirmed) => {
+    ipcRenderer.send("window:unload-response", action, confirmed);
   },
   getAgentState: () => invoke("yukino:agent-state"),
   controlAgent: (action: AgentControl) =>

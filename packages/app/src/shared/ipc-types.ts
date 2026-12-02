@@ -256,6 +256,7 @@ export interface ModelListResult {
 
 export type WindowMode = "normal" | "maximized" | "fullscreen";
 export type WindowAction = "minimize" | "toggle-maximize" | "close";
+export type WindowUnloadAction = "close" | "quit" | "reload";
 
 export interface TerminalSize {
   cols: number;
@@ -272,6 +273,10 @@ export type TerminalEvent =
 export interface YukinoApi {
   controlWindow(action: WindowAction): void;
   onWindowMode(callback: (mode: WindowMode) => void): () => void;
+  onWindowUnloadRequest(
+    callback: (action: WindowUnloadAction) => void,
+  ): () => void;
+  respondToWindowUnload(action: WindowUnloadAction, confirmed: boolean): void;
   getAgentState(): Promise<AgentState>;
   controlAgent(action: AgentControl): Promise<unknown>;
   setPreferences(

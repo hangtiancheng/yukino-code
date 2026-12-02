@@ -8,8 +8,11 @@ import { Sidebar } from "@renderer/components/chat/sidebar";
 import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
 import { ErrorDetails } from "@renderer/components/ui/error-details";
@@ -24,6 +27,7 @@ import {
   PreferencesContext,
   DEFAULT_PREFERENCES,
 } from "@renderer/lib/preferences";
+import type { WindowUnloadAction } from "@shared/ipc-types";
 import type { WorkbenchPage } from "@shared/workspace-types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -82,6 +86,36 @@ const EditorPanel = lazy(() =>
 const report = (error: unknown): void => {
   toast.error(error instanceof Error ? error.message : String(error));
 };
+
+type PendingAction =
+  { type: "switch-project"; run: () => void } | { type: WindowUnloadAction };
+
+const unsavedPrompts = {
+  "switch-project": {
+    description:
+      "Save your editor drafts before switching projects, or discard them to continue.",
+    cancel: "Keep editing",
+    confirm: "Switch anyway",
+  },
+  close: {
+    description: "Closing the window will discard drafts in the editor.",
+    cancel: "Return to Save",
+    confirm: "Discard and Close",
+  },
+  quit: {
+    description: "Quitting Yukino will discard drafts in the editor.",
+    cancel: "Return to Save",
+    confirm: "Discard and Quit",
+  },
+  reload: {
+    description: "Reloading the window will discard drafts in the editor.",
+    cancel: "Return to Save",
+    confirm: "Discard and Reload",
+  },
+} satisfies Record<
+  PendingAction["type"],
+  { description: string; cancel: string; confirm: string }
+>;
 
 function App(): React.JSX.Element {
   const chat = useChat();
@@ -158,7 +192,22 @@ function App(): React.JSX.Element {
     },
     [cwd],
   );
-  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(
+    null,
+  );
+  const unsavedPrompt = pendingAction
+    ? unsavedPrompts[pendingAction.type]
+    : null;
+  const resolvePendingAction = (confirmed: boolean): void => {
+    if (pendingAction?.type === "switch-project") {
+      if (confirmed) {
+        pendingAction.run();
+      }
+    } else if (pendingAction) {
+      window.electronApi.respondToWindowUnload(pendingAction.type, confirmed);
+    }
+    setPendingAction(null);
+  };
   const group = useRef<GroupImperativeHandle>(null);
   const splitSize = useRef(48);
   const hasItems = state.items.length > 0;
@@ -173,7 +222,7 @@ function App(): React.JSX.Element {
   const guard = useCallback(
     (action: () => void): void => {
       if (dirty) {
-        setPendingAction(() => action);
+        setPendingAction({ type: "switch-project", run: action });
       } else {
         action();
       }
@@ -349,6 +398,13 @@ function App(): React.JSX.Element {
       window.removeEventListener("beforeunload", prevent);
     };
   }, [dirty]);
+  useEffect(
+    () =>
+      window.electronApi.onWindowUnloadRequest((type) => {
+        setPendingAction({ type });
+      }),
+    [],
+  );
 
   const mcpHost = useMemo<NonNullable<React.ContextType<typeof McpAppContext>>>(
     () => ({
@@ -708,35 +764,30 @@ function App(): React.JSX.Element {
             open={pendingAction !== null}
             onOpenChange={(open) => {
               if (!open) {
-                setPendingAction(null);
+                resolvePendingAction(false);
               }
             }}
           >
-            <DialogContent>
-              <DialogTitle>Unsaved files</DialogTitle>
-              <DialogDescription>
-                Save your editor drafts before switching projects, or discard
-                them to continue.
-              </DialogDescription>
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setPendingAction(null);
-                  }}
-                >
-                  Keep editing
-                </Button>
+            <DialogContent showCloseButton={false}>
+              <DialogHeader>
+                <DialogTitle>Unsaved files</DialogTitle>
+                <DialogDescription>
+                  {unsavedPrompt?.description}
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <DialogClose render={<Button variant="outline" />}>
+                  {unsavedPrompt?.cancel}
+                </DialogClose>
                 <Button
                   variant="destructive"
                   onClick={() => {
-                    pendingAction?.();
-                    setPendingAction(null);
+                    resolvePendingAction(true);
                   }}
                 >
-                  Switch anyway
+                  {unsavedPrompt?.confirm}
                 </Button>
-              </div>
+              </DialogFooter>
             </DialogContent>
           </Dialog>
           <Dialog open={approvalObscured && pending.length > 0}>
