@@ -54,7 +54,7 @@ export interface WorkflowVmStart extends CodeModeStart {
 export type WorkflowVmOutcome =
   | { ok: true; value: { data: unknown; budgetSpent: number } }
   | { ok: false; error: string; budgetSpent: number };
-export type VmLane = "codemode" | "workflowRoot" | "workflowChild";
+export type VmLane = "codeMode" | "workflowRoot" | "workflowChild";
 
 export interface CodeModeStart {
   code: string;

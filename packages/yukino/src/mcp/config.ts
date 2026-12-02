@@ -3,7 +3,7 @@ import { z } from "zod";
 export const MCPExposureSchema = z.enum([
   "direct",
   "deferred",
-  "codemode",
+  "code-mode",
   "hidden",
 ]);
 export type MCPExposure = z.infer<typeof MCPExposureSchema>;

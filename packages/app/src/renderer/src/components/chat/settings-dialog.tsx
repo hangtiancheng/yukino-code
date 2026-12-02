@@ -78,7 +78,7 @@ export function SettingsDialog({
     modelRequest.current++;
     // Reset happens inside the async continuation so the effect body stays
     // free of synchronous setState (avoids cascading renders).
-    void window.api
+    void window.electronApi
       .getSettings()
       .then((snapshot) => {
         if (cancelled) {
@@ -103,9 +103,9 @@ export function SettingsDialog({
     modelRequest.current++;
     setModels(null);
     setBusy(true);
-    void window.api
+    void window.electronApi
       .setProvider(index)
-      .then(() => window.api.getSettings())
+      .then(() => window.electronApi.getSettings())
       .then((snapshot) => {
         setSettings(snapshot);
         setModelDraft(snapshot.model);
@@ -123,9 +123,9 @@ export function SettingsDialog({
       return;
     }
     setBusy(true);
-    void window.api
+    void window.electronApi
       .setModel(trimmed)
-      .then(() => window.api.getSettings())
+      .then(() => window.electronApi.getSettings())
       .then((snapshot) => {
         setSettings(snapshot);
         setModelDraft(snapshot.model);
@@ -141,9 +141,9 @@ export function SettingsDialog({
       return;
     }
     setBusy(true);
-    void window.api
+    void window.electronApi
       .setThinkingLevel(level)
-      .then(() => window.api.getSettings())
+      .then(() => window.electronApi.getSettings())
       .then(setSettings)
       .catch((error: unknown) => toast.error(String(error)))
       .finally(() => {
@@ -154,7 +154,7 @@ export function SettingsDialog({
   const discoverModels = useCallback(() => {
     const request = ++modelRequest.current;
     setModels({ status: "loading", models: [], current: modelDraft });
-    void window.api
+    void window.electronApi
       .listModels()
       .then((result) => {
         if (modelRequest.current === request) {
@@ -281,7 +281,7 @@ export function SettingsDialog({
                     }}
                     onSaved={() => {
                       setAddingProvider(false);
-                      void window.api
+                      void window.electronApi
                         .getSettings()
                         .then(setSettings)
                         .catch((error: unknown) => toast.error(String(error)));
@@ -471,7 +471,7 @@ export function SettingsDialog({
             variant="outline"
             size="sm"
             onClick={() => {
-              void window.api.openConfig().catch((error: unknown) => {
+              void window.electronApi.openConfig().catch((error: unknown) => {
                 toast.error(String(error));
               });
             }}
@@ -482,7 +482,7 @@ export function SettingsDialog({
             variant="ghost"
             size="sm"
             onClick={() => {
-              void window.api.openLogs().catch((error: unknown) => {
+              void window.electronApi.openLogs().catch((error: unknown) => {
                 toast.error(String(error));
               });
             }}

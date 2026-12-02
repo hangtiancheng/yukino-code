@@ -50,7 +50,7 @@ export const ENV_KEY_MAP = {
 export const VALID_PROTOCOLS = new Set(Object.keys(ENV_KEY_MAP));
 
 export const REMOVED_MCP_LOADING_ERROR =
-  "mcp_loading is no longer supported; configure MCP server exposure: direct, deferred, codemode, or hidden";
+  "mcp_loading is no longer supported; configure MCP server exposure: direct, deferred, code-mode, or hidden";
 export const THEME_MODES = ["auto", "dark", "light"] as const;
 
 export const GLOBAL_CONFIG_FILENAME = "config.yaml";

@@ -3,7 +3,7 @@ export const CODE_MODE_RECORD = "code-mode";
 export const CODE_MODE_RECOVERY_RECORD = "code-mode-recovery";
 export const CODE_MODE_VERSION = 3;
 export const VM_LANE_CAPACITY = Object.freeze({
-  codemode: 2,
+  codeMode: 2,
   workflowRoot: 1,
   workflowChild: 1,
 });

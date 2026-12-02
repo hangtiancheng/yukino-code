@@ -91,7 +91,7 @@ export function useChat(): UseChat {
         sessionTimer = undefined;
         sessionsChanged = false;
         readingSessions = true;
-        void window.api
+        void window.electronApi
           .listSessions()
           .then((sessions: SessionSummary[]) => {
             if (!disposed) {
@@ -159,7 +159,7 @@ export function useChat(): UseChat {
         }
       }
     });
-    const offTheme = window.api.onTheme((theme) => {
+    const offTheme = window.electronApi.onTheme((theme) => {
       setIsDark(theme === "dark");
     });
     return () => {
@@ -174,7 +174,7 @@ export function useChat(): UseChat {
   }, [applyEvent]);
 
   const initialize = useCallback(() => {
-    void window.api.init().catch((error: unknown) => {
+    void window.electronApi.init().catch((error: unknown) => {
       applyEvent({
         type: "init_state",
         data: {
@@ -192,7 +192,7 @@ export function useChat(): UseChat {
     initStarted.current = true;
     initialize();
     const request = themeRequest.current;
-    void window.api
+    void window.electronApi
       .getTheme()
       .then((theme) => {
         if (request === themeRequest.current) {
@@ -220,13 +220,13 @@ export function useChat(): UseChat {
       if (!trimmed || navigating.current) {
         return;
       }
-      void window.api.send(trimmed, delivery).catch(reportError);
+      void window.electronApi.send(trimmed, delivery).catch(reportError);
     },
     [],
   );
 
   const abort = useCallback(() => {
-    void window.api.abort().catch(reportError);
+    void window.electronApi.abort().catch(reportError);
   }, []);
 
   const navigate = useCallback((operation: () => Promise<unknown>) => {
@@ -244,13 +244,13 @@ export function useChat(): UseChat {
   }, []);
 
   const startNewSession = useCallback(() => {
-    navigate(() => window.api.newSession());
+    navigate(() => window.electronApi.newSession());
   }, [navigate]);
 
   const resumeSession = useCallback(
     (sessionId: string, cwd?: string) => {
       navigate(async () => {
-        const result = await window.api.resumeSession(sessionId, cwd);
+        const result = await window.electronApi.resumeSession(sessionId, cwd);
         if (result.switchedCwd) {
           toast.success("Project switched");
         }
@@ -261,7 +261,7 @@ export function useChat(): UseChat {
 
   const chooseFolder = useCallback(() => {
     navigate(async () => {
-      const result = await window.api.selectFolder();
+      const result = await window.electronApi.selectFolder();
       if (result.cwd) {
         dispatch({ type: "clear_items" });
       }
@@ -270,23 +270,25 @@ export function useChat(): UseChat {
 
   const respondPermission = useCallback(
     (id: string, response: PermissionResponse) => {
-      void window.api.respondPermission(id, response).catch(reportError);
+      void window.electronApi
+        .respondPermission(id, response)
+        .catch(reportError);
     },
     [],
   );
 
   const respondAsk = useCallback(
     (id: string, answers: Record<string, string>) => {
-      void window.api.respondAsk(id, answers).catch(reportError);
+      void window.electronApi.respondAsk(id, answers).catch(reportError);
     },
     [],
   );
 
   const setThemeMode = useCallback((mode: "system" | "light" | "dark") => {
     const request = ++themeRequest.current;
-    void window.api
+    void window.electronApi
       .setTheme(mode)
-      .then(() => window.api.getTheme())
+      .then(() => window.electronApi.getTheme())
       .then((theme) => {
         if (request === themeRequest.current) {
           setThemeModeState(theme.mode);

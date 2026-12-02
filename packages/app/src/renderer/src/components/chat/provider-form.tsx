@@ -28,7 +28,7 @@ export function ProviderForm({
       onSubmit={(event) => {
         event.preventDefault();
         setBusy(true);
-        void window.api
+        void window.electronApi
           .saveProvider(input)
           .then(() => {
             onSaved();

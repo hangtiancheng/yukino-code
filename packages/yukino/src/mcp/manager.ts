@@ -281,9 +281,9 @@ export class MCPManager {
       tools: record.tools.length,
       ...(record.failure ? { diagnostic: record.failure.diagnostic } : {}),
       unreachableCodeMode:
-        (record.config.exposure === "codemode" ||
+        (record.config.exposure === "code-mode" ||
           record.config.tool_exposure?.some(
-            (rule) => rule.exposure === "codemode",
+            (rule) => rule.exposure === "code-mode",
           ) === true) &&
         this.options.registry?.getPolicy().codeModeEnabled !== true,
     };
@@ -639,8 +639,8 @@ export class MCPManager {
     const exposure = resolveMCPExposure(record.config, name);
     if (
       exposure === "hidden" ||
-      exposure === "codemode" ||
-      entry === "codemode"
+      exposure === "code-mode" ||
+      entry === "code-mode"
     ) {
       return false;
     }
@@ -657,7 +657,7 @@ export class MCPManager {
       !this.revokedSources.has(record.source) &&
       record.state === "connected" &&
       record.config.exposure !== "hidden" &&
-      record.config.exposure !== "codemode" &&
+      record.config.exposure !== "code-mode" &&
       (!this.options.registry ||
         this.options.registry.canInvoke(toolName, "resource")),
     );

@@ -56,7 +56,7 @@ export function CommandPalette({
   const disabled = busy || !connected;
   const commands = useQuery({
     queryKey: ["commands"],
-    queryFn: () => window.api.listCommands(),
+    queryFn: () => window.electronApi.listCommands(),
     enabled: open && connected,
     staleTime: 0,
   });

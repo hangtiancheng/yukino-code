@@ -79,7 +79,7 @@ function TerminalSession({
       setStatus(message);
       setEnded(true);
     };
-    const unsubscribe = window.api.onTerminalEvent((eventId, event) => {
+    const unsubscribe = window.electronApi.onTerminalEvent((eventId, event) => {
       if (eventId !== id) {
         return;
       }
@@ -87,7 +87,7 @@ function TerminalSession({
         case "output":
           terminal.write(event.text, () => {
             if (!disposed) {
-              window.api.terminalAck(id);
+              window.electronApi.terminalAck(id);
             }
           });
           break;
@@ -112,12 +112,12 @@ function TerminalSession({
     });
     const data = terminal.onData((text) => {
       if (ready) {
-        window.api.terminalInput(id, text);
+        window.electronApi.terminalInput(id, text);
       }
     });
     const resize = terminal.onResize((size) => {
       if (started) {
-        window.api.terminalResize(id, size);
+        window.electronApi.terminalResize(id, size);
       }
     });
     const observer = new ResizeObserver(() => {
@@ -127,11 +127,11 @@ function TerminalSession({
       fit.fit();
       if (!started) {
         started = true;
-        void window.api
+        void window.electronApi
           .terminalOpen(id, cwd, { cols: terminal.cols, rows: terminal.rows })
           .then(() => {
             if (disposed) {
-              window.api.terminalClose(id);
+              window.electronApi.terminalClose(id);
             }
           })
           .catch((error: unknown) => {
@@ -152,7 +152,7 @@ function TerminalSession({
       terminal.dispose();
       instance.current = null;
       if (started) {
-        window.api.terminalClose(id);
+        window.electronApi.terminalClose(id);
       }
     };
   }, [cwd]);

@@ -152,7 +152,7 @@ export const MCP_COMMAND_HELP = [
   "/mcp reload <server> — reload one server; bare reload is host-global",
   "/mcp resources|templates [server] — pick, preview URI, then explicitly read",
   "/mcp read [server] <uri>",
-  "/mcp exposure [server] direct|deferred|codemode|hidden [tool-rule] — confirm before applying",
+  "/mcp exposure [server] direct|deferred|code-mode|hidden [tool-rule] — confirm before applying",
   "Quote names containing spaces. Omitted servers use the existing AskUser dock.",
   "Login displays the returned authorization URL; no browser opens automatically. Paste a full callback URL via Other, wait for loopback, or cancel.",
   "Resource results stay host-facing; reading does not automatically add model input.",

@@ -14,7 +14,7 @@ export function WindowFrame({
   children: ReactNode;
 }): React.JSX.Element {
   const [mode, setMode] = useState<WindowMode>("normal");
-  useEffect(() => window.api.onWindowMode(setMode), []);
+  useEffect(() => window.electronApi.onWindowMode(setMode), []);
 
   const maximizeLabel =
     mode === "fullscreen"
@@ -43,7 +43,7 @@ export function WindowFrame({
             aria-label="Minimize window"
             title="Minimize window"
             onClick={() => {
-              window.api.controlWindow("minimize");
+              window.electronApi.controlWindow("minimize");
             }}
           >
             <MinusIcon aria-hidden="true" />
@@ -53,7 +53,7 @@ export function WindowFrame({
             aria-label={maximizeLabel}
             title={maximizeLabel}
             onClick={() => {
-              window.api.controlWindow("toggle-maximize");
+              window.electronApi.controlWindow("toggle-maximize");
             }}
           >
             {mode === "normal" ? (
@@ -68,7 +68,7 @@ export function WindowFrame({
             aria-label="Close window"
             title="Close window"
             onClick={() => {
-              window.api.controlWindow("close");
+              window.electronApi.controlWindow("close");
             }}
           >
             <XIcon aria-hidden="true" />

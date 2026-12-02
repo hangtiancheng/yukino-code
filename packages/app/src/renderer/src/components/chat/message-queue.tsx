@@ -18,7 +18,7 @@ export const MessageQueue = memo(function MessageQueue({
   const remove = async (id: string, recall: boolean): Promise<void> => {
     setPending(id);
     try {
-      const text = await window.api.cancelQueuedMessage(id);
+      const text = await window.electronApi.cancelQueuedMessage(id);
       if (recall) {
         onRecall(text);
       }

@@ -24,7 +24,7 @@ export function AgentPreferences({
   const values = settings.preferences.values;
   const apply = (patch: PreferencesPatch): void => {
     setBusy(true);
-    void window.api
+    void window.electronApi
       .setPreferences(patch, persist)
       .then(onChange)
       .catch((error: unknown) => toast.error(String(error)))
@@ -202,9 +202,9 @@ export function AgentPreferences({
         disabled={locked}
         onClick={() => {
           setBusy(true);
-          void window.api
+          void window.electronApi
             .reloadResources()
-            .then(() => window.api.getSettings())
+            .then(() => window.electronApi.getSettings())
             .then(onChange)
             .catch((error: unknown) => toast.error(String(error)))
             .finally(() => {

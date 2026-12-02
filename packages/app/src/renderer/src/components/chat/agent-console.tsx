@@ -6,7 +6,7 @@ import { Switch } from "@renderer/components/ui/switch";
 import { Textarea } from "@renderer/components/ui/textarea";
 import type { AgentControl, AgentState } from "@shared/agent-types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { MCPServerConfig, Money } from "@yukino.js/yukino";
+import type { MCPExposure, MCPServerConfig, Money } from "@yukino.js/yukino";
 import {
   DownloadIcon,
   GitBranchIcon,
@@ -50,7 +50,7 @@ export function AgentConsole({
   const client = useQueryClient();
   const state = useQuery({
     queryKey: ["agent-state"],
-    queryFn: () => window.api.getAgentState(),
+    queryFn: () => window.electronApi.getAgentState(),
     refetchInterval: 1500,
   });
   const [name, setName] = useState("");
@@ -74,7 +74,8 @@ export function AgentConsole({
   } | null>(null);
   const [advanced, setAdvanced] = useState("");
   const mutation = useMutation({
-    mutationFn: (action: AgentControl) => window.api.controlAgent(action),
+    mutationFn: (action: AgentControl) =>
+      window.electronApi.controlAgent(action),
     onSuccess: (value, action) => {
       if (action.type === "mcp_resources" || action.type === "mcp_read") {
         setResult(value);
@@ -91,7 +92,7 @@ export function AgentConsole({
   });
   const transfer = useMutation({
     mutationFn: (action: "import" | "export" | "diagnostics") =>
-      window.api.transferSession(action, { format, scope, redact }),
+      window.electronApi.transferSession(action, { format, scope, redact }),
     onSuccess: (saved) => {
       if (saved) {
         toast.success("Session transfer completed");
@@ -720,13 +721,11 @@ export function AgentConsole({
                   {server.diagnostic ? (
                     <p className="text-warning">{server.diagnostic.message}</p>
                   ) : null}
-                  <ChoiceSelect
+                  <ChoiceSelect<MCPExposure>
                     label={`${server.name} exposure`}
                     value={server.exposure}
                     disabled={idleOnly}
-                    onValueChange={(
-                      exposure: "direct" | "deferred" | "codemode" | "hidden",
-                    ) => {
+                    onValueChange={(exposure) => {
                       act({
                         type: "mcp_exposure",
                         server: server.name,
@@ -736,7 +735,7 @@ export function AgentConsole({
                     options={[
                       { value: "direct", label: "Direct tools" },
                       { value: "deferred", label: "Discover on demand" },
-                      { value: "codemode", label: "Code Mode" },
+                      { value: "code-mode", label: "Code Mode" },
                       { value: "hidden", label: "Hidden" },
                     ]}
                   />

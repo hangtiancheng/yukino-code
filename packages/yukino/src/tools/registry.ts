@@ -252,7 +252,7 @@ export class ToolRegistry {
       "exposure" in tool &&
       (tool.exposure === "direct" ||
         tool.exposure === "deferred" ||
-        tool.exposure === "codemode" ||
+        tool.exposure === "code-mode" ||
         tool.exposure === "hidden")
     ) {
       return tool.exposure;
@@ -292,13 +292,13 @@ export class ToolRegistry {
     ) {
       return false;
     }
-    if (entry === "codemode") {
+    if (entry === "code-mode") {
       return (
         (this.policy.codeModeEnabled ??
           this.parent?.getPolicy().codeModeEnabled) === true
       );
     }
-    if (exposure === "codemode") {
+    if (exposure === "code-mode") {
       return false;
     }
     if (entry === "dispatch") {
@@ -502,7 +502,7 @@ export class ToolRegistry {
           (tool) =>
             this.canInvoke(tool.name, "direct") ||
             this.canInvoke(tool.name, "dispatch") ||
-            this.canInvoke(tool.name, "codemode"),
+            this.canInvoke(tool.name, "code-mode"),
         )
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
         .map((tool) =>

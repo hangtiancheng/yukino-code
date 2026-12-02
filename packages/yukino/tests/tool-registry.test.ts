@@ -157,7 +157,7 @@ describe("ToolRegistry declaration snapshots", () => {
         tool.exposure = "hidden";
       }
       if (tool.name === "CodeOnly") {
-        tool.exposure = "codemode";
+        tool.exposure = "code-mode";
       }
       if (tool.name === "NowDirect") {
         tool.exposure = "direct";

@@ -26,7 +26,8 @@ export function RuntimeWorkflows({
 }): React.JSX.Element {
   const client = useQueryClient();
   const control = useMutation({
-    mutationFn: (action: AgentControl) => window.api.controlAgent(action),
+    mutationFn: (action: AgentControl) =>
+      window.electronApi.controlAgent(action),
     onSuccess: async (_, action) => {
       await client.invalidateQueries({ queryKey: ["runtime"] });
       if (action.type === "workflow_run") {
@@ -174,10 +175,10 @@ export function RuntimeWorkflows({
       </form>
       {data.workflows.map((run) => (
         <section
-          className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]"
+          className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5"
           key={run.runId}
         >
-          <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+          <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
             <GitBranchIcon />
             <span className="min-w-0 flex-1 wrap-anywhere">
               {run.workflowName}
@@ -187,12 +188,12 @@ export function RuntimeWorkflows({
           {run.description ? (
             <p className="text-muted-foreground text-xs">{run.description}</p>
           ) : null}
-          <ol className="[&>li:not(:last-child)]:after:bg-border flex flex-col py-[7px] [&_strong]:flex-1 [&_strong]:text-[11px] [&_strong]:font-medium [&>li]:relative [&>li]:flex [&>li]:items-center [&>li]:gap-2.5 [&>li]:py-[11px] [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:top-9 [&>li:not(:last-child)]:after:left-[11px] [&>li:not(:last-child)]:after:h-[21px] [&>li:not(:last-child)]:after:w-px [&>li:not(:last-child)]:after:content-['']">
+          <ol className="[&>li:not(:last-child)]:after:bg-border flex flex-col py-1.75 [&_strong]:flex-1 [&_strong]:text-[11px] [&_strong]:font-medium [&>li]:relative [&>li]:flex [&>li]:items-center [&>li]:gap-2.5 [&>li]:py-2.75 [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:top-9 [&>li:not(:last-child)]:after:left-2.75 [&>li:not(:last-child)]:after:h-5.25 [&>li:not(:last-child)]:after:w-px [&>li:not(:last-child)]:after:content-['']">
             {run.phases.map((phase, index) => (
               <li key={`${index}/${phase.title}`}>
                 <span
                   className={cn(
-                    "border-border bg-muted text-muted-foreground grid size-[23px] shrink-0 place-items-center rounded-full border text-[9px]",
+                    "border-border bg-muted text-muted-foreground grid size-5.75 shrink-0 place-items-center rounded-full border text-[9px]",
                     phase.status === "running" &&
                       "border-ring bg-secondary text-accent-foreground",
                     phase.status === "done" &&

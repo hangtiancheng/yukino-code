@@ -34,11 +34,11 @@ const invoke = async <T>(channel: string, ...args: unknown[]): Promise<T> => {
 };
 
 /**
- * Typed facade over the main-process yukino bridge. Exposed as `window.api`.
+ * Typed facade over the main-process yukino bridge. Exposed as `window.electronApi`.
  * Every method is a thin wrapper around an ipcRenderer.invoke/on call so the
  * renderer never touches Node or Electron internals directly.
  */
-const api = {
+const electronApi = {
   controlWindow: (action): void => {
     ipcRenderer.send("window:control", action);
   },
@@ -170,4 +170,4 @@ const api = {
   },
 } satisfies YukinoApi;
 
-contextBridge.exposeInMainWorld("api", api);
+contextBridge.exposeInMainWorld("electronApi", electronApi);

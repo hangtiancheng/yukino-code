@@ -411,11 +411,11 @@ describe("controlled MCP lifecycle", () => {
     });
     expect(registry.canInvoke("mcp__server__next", "direct")).toBe(false);
   });
-  it("formats codemode-unreachable status without invoking lifecycle actions", async () => {
+  it("formats code-mode-unreachable status without invoking lifecycle actions", async () => {
     const { connect } = mocks();
     const manager = new MCPManager();
     await manager.connectAll([
-      { name: "server", command: "mock", exposure: "codemode" },
+      { name: "server", command: "mock", exposure: "code-mode" },
     ]);
     const calls = connect.mock.calls.length;
     expect(formatMCPStatus(manager, "server")).toContain(

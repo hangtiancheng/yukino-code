@@ -91,7 +91,7 @@ function App(): React.JSX.Element {
   const queryClient = useQueryClient();
   const { data: workspace } = useQuery({
     queryKey: ["workspace-info", cwd],
-    queryFn: () => window.api.workspaceInfo(),
+    queryFn: () => window.electronApi.workspaceInfo(),
     enabled: cwd !== null,
   });
   const workspaceMode =
@@ -221,8 +221,8 @@ function App(): React.JSX.Element {
     setCommandsOpen(true);
   }, []);
   const setPermissionMode = useCallback(
-    (mode: Parameters<typeof window.api.setPermissionMode>[0]) => {
-      void window.api.setPermissionMode(mode).catch(report);
+    (mode: Parameters<typeof window.electronApi.setPermissionMode>[0]) => {
+      void window.electronApi.setPermissionMode(mode).catch(report);
     },
     [],
   );
@@ -352,7 +352,8 @@ function App(): React.JSX.Element {
 
   const mcpHost = useMemo<NonNullable<React.ContextType<typeof McpAppContext>>>(
     () => ({
-      request: (appId, operation) => window.api.requestMcpApp(appId, operation),
+      request: (appId, operation) =>
+        window.electronApi.requestMcpApp(appId, operation),
       sendMessage: (text) => {
         chat.send(text);
         return true;

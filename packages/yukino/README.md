@@ -385,11 +385,11 @@ mcp_servers:
     # connecting; an unset variable without a default fails that enabled connection.
     env:
       API_KEY: "${YUKINO_MCP_API_KEY}"
-  - name: http-codemode
+  - name: http-code-mode
     enabled: false
     url: "http://localhost:3300/mcp" # Exactly one of command | url per active server
     transport: http # Streamable HTTP; default for URL servers
-    exposure: codemode # CodeMode only; also requires code_mode.mode: on or only
+    exposure: code-mode # CodeMode only; also requires code_mode.mode: on or only
     # Headers for URL servers use the same variable expansion as env.
     headers:
       Authorization: "Bearer ${YUKINO_MCP_API_KEY}"
@@ -413,7 +413,7 @@ sandbox:
 hooks: []
 ```
 
-Runtime preferences use `permission_mode` and `theme` in `config.yaml` and take effect on startup. The safe initial permission mode is `default`; `bypassPermissions` is an explicit user opt-in, never an implicit print/RPC default. MCP tools use server `exposure` (`direct`, `deferred`, `codemode`, `hidden`) and ordered `tool_exposure` rules; omitted exposure is `deferred`, and the removed `mcp_loading` setting is rejected. These exposure rules do not authorize connections or execution: keep optional servers disabled until explicitly configured and approved. Automatic TUI update checks and background task support are always enabled. Background shell tasks can be started explicitly, created on timeout, or moved from foreground with Ctrl+B when a task manager is attached.
+Runtime preferences use `permission_mode` and `theme` in `config.yaml` and take effect on startup. The safe initial permission mode is `default`; `bypassPermissions` is an explicit user opt-in, never an implicit print/RPC default. MCP tools use server `exposure` (`direct`, `deferred`, `code-mode`, `hidden`) and ordered `tool_exposure` rules; omitted exposure is `deferred`, and the removed `mcp_loading` setting is rejected. These exposure rules do not authorize connections or execution: keep optional servers disabled until explicitly configured and approved. Automatic TUI update checks and background task support are always enabled. Background shell tasks can be started explicitly, created on timeout, or moved from foreground with Ctrl+B when a task manager is attached.
 
 Yukino's E2E test environment settings are:
 

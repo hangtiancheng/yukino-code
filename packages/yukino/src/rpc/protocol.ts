@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { PreferencesPatchSchema } from "@/config/preferences.js";
+import { MCPExposureSchema } from "@/mcp/config.js";
 import {
   RPC_COMMANDS,
   RPC_MAX_LINE_BYTES,
@@ -192,7 +193,7 @@ const commandArgs = {
   mcp_exposure: z.strictObject({
     server: id,
     tool: text.optional(),
-    exposure: z.enum(["direct", "deferred", "codemode", "hidden"]).optional(),
+    exposure: MCPExposureSchema.optional(),
   }),
   diagnostics: z.strictObject({
     includeTranscript: z.boolean().default(false),

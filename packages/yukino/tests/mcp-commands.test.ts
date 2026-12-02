@@ -233,7 +233,7 @@ describe("MCP command parsing and read-only status", () => {
         name: "雪 server",
         command: "fixture",
         args: ["--key", "fixture-argument-secret"],
-        exposure: "codemode",
+        exposure: "code-mode",
         headers: { FixtureCredentialHeader: "fixture-header-secret" },
         env: { FIXTURE_CREDENTIAL_ENV: "fixture-env-secret" },
       },
@@ -255,7 +255,7 @@ describe("MCP command parsing and read-only status", () => {
     for (const args of ["", "status", 'status "雪 server"']) {
       const result = await executeMCPCommand(args, context);
       expect(result.message).toContain(
-        '"雪 server": error; source=global; owner="fixture-owner"; exposure=codemode',
+        '"雪 server": error; source=global; owner="fixture-owner"; exposure=code-mode',
       );
       expect(result.message).toContain("MCP connection failed");
       expect(result.message).toContain("CodeMode exposure is unreachable");
@@ -867,7 +867,7 @@ describe("confirmed MCP exposure changes", () => {
     tool_exposure: [
       { tool: "*", exposure: "hidden" },
       { tool: "read", exposure: "direct" },
-      { tool: "other", exposure: "codemode" },
+      { tool: "other", exposure: "code-mode" },
     ],
   };
 
@@ -881,7 +881,7 @@ describe("confirmed MCP exposure changes", () => {
       [
         { tool: "*", exposure: "hidden" },
         { tool: "read", exposure: "hidden" },
-        { tool: "other", exposure: "codemode" },
+        { tool: "other", exposure: "code-mode" },
       ],
       context.signal,
     );
@@ -945,14 +945,14 @@ describe("confirmed MCP exposure changes", () => {
     const rejected = expect(execution).rejects.toThrow(MCP_COMMAND_STALE);
     const question = await started.promise;
     await manager.setExposure("server", "direct", [
-      { tool: "read", exposure: "codemode" },
+      { tool: "read", exposure: "code-mode" },
     ]);
     response.resolve({ [question.question]: MCP_COMMAND_APPLY });
     await rejected;
     expect(ask).toHaveBeenCalledTimes(1);
     expect(management.setExposure).not.toHaveBeenCalled();
     expect(manager.getServerConfig("server").tool_exposure).toEqual([
-      { tool: "read", exposure: "codemode" },
+      { tool: "read", exposure: "code-mode" },
     ]);
   });
 });

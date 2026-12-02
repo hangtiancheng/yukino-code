@@ -795,7 +795,7 @@ describe("configurable tool presentation", () => {
       codeModeInlineBudget: 0,
     });
     expect(state.registry.canInvoke("Echo", "direct")).toBe(false);
-    expect(state.registry.canInvoke("Echo", "codemode")).toBe(true);
+    expect(state.registry.canInvoke("Echo", "code-mode")).toBe(true);
     expect(state.registry.listVisibleToolNames("anthropic")).toEqual([
       "CodeMode",
     ]);
@@ -807,11 +807,11 @@ describe("configurable tool presentation", () => {
       codeModeMode: "only",
       denylist: ["Echo"],
     });
-    expect(state.registry.canInvoke("Echo", "codemode")).toBe(false);
+    expect(state.registry.canInvoke("Echo", "code-mode")).toBe(false);
     state.registry.setPolicy({ codeModeEnabled: false, codeModeMode: "off" });
     expect(state.registry.canInvoke("CodeMode", "direct")).toBe(false);
     expect(state.registry.canInvoke("Echo", "direct")).toBe(true);
-    expect(state.registry.canInvoke("Echo", "codemode")).toBe(false);
+    expect(state.registry.canInvoke("Echo", "code-mode")).toBe(false);
   });
 });
 

@@ -301,8 +301,8 @@ export class MCPClient {
     const exposure = resolveMCPExposure(this.config, name);
     if (
       exposure === "hidden" ||
-      (exposure === "codemode" && entry !== "codemode") ||
-      (entry === "codemode" && !this.guard) ||
+      (exposure === "code-mode" && entry !== "code-mode") ||
+      (entry === "code-mode" && !this.guard) ||
       this.guard?.(name, entry) === false
     ) {
       throw new Error("MCP tool invocation is unavailable or revoked");
@@ -541,7 +541,7 @@ export class MCPClient {
   private assertResourceAccess(toolName: string): void {
     if (
       this.config.exposure === "hidden" ||
-      this.config.exposure === "codemode" ||
+      this.config.exposure === "code-mode" ||
       this.guard?.(toolName, "resource") === false
     ) {
       throw new Error("MCP resource access unavailable");

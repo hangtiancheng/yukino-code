@@ -37,10 +37,10 @@ describe("MCP exposure and revocation", () => {
       tool_exposure: [
         { tool: "*", exposure: "hidden" },
         { tool: "read*", exposure: "direct" },
-        { tool: "read_one", exposure: "codemode" },
+        { tool: "read_one", exposure: "code-mode" },
       ],
     });
-    expect(resolveMCPExposure(config, "read_one")).toBe("codemode");
+    expect(resolveMCPExposure(config, "read_one")).toBe("code-mode");
     expect(resolveMCPExposure(config, "read_two")).toBe("hidden");
     expect(
       MCPServerConfigSchema.safeParse({
@@ -163,10 +163,10 @@ describe("MCP exposure and revocation", () => {
       }).success,
     ).toBe(false);
   });
-  it("hidden is denied at every entry, codemode requires enabled VM and cannot dispatch", async () => {
+  it("hidden is denied at every entry, code-mode requires enabled VM and cannot dispatch", async () => {
     const registry = new ToolRegistry();
     const hidden = tool("mcp__srv__hidden", "hidden");
-    const vm = tool("mcp__srv__vm", "codemode");
+    const vm = tool("mcp__srv__vm", "code-mode");
     const deferred = tool("mcp__srv__deferred", "deferred");
     const direct = tool("mcp__srv__direct", "direct");
     for (const item of [hidden, vm, deferred, direct]) {
@@ -176,15 +176,15 @@ describe("MCP exposure and revocation", () => {
     for (const entry of [
       "direct",
       "dispatch",
-      "codemode",
+      "code-mode",
       "app",
       "resource",
     ] as const) {
       expect(registry.canInvoke(hidden.name, entry)).toBe(false);
     }
-    expect(registry.canInvoke(vm.name, "codemode")).toBe(false);
+    expect(registry.canInvoke(vm.name, "code-mode")).toBe(false);
     registry.setPolicy({ codeModeEnabled: true });
-    expect(registry.canInvoke(vm.name, "codemode")).toBe(true);
+    expect(registry.canInvoke(vm.name, "code-mode")).toBe(true);
     for (const entry of ["direct", "dispatch", "app", "resource"] as const) {
       expect(registry.canInvoke(vm.name, entry)).toBe(false);
     }

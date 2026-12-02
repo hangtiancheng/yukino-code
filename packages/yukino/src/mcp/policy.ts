@@ -1,7 +1,7 @@
 import type { MCPExposure, MCPServerConfig } from "@/mcp/config.js";
 
 export type ToolInvocationEntry =
-  "direct" | "host" | "dispatch" | "codemode" | "app" | "resource";
+  "direct" | "host" | "dispatch" | "code-mode" | "app" | "resource";
 export interface RegistryPolicy {
   role?: string;
   allowlist?: readonly string[];

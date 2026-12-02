@@ -10,11 +10,14 @@ import type {
   RuntimeOverview,
   RuntimeSnapshot,
   WorkbenchPage,
+  RuntimeAction,
+  WorkspaceInfo,
 } from "@shared/workspace-types";
 import type {
   McpApp,
   ToolResultContentBlock,
   UserBashResult,
+  PreferencesPatch,
 } from "@yukino.js/yukino";
 
 // Shared, IPC-serializable contract between the main process (yukino bridge)
@@ -265,14 +268,14 @@ export type TerminalEvent =
   | { type: "error"; message: string }
   | { type: "exit"; code: number | null; signal: string | null };
 
-/** The API surface exposed to the renderer as `window.api`. */
+/** The API surface exposed to the renderer as `window.electronApi`. */
 export interface YukinoApi {
   controlWindow(action: WindowAction): void;
   onWindowMode(callback: (mode: WindowMode) => void): () => void;
   getAgentState(): Promise<AgentState>;
   controlAgent(action: AgentControl): Promise<unknown>;
   setPreferences(
-    patch: import("@yukino.js/yukino").PreferencesPatch,
+    patch: PreferencesPatch,
     persist: boolean,
   ): Promise<SettingsSnapshot>;
   reloadResources(): Promise<void>;
@@ -284,10 +287,8 @@ export interface YukinoApi {
       redact: boolean;
     },
   ): Promise<boolean>;
-  runtimeAction(
-    action: import("./workspace-types").RuntimeAction,
-  ): Promise<void>;
-  workspaceInfo(): Promise<import("./workspace-types").WorkspaceInfo>;
+  runtimeAction(action: RuntimeAction): Promise<void>;
+  workspaceInfo(): Promise<WorkspaceInfo>;
   workspaceSelectFiles(cwd: string): Promise<string[]>;
   workspaceList(path?: string): Promise<FileEntry[]>;
   workspaceRead(cwd: string, path: string): Promise<FileSnapshot>;

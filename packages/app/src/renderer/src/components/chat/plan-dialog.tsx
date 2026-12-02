@@ -35,7 +35,7 @@ export function PlanDialog(): React.JSX.Element {
       return;
     }
     setBusy(true);
-    void window.api
+    void window.electronApi
       .respondPlan(plan.id, choice, feedback)
       .catch((error: unknown) => toast.error(String(error)))
       .finally(() => {
@@ -68,7 +68,7 @@ export function PlanDialog(): React.JSX.Element {
             variant="ghost"
             disabled={busy}
             onClick={() => {
-              void window.api
+              void window.electronApi
                 .abort()
                 .catch((error: unknown) => toast.error(String(error)));
             }}

@@ -112,7 +112,7 @@ async function bootstrap(
       permissionMode: "default",
     };
 
-    window.api = {
+    window.electronApi = {
       controlWindow: () => undefined,
       onWindowMode: () => () => undefined,
       terminalOpen: async () => undefined,
@@ -131,7 +131,7 @@ async function bootstrap(
           code_mode: { ...preferences.values.code_mode, ...patch.code_mode },
         });
         emit({ type: "preferences", data: preferences });
-        return window.api.getSettings();
+        return window.electronApi.getSettings();
       },
       transferSession: async () => true,
       controlAgent: async (action) => {
@@ -379,8 +379,8 @@ test("non-Git folders edit and highlight files in the main editor pane", async (
       sessionStorage.setItem("tree-access", "requested");
       throw new Error("Directory or Git access in a non-Git project");
     };
-    window.api.workspaceList = reportTreeAccess;
-    window.api.workspaceSnapshot = reportTreeAccess;
+    window.electronApi.workspaceList = reportTreeAccess;
+    window.electronApi.workspaceSnapshot = reportTreeAccess;
   });
   await view.click();
   const viewer = page.getByRole("region", { name: "Files", exact: true });
@@ -466,7 +466,7 @@ test("the Git explorer dims ignored entries and the editor menu runs commands", 
   const explorer = page.getByRole("navigation", { name: "Project files" });
   await explorer.getByRole("button", { name: "Files", exact: true }).waitFor();
   await page.evaluate(() => {
-    window.api.workspaceList = async (path) =>
+    window.electronApi.workspaceList = async (path) =>
       path === "node_modules"
         ? [
             {
@@ -656,8 +656,8 @@ test("long English labels, settings and questions fit the smallest split workspa
       type: "usage",
       data: { inputTokens: 123456, outputTokens: 9876 },
     });
-    const preferences = (await window.api.getSettings()).preferences;
-    window.api.getSettings = async () => ({
+    const preferences = (await window.electronApi.getSettings()).preferences;
+    window.electronApi.getSettings = async () => ({
       preferences,
       providers: [
         { name, protocol: "openai", baseUrl: "http://localhost", model: name },
@@ -667,7 +667,7 @@ test("long English labels, settings and questions fit the smallest split workspa
       thinkingLevel: "high",
       thinkingLevels: ["minimal", "low", "medium", "high", "xhigh"],
     });
-    window.api.listModels = async () => ({
+    window.electronApi.listModels = async () => ({
       status: "ready",
       current: name,
       models: [{ id: name, name: "Long model display name ".repeat(8) }],
@@ -695,7 +695,7 @@ test("long English labels, settings and questions fit the smallest split workspa
   await expect(page.locator(".monaco-diff-editor")).toBeVisible();
   const input = page.getByRole("textbox", { name: "Task input" });
   await page.evaluate(() => {
-    window.api.listCommands = async () => [
+    window.electronApi.listCommands = async () => [
       {
         name: "workspace-verification-".repeat(8),
         description: "Verify every changed package before continuing ".repeat(
@@ -1257,7 +1257,7 @@ test("checkpoint restoration requires a scope and explicit confirmation", async 
         files: 2,
       },
     ];
-    window.api.rewind = async (id, mode) => {
+    window.electronApi.rewind = async (id, mode) => {
       window.__rewind = { id, mode };
     };
     window.__emit({ type: "run_state", data: { streaming: false } });
@@ -1329,15 +1329,15 @@ test("permissions, questions and plan approval keep the Agent event flow intact"
 }) => {
   await bootstrap(page);
   await page.evaluate(() => {
-    window.api.respondPermission = async (id, response) => {
+    window.electronApi.respondPermission = async (id, response) => {
       window.__permission = { id, response };
       window.__emit({ type: "permission_resolved", data: { id, response } });
     };
-    window.api.respondAsk = async (id, answers) => {
+    window.electronApi.respondAsk = async (id, answers) => {
       window.__answers = answers;
       window.__emit({ type: "ask_resolved", data: { id } });
     };
-    window.api.respondPlan = async (id, choice, feedback) => {
+    window.electronApi.respondPlan = async (id, choice, feedback) => {
       window.__plan = { id, choice, feedback };
       window.__emit({ type: "plan_approval", data: null });
     };
@@ -1422,7 +1422,7 @@ test("runtime refresh failures remain recoverable", async ({ page }) => {
     dialog.getByText("Refine workspace interactions", { exact: true }),
   ).toBeVisible();
   await page.evaluate(() => {
-    window.api.getRuntime = async () => {
+    window.electronApi.getRuntime = async () => {
       throw new Error("Failed to read runtime state");
     };
   });
@@ -1433,7 +1433,8 @@ test("runtime refresh failures remain recoverable", async ({ page }) => {
     "Failed to read runtime state",
   );
   await page.evaluate(() => {
-    window.api.getRuntime = async () => structuredClone(window.__runtime);
+    window.electronApi.getRuntime = async () =>
+      structuredClone(window.__runtime);
   });
   await dialog.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(dialog.getByRole("alert")).toHaveCount(0);
@@ -1482,7 +1483,7 @@ test("queued messages can be recovered without replacing the composer draft", as
   const input = page.getByRole("textbox", { name: "Task input" });
   await input.fill("Unsent draft");
   await page.evaluate(() => {
-    window.api.cancelQueuedMessage = async (id) => {
+    window.electronApi.cancelQueuedMessage = async (id) => {
       if (id !== "queue-1") {
         throw new Error("Wrong queue entry");
       }
@@ -1761,7 +1762,7 @@ test("full command lists keep the search visible and align long results within s
   await page.setViewportSize({ width: 900, height: 540 });
   await bootstrap(page);
   await page.evaluate(() => {
-    window.api.listCommands = async () =>
+    window.electronApi.listCommands = async () =>
       Array.from({ length: 50 }, (_, index) => ({
         name: `command-${index}`,
         description: "long-description-".repeat(35),
@@ -1858,7 +1859,7 @@ test("the compact Catppuccin explorer resizes by pointer and keyboard", async ({
 }) => {
   await bootstrap(page);
   await page.evaluate(() => {
-    window.api.workspaceList = async (path) =>
+    window.electronApi.workspaceList = async (path) =>
       path === "src"
         ? [
             {
@@ -1956,7 +1957,7 @@ test("the explorer renders a bounded set of rows and supports keyboard jumps in 
 }) => {
   await bootstrap(page);
   await page.evaluate(() => {
-    window.api.workspaceList = async () =>
+    window.electronApi.workspaceList = async () =>
       Array.from({ length: 3000 }, (_, index) => ({
         path: `file-${index}.ts`,
         name: `file-${index}.ts`,
@@ -1990,14 +1991,14 @@ test("highlighted editing retains draft undo history across tabs and comparison"
   page.on("pageerror", (error) => errors.push(error.message));
   await bootstrap(page);
   await page.evaluate(() => {
-    window.api.workspaceRead = async (_cwd, path) => ({
+    window.electronApi.workspaceRead = async (_cwd, path) => ({
       path,
       content: path === "notes.md" ? "Notes" : "const greeting = 'hello';\n",
       baseline: "",
       revision: "1",
       deleted: false,
     });
-    window.api.workspaceList = async () => [
+    window.electronApi.workspaceList = async () => [
       {
         path: "hello.ts",
         name: "hello.ts",
@@ -2080,7 +2081,7 @@ test("code and inline diffs keep one line-number gutter and slim themed scrollba
       { length: 160 },
       (_, index) => `export const value${index} = ${index};`,
     ).join("\n");
-    window.api.workspaceRead = async () => ({
+    window.electronApi.workspaceRead = async () => ({
       path: "hello.ts",
       content: baseline.replace("value30 = 30", "value30 = 300"),
       baseline,
@@ -2220,7 +2221,7 @@ test("rejected appearance changes preserve the saved choice and shared reloads r
 }) => {
   await bootstrap(page);
   await page.evaluate(() => {
-    window.api.setTheme = async () => {
+    window.electronApi.setTheme = async () => {
       throw new Error("Agent settings are busy");
     };
   });
@@ -2235,7 +2236,7 @@ test("rejected appearance changes preserve the saved choice and shared reloads r
     page.getByRole("combobox", { name: "Theme", exact: true }),
   ).toContainText("Latte");
   await page.evaluate(async () => {
-    const settings = await window.api.getSettings();
+    const settings = await window.electronApi.getSettings();
     settings.preferences.values.theme = "dark";
     window.__emit({ type: "preferences", data: settings.preferences });
   });
@@ -2263,7 +2264,7 @@ test("shared agent settings change tool presentation, budget and display without
   await page.getByRole("button", { name: "Apply budget" }).click();
   await page.getByRole("switch", { name: "Show thinking traces" }).click();
   await page.getByRole("switch", { name: "Expand tool results" }).click();
-  const settings = await page.evaluate(() => window.api.getSettings());
+  const settings = await page.evaluate(() => window.electronApi.getSettings());
   expect(settings.preferences.values.code_mode).toEqual({
     mode: "only",
     inline_budget: 500,
@@ -2349,7 +2350,7 @@ for (const theme of ["light", "dark"] as const) {
       theme === "dark" ? /mocha/ : /latte/,
     );
     await page.evaluate(() => {
-      window.api.workspaceRead = async (_cwd, path) => ({
+      window.electronApi.workspaceRead = async (_cwd, path) => ({
         path,
         content: "const message: string = 'hello'; // readable comment",
         baseline: "",
@@ -2448,9 +2449,9 @@ for (const selection of ["file", "tab"] as const) {
     await page.getByRole("button", { name: "hello.ts M" }).click();
     await expect(page.locator(".monaco-editor").first()).toBeVisible();
     await page.evaluate(() => {
-      const read = window.api.workspaceRead.bind(window.api);
+      const read = window.electronApi.workspaceRead.bind(window.electronApi);
       let release = (): void => undefined;
-      window.api.workspaceRead = async (cwd, path) => {
+      window.electronApi.workspaceRead = async (cwd, path) => {
         if (path === "release-pending") {
           release();
           return read(cwd, "hello.ts");
@@ -2470,7 +2471,7 @@ for (const selection of ["file", "tab"] as const) {
           };
         });
       };
-      window.api.workspaceSnapshot = async () => ({
+      window.electronApi.workspaceSnapshot = async () => ({
         cwd: "/project/yukino",
         branch: "main",
         changes: [
@@ -2492,7 +2493,7 @@ for (const selection of ["file", "tab"] as const) {
       await page.getByRole("tab", { name: "hello.ts" }).click();
     }
     await page.evaluate(() =>
-      window.api.workspaceRead("/project/yukino", "release-pending"),
+      window.electronApi.workspaceRead("/project/yukino", "release-pending"),
     );
     await expect(files.getByRole("status")).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "hello.ts" })).toHaveAttribute(

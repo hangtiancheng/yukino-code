@@ -441,7 +441,7 @@ export class Agent {
           .filter(
             (tool) =>
               !CODE_MODE_EXCLUDED_TOOLS.has(tool.name) &&
-              this.registry.canInvoke(tool.name, "codemode") &&
+              this.registry.canInvoke(tool.name, "code-mode") &&
               (this.toolFilter?.(tool.name) ?? true),
           )
           .map((tool) => ({
@@ -469,7 +469,7 @@ export class Agent {
         return this.executeTools(calls, telemetry, {
           signal,
           before,
-          source: "codemode",
+          source: "code-mode",
         });
       },
     };

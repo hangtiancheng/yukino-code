@@ -1653,7 +1653,7 @@ describe("terminal-independent SDK", () => {
           signal: cancelled.signal,
         }),
       ).rejects.toThrow();
-      for (const exposure of ["hidden", "codemode"] as const) {
+      for (const exposure of ["hidden", "code-mode"] as const) {
         await session.setMCPExposure("owned", exposure);
         await expect(session.listMCPResources("owned")).rejects.toThrow();
         await expect(
@@ -1663,7 +1663,7 @@ describe("terminal-independent SDK", () => {
           "direct",
           "dispatch",
           "app",
-          "codemode",
+          "code-mode",
           "resource",
         ] as const) {
           await expect(

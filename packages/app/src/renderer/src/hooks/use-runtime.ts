@@ -33,7 +33,7 @@ export function useRuntime(
 
   const { data: overview } = useQuery({
     queryKey: ["runtime", "overview", sessionId],
-    queryFn: () => window.api.getRuntimeOverview(),
+    queryFn: () => window.electronApi.getRuntimeOverview(),
     enabled: sessionId !== null,
     staleTime: Infinity,
     refetchOnWindowFocus: "always",
@@ -41,7 +41,7 @@ export function useRuntime(
   });
   const workbench = useQuery({
     queryKey: ["runtime", "workbench", sessionId],
-    queryFn: () => window.api.getRuntime(),
+    queryFn: () => window.electronApi.getRuntime(),
     enabled: sessionId !== null && workbenchOpen,
     refetchInterval: workbenchOpen ? (streaming ? 2000 : 5000) : false,
   });

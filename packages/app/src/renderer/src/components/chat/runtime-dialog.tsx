@@ -63,12 +63,13 @@ export function RuntimeDialog({
     "code_only" | "conversation_only" | "code_and_conversation"
   >("code_only");
   const action = useMutation({
-    mutationFn: (value: RuntimeAction) => window.api.runtimeAction(value),
+    mutationFn: (value: RuntimeAction) =>
+      window.electronApi.runtimeAction(value),
     onSuccess: () => client.invalidateQueries({ queryKey: ["runtime"] }),
     onError: (cause) => toast.error(cause.message),
   });
   const rewind = useMutation({
-    mutationFn: (id: string) => window.api.rewind(id, mode),
+    mutationFn: (id: string) => window.electronApi.rewind(id, mode),
     onSuccess: () => {
       setConfirm(null);
       onRefresh();

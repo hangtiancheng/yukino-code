@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prepareInvocationSession } from "@/bootstrap/headless.js";
 import type { InvocationOptions } from "@/cli.js";
 import { PreferencesPatchSchema } from "@/config/preferences.js";
-import { MCPServerConfigSchema } from "@/mcp/config.js";
+import { MCPExposureSchema, MCPServerConfigSchema } from "@/mcp/config.js";
 import { RpcSessionRestorationArgsSchema } from "@/rpc/protocol.js";
 import { RpcServer, type RpcHandler, type RpcHost } from "@/rpc/server.js";
 import { RpcTransfers } from "@/rpc/transfers.js";
@@ -303,9 +303,7 @@ export async function runRpcMode(
       session.unregisterMCPServer(String(args.server)),
     ),
     mcp_exposure: bindHandler((session, args) => {
-      const exposure = z
-        .enum(["direct", "deferred", "codemode", "hidden"])
-        .parse(args.exposure);
+      const exposure = MCPExposureSchema.parse(args.exposure);
       return session.setMCPExposure(
         String(args.server),
         exposure,

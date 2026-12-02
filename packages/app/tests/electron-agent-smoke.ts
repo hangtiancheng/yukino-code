@@ -143,25 +143,27 @@ async function run(): Promise<void> {
     await expect(approval).toBeVisible({ timeout: 20000 });
     await approval.getByRole("button", { name: /^once/ }).click();
     await approval.getByRole("button", { name: "Submit answer" }).click();
-    const initialized = await page.evaluate(() => window.api.init());
+    const initialized = await page.evaluate(() => window.electronApi.init());
     assert.ok(initialized.ok);
     await page.evaluate(() => {
-      window.api.onEvent((event) => {
+      window.electronApi.onEvent((event) => {
         if (event.type === "permission_request") {
-          void window.api.respondPermission(event.data.id, "allow");
+          void window.electronApi.respondPermission(event.data.id, "allow");
         }
       });
     });
     await page.evaluate(() =>
-      window.api.send("Try CodeMode in the native desktop"),
+      window.electronApi.send("Try CodeMode in the native desktop"),
     );
     const repeatedInit = await page.evaluate(async () => {
       const updates: string[] = [];
-      const stop = window.api.onEvent((event) => updates.push(event.type));
+      const stop = window.electronApi.onEvent((event) =>
+        updates.push(event.type),
+      );
       try {
         const results = await Promise.all([
-          window.api.init(),
-          window.api.init(),
+          window.electronApi.init(),
+          window.electronApi.init(),
         ]);
         return {
           results,
@@ -182,12 +184,12 @@ async function run(): Promise<void> {
       });
     }, project);
     const sameProject = await page.evaluate(async () => ({
-      selection: await window.api.selectFolder(),
-      session: await window.api.init(),
+      selection: await window.electronApi.selectFolder(),
+      session: await window.electronApi.init(),
     }));
     assert.deepEqual(sameProject.selection, { cwd: null });
     assert.deepEqual(sameProject.session, initialized);
-    const listed = await page.evaluate(() => window.api.listSessions());
+    const listed = await page.evaluate(() => window.electronApi.listSessions());
     assert.ok(listed.some((session) => session.id === initialized.sessionId));
     const readHistory = (id: string) =>
       page.evaluate(async (id) => {
@@ -195,14 +197,14 @@ async function run(): Promise<void> {
           [];
         const historyReceived = Promise.withResolvers<undefined>();
         let timeout: number | undefined;
-        const off = window.api.onEvent((event) => {
+        const off = window.electronApi.onEvent((event) => {
           if (event.type === "history" && event.data.sessionId === id) {
             messages.push(event.data.messages);
             historyReceived.resolve(undefined);
           }
         });
         try {
-          await window.api.resumeSession(id);
+          await window.electronApi.resumeSession(id);
           await Promise.race([
             historyReceived.promise,
             new Promise<never>((_, reject) => {
@@ -231,14 +233,14 @@ async function run(): Promise<void> {
       true,
     );
     const created = await page.evaluate(
-      (cwd) => window.api.workspaceRead(cwd, "created.ts"),
+      (cwd) => window.electronApi.workspaceRead(cwd, "created.ts"),
       project,
     );
     assert.equal(created.baseline, "");
-    const fresh = await page.evaluate(() => window.api.newSession());
+    const fresh = await page.evaluate(() => window.electronApi.newSession());
     assert.notEqual(fresh.sessionId, initialized.sessionId);
     assert.equal(
-      (await page.evaluate(() => window.api.getAgentState())).sessionId,
+      (await page.evaluate(() => window.electronApi.getAgentState())).sessionId,
       fresh.sessionId,
     );
     const history = await readHistory(initialized.sessionId);
@@ -251,7 +253,7 @@ async function run(): Promise<void> {
     assert.match(code?.content ?? "", /native-two/);
     assert.match(code?.content ?? "", /native-code-complete/);
     await page.evaluate(() =>
-      window.api.setPreferences(
+      window.electronApi.setPreferences(
         {
           code_mode: { mode: "only", inline_budget: 0 },
           display: { show_thinking: false, expanded_tools: true },
@@ -259,14 +261,14 @@ async function run(): Promise<void> {
         true,
       ),
     );
-    await page.evaluate(() => window.api.reloadResources());
-    const state = await page.evaluate(() => window.api.getAgentState());
+    await page.evaluate(() => window.electronApi.reloadResources());
+    const state = await page.evaluate(() => window.electronApi.getAgentState());
     assert.equal(state.sessionId, initialized.sessionId);
     assert.equal(state.preferences.values.code_mode.mode, "only");
     assert.equal(state.preferences.values.display.show_thinking, false);
     assert.equal(JSON.stringify(state).includes("fixture-key"), false);
     await page.evaluate(() =>
-      window.api.send('! printf "$YUKINO_DESKTOP_SMOKE"'),
+      window.electronApi.send('! printf "$YUKINO_DESKTOP_SMOKE"'),
     );
     const shell = await readHistory(initialized.sessionId);
     assert.equal(shell.historyEvents, 1);
@@ -284,7 +286,7 @@ async function run(): Promise<void> {
     }, destination);
     assert.equal(
       await page.evaluate(() =>
-        window.api.transferSession("export", {
+        window.electronApi.transferSession("export", {
           format: "jsonl",
           scope: "tree",
           redact: false,
@@ -293,7 +295,7 @@ async function run(): Promise<void> {
       true,
     );
     assert.equal(
-      await page.evaluate(() => window.api.transferSession("import")),
+      await page.evaluate(() => window.electronApi.transferSession("import")),
       true,
     );
     assert.equal(
@@ -301,7 +303,9 @@ async function run(): Promise<void> {
       2,
       "Session import must not replay CodeMode or contact the provider",
     );
-    const imported = await page.evaluate(() => window.api.getAgentState());
+    const imported = await page.evaluate(() =>
+      window.electronApi.getAgentState(),
+    );
     assert.notEqual(imported.sessionId, initialized.sessionId);
     const otherProject = join(fixture, "other-project");
     await mkdir(otherProject);
@@ -311,9 +315,9 @@ async function run(): Promise<void> {
         filePaths: [cwd],
       });
     }, otherProject);
-    await page.evaluate(() => window.api.selectFolder());
+    await page.evaluate(() => window.electronApi.selectFolder());
     const restore = page.evaluate(
-      ({ id, cwd }) => window.api.resumeSession(id, cwd),
+      ({ id, cwd }) => window.electronApi.resumeSession(id, cwd),
       { id: initialized.sessionId, cwd: project },
     );
     const trustOnce = page.getByRole("button", { name: /^once/ });
@@ -330,7 +334,7 @@ async function run(): Promise<void> {
     assert.equal(crossProject.cwd, project);
     assert.equal(crossProject.switchedCwd, true);
     assert.equal(
-      (await page.evaluate(() => window.api.getAgentState())).sessionId,
+      (await page.evaluate(() => window.electronApi.getAgentState())).sessionId,
       initialized.sessionId,
     );
     assert.equal(
@@ -339,30 +343,32 @@ async function run(): Promise<void> {
       "Cross-project restore must not execute recorded work",
     );
     const foreground = page.evaluate(() =>
-      window.api.send("Pause at the fixture response"),
+      window.electronApi.send("Pause at the fixture response"),
     );
     void foreground.catch(() => undefined);
     await expect.poll(() => requests).toBe(3);
     await page.evaluate(() =>
-      window.api.send("Recall before delivery", "followUp"),
+      window.electronApi.send("Recall before delivery", "followUp"),
     );
-    const queued = await page.evaluate(() => window.api.getAgentState());
+    const queued = await page.evaluate(() =>
+      window.electronApi.getAgentState(),
+    );
     assert.equal(queued.queue.length, 1);
     assert.equal(queued.queue[0].kind, "followUp");
     assert.equal(
       await page.evaluate(
-        (id) => window.api.cancelQueuedMessage(id),
+        (id) => window.electronApi.cancelQueuedMessage(id),
         queued.queue[0].id,
       ),
       "Recall before delivery",
     );
     assert.deepEqual(
-      (await page.evaluate(() => window.api.getAgentState())).queue,
+      (await page.evaluate(() => window.electronApi.getAgentState())).queue,
       [],
     );
     const transcript = page.getByLabel("Conversation messages");
     await page.evaluate(() =>
-      window.api.send("Deliver this follow-up", "followUp"),
+      window.electronApi.send("Deliver this follow-up", "followUp"),
     );
     await expect(
       page.getByRole("list", { name: "Queued messages" }),
@@ -384,7 +390,9 @@ async function run(): Promise<void> {
       transcript.getByText("Recall before delivery", { exact: true }),
     ).toHaveCount(0);
     assert.ok(
-      (await page.evaluate(() => window.api.getAgentState())).attempts.some(
+      (
+        await page.evaluate(() => window.electronApi.getAgentState())
+      ).attempts.some(
         (attempt) =>
           attempt.model === "native-fixture" && attempt.outcome === "completed",
       ),
@@ -407,15 +415,16 @@ async function run(): Promise<void> {
         ]);
       },
     );
-    const pasted = await page.evaluate(() => window.api.pasteImage());
+    const pasted = await page.evaluate(() => window.electronApi.pasteImage());
     assert.equal((await readFile(pasted)).subarray(1, 4).toString(), "PNG");
 
     assert.deepEqual(
-      (await page.evaluate(() => window.api.getRuntime())).namedWorkflows,
+      (await page.evaluate(() => window.electronApi.getRuntime()))
+        .namedWorkflows,
       ["fixture"],
     );
     await page.evaluate(() =>
-      window.api.controlAgent({
+      window.electronApi.controlAgent({
         type: "workflow_run",
         input: { name: "fixture", args: { from: "desktop" } },
       }),
@@ -424,7 +433,7 @@ async function run(): Promise<void> {
       .poll(() =>
         page.evaluate(
           async () =>
-            (await window.api.getRuntime()).workflows.find(
+            (await window.electronApi.getRuntime()).workflows.find(
               (run) => run.workflowName === "fixture",
             )?.returnValue,
         ),

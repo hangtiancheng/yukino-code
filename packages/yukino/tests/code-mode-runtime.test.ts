@@ -857,9 +857,9 @@ describe("CodeMode QuickJS worker", () => {
       });
       expect(timedOut.error).toContain("deadline");
       expect([...abort.calls, ...expired.calls]).toEqual([]);
-      expect(await start("return 'codemode'").run.result).toMatchObject({
+      expect(await start("return 'code-mode'").run.result).toMatchObject({
         ok: true,
-        value: "codemode",
+        value: "code-mode",
       });
       const other = startWorkflowRun(
         {

@@ -186,7 +186,7 @@ describe("installer config templates (read-only data extraction)", () => {
     expect(config.mcp_servers.map((server) => server.exposure)).toEqual([
       "direct",
       "deferred",
-      "codemode",
+      "code-mode",
       "hidden",
     ]);
   });

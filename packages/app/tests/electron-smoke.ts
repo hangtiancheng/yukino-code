@@ -53,7 +53,9 @@ async function run(): Promise<void> {
       timeout: 30_000,
     });
     const page = await desktop.firstWindow();
-    await page.waitForFunction(() => Boolean(window.api), { timeout: 15_000 });
+    await page.waitForFunction(() => Boolean(window.electronApi), {
+      timeout: 15_000,
+    });
     await desktop.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0].setSize(900, 600);
     });
@@ -91,7 +93,7 @@ async function run(): Promise<void> {
       ),
       "#1e1e2e",
     );
-    await page.evaluate(() => window.api.setTheme("light"));
+    await page.evaluate(() => window.electronApi.setTheme("light"));
     await page.waitForFunction(() =>
       document.documentElement.classList.contains("latte"),
     );
@@ -101,22 +103,24 @@ async function run(): Promise<void> {
       ),
       "#eff1f5",
     );
-    const settings = await page.evaluate(() => window.api.getSettings());
+    const settings = await page.evaluate(() =>
+      window.electronApi.getSettings(),
+    );
     assert.deepEqual(settings.providers, []);
     assert.equal(settings.preferences.values.theme, "light");
     assert.match(
       await readFile(join(fixture, ".yukino", "config.yaml"), "utf8"),
       /theme: light/u,
     );
-    const agent = await page.evaluate(() => window.api.init());
+    const agent = await page.evaluate(() => window.electronApi.init());
     const initial = await page.evaluate(
-      (cwd) => window.api.workspaceRead(cwd, "hello.ts"),
+      (cwd) => window.electronApi.workspaceRead(cwd, "hello.ts"),
       project,
     );
     assert.equal(initial.content, "export const value = 1;\n");
     const saved = await page.evaluate(
       ({ cwd, file }) =>
-        window.api.workspaceSave(
+        window.electronApi.workspaceSave(
           cwd,
           file.path,
           "export const value = 2;\n",
@@ -131,7 +135,7 @@ async function run(): Promise<void> {
     );
     const traversal = await page.evaluate(
       (cwd) =>
-        window.api.workspaceRead(cwd, "../profile/state.json").then(
+        window.electronApi.workspaceRead(cwd, "../profile/state.json").then(
           () => false,
           () => true,
         ),
@@ -141,7 +145,7 @@ async function run(): Promise<void> {
     await writeFile(join(project, "hello.ts"), "export const value = 3;\n");
     const stale = await page.evaluate(
       ({ cwd, file }) =>
-        window.api
+        window.electronApi
           .workspaceSave(cwd, file.path, "stale draft", file.revision)
           .then(
             () => false,
@@ -161,7 +165,7 @@ async function run(): Promise<void> {
         return "";
       };
     });
-    await page.evaluate(() => window.api.openLogs());
+    await page.evaluate(() => window.electronApi.openLogs());
     if (agent.ok) {
       await page
         .locator(".monaco-editor")
@@ -275,9 +279,9 @@ async function run(): Promise<void> {
       timeout: 30_000,
     });
     const recovery = await desktop.firstWindow();
-    await recovery.waitForFunction(() => Boolean(window.api));
+    await recovery.waitForFunction(() => Boolean(window.electronApi));
     const failures = await recovery.evaluate(() =>
-      Promise.all([window.api.init(), window.api.init()]),
+      Promise.all([window.electronApi.init(), window.electronApi.init()]),
     );
     for (const failure of failures) {
       assert.ok(!failure.ok);
@@ -301,10 +305,12 @@ async function run(): Promise<void> {
         filePaths: [path],
       });
     }, project);
-    const selected = await recovery.evaluate(() => window.api.selectFolder());
+    const selected = await recovery.evaluate(() =>
+      window.electronApi.selectFolder(),
+    );
     assert.equal(selected.cwd, project);
     const recovered = await recovery.evaluate(
-      (cwd) => window.api.workspaceRead(cwd, "hello.ts"),
+      (cwd) => window.electronApi.workspaceRead(cwd, "hello.ts"),
       selected.cwd,
     );
     assert.equal(recovered.content, "export const value = 3;\n");
@@ -314,22 +320,24 @@ async function run(): Promise<void> {
         filePaths: [path],
       });
     }, loose);
-    await recovery.evaluate(() => window.api.selectFolder());
-    const workspace = await recovery.evaluate(() => window.api.workspaceInfo());
+    await recovery.evaluate(() => window.electronApi.selectFolder());
+    const workspace = await recovery.evaluate(() =>
+      window.electronApi.workspaceInfo(),
+    );
     assert.equal(workspace.isGitRepo, false);
     await assert.rejects(
       recovery.evaluate(
-        (cwd) => window.api.workspaceRead(cwd, "hello.ts"),
+        (cwd) => window.electronApi.workspaceRead(cwd, "hello.ts"),
         project,
       ),
       /working directory has changed/,
     );
     await assert.rejects(
-      recovery.evaluate(() => window.api.workspaceList()),
+      recovery.evaluate(() => window.electronApi.workspaceList()),
       /Git working tree/,
     );
     await assert.rejects(
-      recovery.evaluate(() => window.api.workspaceSnapshot()),
+      recovery.evaluate(() => window.electronApi.workspaceSnapshot()),
       /Git working tree/,
     );
     await desktop.evaluate(
@@ -354,14 +362,17 @@ async function run(): Promise<void> {
     const notes = viewer.getByRole("textbox", {
       name: "File editor: notes.txt",
     });
+    const save = viewer.getByRole("button", { name: "Save", exact: true });
     await notes.press("End");
     await recovery.keyboard.insertText(" edited");
+    await expect(save).toBeEnabled();
     await notes.press("ControlOrMeta+s");
     await expect
       .poll(() => readFile(join(loose, "notes.txt"), "utf8"))
       .toBe("Local notes edited\n");
     await notes.press("End");
     await recovery.keyboard.insertText(" draft");
+    await expect(save).toBeEnabled();
     await writeFile(join(loose, "notes.txt"), "External notes\n");
     await notes.press("ControlOrMeta+s");
     await expect(viewer.getByRole("alert")).toContainText(

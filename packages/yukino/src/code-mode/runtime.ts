@@ -167,7 +167,7 @@ const Message = z.discriminatedUnion("type", [
 ]);
 
 const lanes: Record<VmLane, PQueue> = {
-  codemode: new PQueue({ concurrency: VM_LANE_CAPACITY.codemode }),
+  codeMode: new PQueue({ concurrency: VM_LANE_CAPACITY.codeMode }),
   workflowRoot: new PQueue({ concurrency: VM_LANE_CAPACITY.workflowRoot }),
   workflowChild: new PQueue({ concurrency: VM_LANE_CAPACITY.workflowChild }),
 };
@@ -176,7 +176,7 @@ export function startCodeModeRun(
   start: CodeModeStart,
   options: CodeModeRunOptions,
 ): CodeModeRun {
-  return startVmRun<CodeModeOutcome>(start, options, "codemode");
+  return startVmRun<CodeModeOutcome>(start, options, "codeMode");
 }
 export function startWorkflowRun(
   start: WorkflowVmStart,
@@ -197,7 +197,7 @@ function startVmRun<T extends CodeModeOutcome | WorkflowVmOutcome>(
   options: CodeModeRunOptions,
   lane: VmLane,
 ): VmRun<T> {
-  const isWorkflow = lane !== "codemode";
+  const isWorkflow = lane !== "codeMode";
   const waiting = new AbortController();
   let releaseSlot: (() => void) | undefined;
   const deadline = start.deadline;

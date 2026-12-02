@@ -34,8 +34,8 @@ export function bindBorrowedMcpView(
               ? "direct"
               : manager.canInvoke(server, tool.name, "dispatch")
                 ? "deferred"
-                : manager.canInvoke(server, tool.name, "codemode")
-                  ? "codemode"
+                : manager.canInvoke(server, tool.name, "code-mode")
+                  ? "code-mode"
                   : "hidden";
             wrappers.push(new MCPToolWrapper(client, server, tool, exposure));
           }

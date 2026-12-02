@@ -7,7 +7,7 @@ export function subscribeBridgeEvents(
   listener: (event: BridgeEvent) => void,
 ): () => void {
   listeners.add(listener);
-  unsubscribe ??= window.api.onEvent((event) => {
+  unsubscribe ??= window.electronApi.onEvent((event) => {
     for (const notify of listeners) {
       notify(event);
     }

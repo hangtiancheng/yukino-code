@@ -101,7 +101,7 @@ export const Composer = memo(function Composer({
     if (!panelOpen) {
       return;
     }
-    void window.api
+    void window.electronApi
       .listCommands()
       .then(setCommands)
       .catch((error: unknown) => toast.error(String(error)));
@@ -272,7 +272,7 @@ export const Composer = memo(function Composer({
               return;
             }
             setPastingImage(true);
-            void window.api
+            void window.electronApi
               .pasteImage()
               .then((path) => {
                 addAttachments([path]);
@@ -344,7 +344,7 @@ export const Composer = memo(function Composer({
           title="Add files or images"
           aria-label="Add files or images"
           onClick={() => {
-            void window.api
+            void window.electronApi
               .selectAttachments()
               .then(addAttachments)
               .catch((error: unknown) => toast.error(String(error)));

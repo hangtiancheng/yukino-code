@@ -353,7 +353,7 @@ export const EditorPanel = memo(function EditorPanel({
     const token = Symbol(path);
     directoryRequests.current.set(path, token);
     try {
-      const children = await window.api.workspaceList(path);
+      const children = await window.electronApi.workspaceList(path);
       if (alive.current && directoryRequests.current.get(path) === token) {
         setDirectories((current) => {
           if (!current.has(path)) {
@@ -416,7 +416,7 @@ export const EditorPanel = memo(function EditorPanel({
       while (snapshotDirty.current && alive.current) {
         snapshotDirty.current = false;
         try {
-          const state = await window.api.workspaceSnapshot();
+          const state = await window.electronApi.workspaceSnapshot();
           if (alive.current) {
             setSnapshot(state);
           }
@@ -454,7 +454,7 @@ export const EditorPanel = memo(function EditorPanel({
       }
       if (!parents || parents.has("")) {
         const token = ++rootRequest.current;
-        void window.api
+        void window.electronApi
           .workspaceList()
           .then((files) => {
             if (alive.current && token === rootRequest.current) {
@@ -491,7 +491,7 @@ export const EditorPanel = memo(function EditorPanel({
           requests.set(file.path, token);
           let updated: FileSnapshot | null = null;
           try {
-            updated = await window.api.workspaceRead(cwd, file.path);
+            updated = await window.electronApi.workspaceRead(cwd, file.path);
           } catch {
             // Keep the draft available when the disk version cannot be read.
           }
@@ -556,7 +556,7 @@ export const EditorPanel = memo(function EditorPanel({
       }
 
       const results = await Promise.allSettled(
-        missing.map((path) => window.api.workspaceRead(cwd, path)),
+        missing.map((path) => window.electronApi.workspaceRead(cwd, path)),
       );
       if (!alive.current || token !== request.current) {
         return;
@@ -599,7 +599,7 @@ export const EditorPanel = memo(function EditorPanel({
   const chooseFiles = async (): Promise<void> => {
     setSelecting(true);
     try {
-      const paths = await window.api.workspaceSelectFiles(cwd);
+      const paths = await window.electronApi.workspaceSelectFiles(cwd);
       if (alive.current && paths.length) {
         await openFiles(paths);
       }
@@ -695,7 +695,7 @@ export const EditorPanel = memo(function EditorPanel({
     saveRequest.current = current.file.path;
     setSaving(current.file.path);
     try {
-      const file = await window.api.workspaceSave(
+      const file = await window.electronApi.workspaceSave(
         cwd,
         current.file.path,
         current.value,
@@ -1065,7 +1065,7 @@ export const EditorPanel = memo(function EditorPanel({
               {git ? (
                 <button
                   onClick={() => {
-                    void window.api
+                    void window.electronApi
                       .workspaceRead(cwd, tab.file.path)
                       .then((file) => {
                         setTabs((items) =>
@@ -1089,7 +1089,7 @@ export const EditorPanel = memo(function EditorPanel({
               ) : null}
               <button
                 onClick={() => {
-                  void window.api
+                  void window.electronApi
                     .workspaceRead(cwd, tab.file.path)
                     .then((file) => {
                       setTabs((items) =>

@@ -108,7 +108,7 @@ describe("MCP tool pagination", () => {
       "pagination",
     );
   });
-  it("rejects cross-list and expired cursors, hidden/codemode access, and cancelled pages", async () => {
+  it("rejects cross-list and expired cursors, hidden/code-mode access, and cancelled pages", async () => {
     const { client, sdk } = connected();
     const list = vi.spyOn(sdk, "listResources").mockResolvedValue({
       resources: [
@@ -120,7 +120,7 @@ describe("MCP tool pagination", () => {
     await expect(
       client.listResourceTemplatesPage({ cursor: page.nextCursor }),
     ).rejects.toThrow("another list");
-    for (const exposure of ["hidden", "codemode"] as const) {
+    for (const exposure of ["hidden", "code-mode"] as const) {
       client.updateConfig({ name: "server", exposure });
       await expect(client.listResourcesPage()).rejects.toThrow("unavailable");
     }
