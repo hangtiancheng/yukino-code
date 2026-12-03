@@ -1,48 +1,47 @@
-import { LitElement, customElement, html, property } from "@yukino.js/lit-jsx";
+import type { Child } from "@yukino.js/backbone";
 import { animate } from "motion";
 import { EASE, onceInView, prefersReducedMotion } from "@/lib/motion";
 
-@customElement("docs-reveal")
-export class RevealElement extends LitElement {
-  @property({ type: Number }) delay = 0;
-  @property({ type: Number }) distance = 22;
+const revealed = new WeakSet<HTMLElement>();
 
-  private stopReveal?: () => void;
+export function Reveal({
+  className,
+  children,
+  delay = 0,
+}: {
+  className?: string;
+  children?: Child;
+  delay?: number;
+}) {
+  let stop: (() => void) | undefined;
 
-  override connectedCallback() {
-    super.connectedCallback();
-    if (prefersReducedMotion()) return;
-    this.style.opacity = "0";
-    this.style.transform = `translateY(${this.distance}px)`;
-  }
+  return (
+    <div
+      className={className}
+      ref={(element) => {
+        stop?.();
+        if (!element || prefersReducedMotion() || revealed.has(element)) return;
 
-  override firstUpdated() {
-    if (prefersReducedMotion()) return;
-    this.stopReveal = onceInView(
-      this,
-      () => {
-        animate(
-          this,
-          { opacity: [0, 1], y: [this.distance, 0] },
-          { duration: 0.65, delay: this.delay, ease: EASE },
+        element.style.opacity = "0";
+        element.style.transform = "translateY(22px)";
+        stop = onceInView(
+          element,
+          () => {
+            revealed.add(element);
+            const animation = animate(
+              element,
+              { opacity: [0, 1], y: [22, 0] },
+              { duration: 0.65, delay, ease: EASE },
+            );
+            void animation.finished.then(() => {
+              element.style.transform = "none";
+            });
+          },
+          "-70px 0px",
         );
-      },
-      "-70px",
-    );
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    this.stopReveal?.();
-  }
-
-  override render() {
-    return html`<slot></slot>`;
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "docs-reveal": RevealElement;
-  }
+      }}
+    >
+      {children}
+    </div>
+  );
 }

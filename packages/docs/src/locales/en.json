@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Yukino — The AI coding agent that lives in your terminal",
-    "description": "Yukino is a terminal-based AI coding agent. Chat with any LLM, edit files, run commands, pursue persistent goals and orchestrate multi-agent teams — all from one CLI."
+    "description": "Yukino connects configurable model providers to a streaming terminal and browser UI, with file tools, persistent goals, workflows, MCP, and a Node SDK."
   },
   "common": {
     "getStarted": "Get started",
@@ -31,22 +31,23 @@
     "ariaThemeToLight": "Switch to light mode",
     "ariaThemeToDark": "Switch to dark mode",
     "ariaGithub": "Yukino on GitHub",
-    "ariaMenu": "Toggle menu"
+    "ariaMenu": "Toggle menu",
+    "docs": "Docs"
   },
   "hero": {
-    "badge": "{version} is out",
-    "badgeNote": "— persistent goals, teams & web fetch",
+    "badge": "{version}",
+    "badgeNote": "· CLI and SDK reference",
     "titleA": "The",
     "titleHighlight": "coding agent",
     "titleB": "that lives in your terminal",
-    "subtitle": "Yukino connects to any LLM, edits files, runs commands, pursues persistent goals and orchestrates multi-agent teams — all from a single CLI that stays out of your way.",
+    "subtitle": "Yukino edits files, runs commands, and coordinates agents with Anthropic Messages, OpenAI Responses, or OpenAI-compatible APIs.",
     "quickTui": "Interactive TUI",
     "quickPrint": "Print mode",
     "quickRemote": "Browser UI",
     "statsProtocols": "LLM protocols",
     "statsTools": "Built-in tools",
     "statsModes": "Run modes",
-    "statsContext": "Context window"
+    "statsContext": "Default context"
   },
   "showcase": {
     "eyebrow": "See it work",
@@ -97,16 +98,16 @@
   },
   "features": {
     "eyebrow": "Capabilities",
-    "titleA": "Everything a serious agent needs,",
-    "titleB": "none of the bloat",
-    "description": "Yukino is built as a harness: a tight loop, a real toolbelt, and guardrails that you decide how tight to pull.",
+    "titleA": "Work with your codebase,",
+    "titleB": "from a terminal or a host app",
+    "description": "Configure what the agent can do, choose how to run it, and pick up work from a saved session.",
     "footnote": "Built with TypeScript and React + Ink — MIT licensed.",
     "exploreTools": "Explore the toolbelt →",
     "teammates": "teammates",
     "items": {
       "multiProvider": {
         "title": "Multi-provider by design",
-        "description": "Anthropic, OpenAI, or any OpenAI-compatible endpoint. /login discovers available models automatically, keys resolve from the environment, /provider switches live and /thinking tunes reasoning depth from off to max."
+        "description": "Configure Anthropic Messages, OpenAI Responses, or Chat Completions endpoints. Use /provider to switch providers, /model to select a model, and /thinking to set reasoning depth."
       },
       "terminalUi": {
         "title": "A terminal UI that keeps up",
@@ -122,35 +123,35 @@
       },
       "memory": {
         "title": "Memory that compounds",
-        "description": "Memories are extracted in the background and recalled per turn, so Yukino remembers how your codebase works — layered with AGENTS.md instruction files from your home directory and every project folder. Consolidation currently runs in remote sessions."
+        "description": "Recall relevant Markdown memories across sessions and extract new entries in the background. AGENTS.md instructions are loaded independently."
       },
       "sessions": {
         "title": "Sessions & compaction",
-        "description": "JSONL session logs resume exactly where you left off, while automatic compaction keeps long conversations inside the window."
+        "description": "Resume saved JSONL sessions, navigate and label branches, fork or clone a conversation, and export it to JSONL or HTML. Automatic compaction keeps long sessions within their model context limit."
       },
       "skills": {
         "title": "Skills & slash commands",
-        "description": "A skill catalog with hot-reload, inline and fork execution, plus user-defined slash commands loaded from two tiers — ~/.yukino/commands and .yukino/commands."
+        "description": "Load inline or forked skills and run Markdown prompt templates from ~/.yukino/prompts/ or trusted project .yukino/prompts/."
       },
       "multiAgent": {
         "title": "Multi-agent workflows",
         "description": "Spawn subagents, coordinate teams over file mailboxes, and isolate parallel work in git worktrees."
       },
       "mcp": {
-        "title": "MCP, three ways",
-        "description": "Eager, native deferred loading, or dispatch — chosen automatically so a fleet of MCP tools never blows up your context cache. Servers come from config.yaml and Claude Code-compatible .mcp.json, reconciled live by /mcp reload."
+        "title": "MCP tools and resources",
+        "description": "Connect stdio or Streamable HTTP servers, authorize OAuth, browse resources, and control which tools are direct, deferred, script-only, or hidden. Remote mode renders MCP Apps."
       },
       "planMode": {
         "title": "Plan before it writes",
-        "description": "Plan mode locks the agent to read-only exploration. The plan lands in a file, and ExitPlanMode hands you an approval dialog before anything changes."
+        "description": "Use /plan to run a read-only planning agent in the foreground. The host saves its plan and asks you to approve implementation."
       },
       "codeReview": {
         "title": "Code review in the box",
-        "description": "/review audits your diff — workspace changes, a branch range, or a single commit — and returns actionable findings, no extra tooling and no leaving the session."
+        "description": "Run /review to choose an open pull request, or pass a PR number or URL to the foreground review agent."
       },
       "rewind": {
         "title": "Rewind & checkpoints",
-        "description": "Every turn snapshots the files it touched. /rewind rolls the conversation and the working tree back to any checkpoint."
+        "description": "Rewind the conversation from /rewind and choose whether to restore tracked file changes. Use /tree to navigate branches."
       },
       "background": {
         "title": "Background tasks",
@@ -158,7 +159,7 @@
       },
       "hooks": {
         "title": "Hooks on every event",
-        "description": "Fire shell commands, prompts or HTTP calls on nine lifecycle events — session, turn, send/receive, tool use and shutdown — gated by JavaScript conditions that can even reject a tool call before it runs."
+        "description": "Run shell commands, send HTTP requests, or inject prompts across nine lifecycle events. Conditions, one-shot hooks, and pre-tool rejection control when they run."
       },
       "ide": {
         "title": "IDE & browser companions",
@@ -166,7 +167,7 @@
       },
       "observability": {
         "title": "Observability, opt-in",
-        "description": "Export traces, metrics and logs over OTLP with OpenTelemetry, stream LLM observations to Langfuse, and report crashes to Sentry. Off by default, configured purely through environment variables — prompts, model output, tool arguments and file paths are never sent, and session IDs are hashed."
+        "description": "Opt in to OpenTelemetry traces, metrics and logs, Langfuse LLM observations, or Sentry exception diagnostics. See the data fields and privacy details in the telemetry reference."
       },
       "a2a": {
         "title": "A2A protocol",
@@ -174,11 +175,23 @@
       },
       "library": {
         "title": "Embed it as a library",
-        "description": "Import @yukino.js/yukino to embed the agent, tool registry and conversation in your own host process — a terminal-independent entry for servers, editor extensions and test harnesses."
+        "description": "Embed the Node session SDK for event streams, queues, settings, and explicit disposal. Use stdio JSONL RPC to drive the same session from a separate process."
       },
       "goals": {
         "title": "Goals that persist",
         "description": "Set an objective with /goal and Yukino keeps working turn after turn until it completes or hits a blocker — with token budgets, pause & resume, and state that survives compaction, /resume and checkpoint rewind."
+      },
+      "automation": {
+        "title": "CodeMode and workflows",
+        "description": "Compose tools in QuickJS with CodeMode. Use Workflow or /ultracode to coordinate parallel agents and resume recorded runs."
+      },
+      "projectResources": {
+        "title": "Trusted project resources",
+        "description": "Load project preferences, prompt templates, skills, MCP servers, hooks, workflows and ESM extensions. /reload refreshes their declarations in place."
+      },
+      "costs": {
+        "title": "Execution costs and cache warming",
+        "description": "Inspect per-request usage and price provenance. Configure cache capabilities and optional warming for endpoints with verified replay support."
       }
     }
   },
@@ -186,7 +199,7 @@
     "eyebrow": "Run modes",
     "titleA": "One engine,",
     "titleHighlight": "five ways to run it",
-    "description": "The same agent loop powers every surface: an interactive TUI, a scriptable print mode, a browser session, headless teammates and an Agent2Agent server.",
+    "description": "Run Yukino in the terminal, as a one-shot script, in a browser, over stdio JSONL, or as a loopback A2A 1.0 server.",
     "defaultChip": "default",
     "items": {
       "tui": {
@@ -195,19 +208,19 @@
       },
       "print": {
         "tagline": "Print mode",
-        "description": "Non-interactive one-shots for scripts and CI — plain text or stream-json events, proper exit codes, and even persistent goals. It bypasses permission prompts, so run it only on trusted prompts."
+        "description": "Run one prompt and receive text or stream-json events. Print supports sessions and goals. Tool permissions still apply."
       },
       "remote": {
         "tagline": "Remote mode",
-        "description": "Serves the agent over HTTP + WebSocket and streams it to a browser UI — same session, same tools, any device on your network. Loopback by default; bind 0.0.0.0 to expose it (no built-in authentication)."
-      },
-      "teammate": {
-        "tagline": "Teammate mode",
-        "description": "Runs one headless team member per process. A lead agent spawns teammates in-process, or in tmux / iTerm2 panes when those terminals are detected; they coordinate through file mailboxes and a shared task board."
+        "description": "Serve a browser session with streaming output, approval and question dialogs, MCP Apps, and an authenticated WebSocket connection. Open the invitation URL printed at launch."
       },
       "a2a": {
         "tagline": "A2A mode",
         "description": "yukino --a2a serves Yukino as an Agent2Agent server — agent card, streaming status updates and permission hand-offs — so other agents and orchestrators can delegate work to it. Loopback only."
+      },
+      "rpc": {
+        "tagline": "Stdio RPC",
+        "description": "Drive a long-lived session from a local host through typed JSONL requests, events, and interaction replies."
       }
     }
   },
@@ -227,7 +240,7 @@
       },
       "approve": {
         "title": "Approve the risky bits",
-        "description": "Every write and command surfaces as a reviewable prompt — with allow-always rules when you want them out of the way."
+        "description": "Approve writes and commands when the active policy asks. Save an approval for future calls when the dialog offers a stable rule."
       },
       "ship": {
         "title": "Ship and rewind",
@@ -247,8 +260,8 @@
   },
   "tools": {
     "eyebrow": "Toolbelt",
-    "titleA": "A real set of tools,",
-    "titleHighlight": "not just chat",
+    "titleA": "Tools for editing,",
+    "titleHighlight": "search and automation",
     "description": "Read and write files, run shells, search the tree, fetch the web, spawn teammates and call MCP servers — each one permission-checked before it runs.",
     "groups": {
       "Files": "Files",
@@ -283,7 +296,7 @@
     "titleA": "Safety that",
     "titleHighlight": "you",
     "titleB": "dial in",
-    "description": "Four permission modes, rule files and an optional OS sandbox. Yukino asks before it changes anything — until you tell it not to.",
+    "description": "Choose a permission mode, define explicit rules, and optionally wrap Bash with the native OS sandbox.",
     "dialogChrome": "yukino · approval",
     "modes": {
       "default": {
@@ -299,8 +312,8 @@
         "detail": "Explore, then approve the plan before anything changes."
       },
       "bypassPermissions": {
-        "description": "No prompts. Full autonomy.",
-        "detail": "For sandboxes, CI and disposable worktrees."
+        "description": "Operations allowed by default. Explicit rules still apply.",
+        "detail": "The Bash sandbox and plan approval locks remain in effect."
       }
     },
     "dialogs": {
@@ -337,8 +350,8 @@
         "chip": "Auto-allowed",
         "note": "For sandboxes, CI and disposable worktrees.",
         "rows": {
-          "noPrompts": "No prompts",
-          "autonomy": "Full autonomy",
+          "noPrompts": "Defaults to allow",
+          "autonomy": "Ask rules still prompt",
           "denyStill": "Deny rules still enforced"
         }
       }
@@ -350,7 +363,7 @@
       },
       "rules": {
         "title": "Two-tier allow / deny rules",
-        "body": "User + project rule files like Bash(git push*), plus path-aware approval: writes outside the working directory ask first. Deny always wins over ask and allow, in every permission mode."
+        "body": "User and project allow, ask and deny rules are checked before mode defaults. File rules match canonical paths and Bash rules apply to individual command segments."
       },
       "worktree": {
         "title": "Worktree isolation",
@@ -358,7 +371,7 @@
       }
     },
     "localNoteA": "Sessions, memory & file history stay under",
-    "localNoteB": "Nothing leaves your machine but the model request"
+    "localNoteB": "Provider requests and enabled integrations may send data"
   },
   "agents": {
     "eyebrow": "Multi-agent",
@@ -383,14 +396,20 @@
         "description": "Fast code exploration with parallel Glob, Grep and ReadFile calls.",
         "tool1": "read-only",
         "tool2": "parallel"
+      },
+      "review": {
+        "role": "Reviewer",
+        "description": "Inspects a pull request in a foreground read-only agent and returns findings.",
+        "tool1": "read-only",
+        "tool2": "pull requests"
       }
     },
     "customTitle": "Custom agents",
     "customBodyA": "Define your own agents as Markdown files with YAML front-matter in",
     "customBodyB": ". Pick the tools, model and permission mode each one gets.",
     "delegateTitle": "Three ways to delegate",
-    "delegateFork": "omit subagent_type — inherits your full conversation",
-    "delegateBackground": "run_in_background=true — results arrive as a task notification",
+    "delegateFork": "fork: true — inherits the conversation for any role",
+    "delegateBackground": "kind: \"subagent\", run_in_background: true — results arrive as a task notification",
     "delegateTeam": "persistent teammates with mailboxes and a shared task board",
     "team": {
       "members": "{count} members · in-process",
@@ -415,36 +434,44 @@
     "eyebrow": "Install",
     "titleA": "Up and running in",
     "titleHighlight": "one command",
-    "description": "Requires Node.js 20 or newer. The installer picks the latest release — with pinned-version and dist-tag options — and npm or pnpm work just as well.",
+    "description": "Install with npm or pnpm, or use a one-line installer with a pinned version or dist-tag. Requires Node.js 22.19+ on the 22.x line, or 23.5+.",
     "installCta": "Install Yukino",
     "methods": {
-      "curl": { "hint": "macOS · Linux · one-liner" },
-      "powershell": { "hint": "Windows · one-liner" },
-      "npm": { "hint": "Node.js 20+" },
-      "pnpm": { "hint": "Node.js 20+" }
+      "curl": {
+        "hint": "macOS · Linux · one-liner"
+      },
+      "powershell": {
+        "hint": "Windows · one-liner"
+      },
+      "npm": {
+        "hint": "Global install"
+      },
+      "pnpm": {
+        "hint": "Global install"
+      }
     },
     "checks": {
-      "node": "Node.js 20+",
+      "node": "Node.js ^22.19.0 or ≥23.5.0",
       "platforms": "macOS, Linux & Windows",
       "license": "MIT licensed · {version}"
     },
     "ctaTitle": "Give Yukino a real task",
-    "ctaBody": "Point it at your repository, describe what you want, and watch it plan, edit and verify — with you in control of every write."
+    "ctaBody": "Point it at your repository, describe what you want, and watch it plan, edit and verify — with approvals governed by your permission settings."
   },
   "faq": {
     "eyebrow": "FAQ",
     "titleA": "Questions,",
     "titleHighlight": "answered",
-    "bodyA": "Still curious? The full documentation lives in the repository and the CLI answers",
+    "bodyA": "Browse the documentation below, or run",
     "bodyB": "any time.",
     "items": {
       "providers": {
         "question": "Which models and providers are supported?",
-        "answer": "Any provider that speaks the Anthropic or OpenAI protocol — Anthropic, OpenAI, and any OpenAI-compatible endpoint such as a local gateway. Configure several in ~/.yukino/config.yaml, switch anytime with /provider, and /login discovers available models for you."
+        "answer": "Yukino supports Anthropic Messages, OpenAI Responses and OpenAI-compatible Chat Completions. Use /login to configure a provider and /provider or /model to switch the active selection."
       },
       "planMode": {
         "question": "What is plan mode?",
-        "answer": "A read-only mode for investigation and design — only its plan file is written. Enter it with /plan (Shift+Tab only cycles default → acceptEdits → bypassPermissions, and exits plan back to default): Yukino explores freely, and ExitPlanMode ends the mode with an approval dialog before implementation begins."
+        "answer": "Run /plan [task] to send the current conversation to a foreground read-only plan agent. Yukino saves its plan and prompts for approval before implementation. Shift+Tab cycles execution permission modes."
       },
       "goal": {
         "question": "What are persistent goals?",
@@ -456,11 +483,11 @@
       },
       "data": {
         "question": "How does it handle my data?",
-        "answer": "Everything is local. Sessions, file history and logs live under .yukino/ in your project, and memories under .yukino/ in the project or ~/.yukino/ in your home directory. Nothing is sent anywhere except your configured model provider."
+        "answer": "Local state lives under ~/.yukino, including sessions, file history, logs, costs, and memory. The model provider receives model requests. Enabled hooks, MCP servers, remote clients, and telemetry may access data according to their configuration."
       },
       "headless": {
         "question": "Can it run without a terminal?",
-        "answer": "Yes. Use print mode for scripts and CI (yukino -p \"…\" --output-format stream-json), run remote mode (yukino --remote) for a browser UI — --remote 0 lets the OS pick a free port — or expose Yukino to other agents over A2A (--a2a)."
+        "answer": "Yes. Use -p for a one-shot prompt, --rpc for local stdio JSONL, --remote for browser control, or --a2a for a loopback Agent2Agent server."
       },
       "ide": {
         "question": "Does Yukino work inside my IDE?",
@@ -476,27 +503,27 @@
       },
       "teammates": {
         "question": "What are teammate agents?",
-        "answer": "A lead agent can spawn named teammates that work in parallel, exchanging messages through file mailboxes and a shared task board, with risky work isolated in git worktrees. Backends: in-process, tmux or iTerm2 — and coordinator mode narrows the leader to pure orchestration."
+        "answer": "Teammates run in-process, keep their context between assignments, and exchange messages through file mailboxes and a shared task board. They can work in isolated Git worktrees."
       },
       "delegation": {
         "question": "Forks, subagents, teammates — what's the difference?",
-        "answer": "A fork (Agent without subagent_type) inherits your entire conversation and keeps nearly the full toolset — it's you, with full context. A defined subagent (explore, plan, general-purpose, or your own Markdown definition) starts fresh with a restricted toolbelt; pass run_in_background=true and it returns a task id immediately, delivering its result as a notification. Teammates are persistent named agents that outlive a single call and coordinate through mailboxes and a shared task board."
+        "answer": "Agent selects the role with subagent_type and independently chooses conversation inheritance with fork, which defaults to true. kind: subagent runs once and can execute in the background. The default kind, teammate, keeps its conversation between assignments."
       },
       "skills": {
         "question": "What are skills?",
-        "answer": "Markdown playbooks that teach Yukino a workflow. The catalog loads from two tiers — user-global (~/.agents/skills/) and project-level (.agents/skills/) — hot-reloads when you edit them, and runs either inline or as a forked subagent. InstallSkill adds new ones from a local path or a raw SKILL.md URL."
+        "answer": "Skills are Markdown instructions loaded from ~/.agents/skills/, ~/.yukino/skills/, and .agents/skills/ in the project hierarchy. Use /skills to browse and /skill <name> to run one inline or in a fork."
       },
       "memory": {
         "question": "How does long-term memory work?",
-        "answer": "Yukino extracts memories in the background as each turn completes, stores them as Markdown under .yukino/, and recalls the relevant ones per turn — prefetched in parallel with the model call so nothing slows down. Consolidation merges and prunes them (currently in remote sessions), and /memory lets you inspect or edit everything by hand."
+        "answer": "When enabled, Yukino extracts Markdown memories in the background and recalls relevant entries for later turns. /memory lists them, and /memory clear removes the saved entries."
       },
       "telemetry": {
         "question": "Can I send traces to my observability stack?",
-        "answer": "Yes, and it's opt-in. Set OTEL_* variables to export traces, metrics and logs over OTLP (gRPC or HTTP), LANGFUSE_PUBLIC_KEY + LANGFUSE_SECRET_KEY to stream LLM observations to Langfuse, and SENTRY_DSN to report process errors to Sentry. Telemetry is off by default, and traces never carry prompts, model output, tool arguments or results, file paths or API keys — session IDs are hashed."
+        "answer": "OpenTelemetry and Langfuse export opt-in usage and trace metadata. Sentry can send redacted exception diagnostics. The telemetry reference lists configuration and data fields."
       },
       "a2a": {
         "question": "What is A2A mode?",
-        "answer": "yukino --a2a serves Yukino as an Agent2Agent server: an agent card at /.well-known/agent-card.json, JSON-RPC at POST / and streaming status updates. Tool permission requests surface as input-required updates that other agents answer with a permission-response — and the server binds loopback only."
+        "answer": "yukino --a2a serves A2A 1.0 on loopback. It exposes an agent card, streaming status and artifacts, and input-required events for permission decisions. Requests include A2A-Version: 1.0."
       }
     }
   },

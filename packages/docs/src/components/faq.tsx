@@ -1,8 +1,8 @@
-import { LitElement, customElement, state } from "@yukino.js/lit-jsx";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { Reveal } from "./ui/reveal";
+import { View, signal } from "@yukino.js/backbone";
 import { cn } from "@/lib/cn";
 import { faqIds } from "@/lib/content";
-import { LocaleController, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
 import { animateIn, animateOut, EASE } from "@/lib/motion";
@@ -16,36 +16,33 @@ import {
 } from "@/lib/styles";
 import { Section } from "./ui/section";
 
-@customElement("docs-faq")
-export class FaqElement extends LitElement {
-  @state() private openIndex: number | null = 0;
+export class Faq extends View {
+  private readonly openIndex = signal<number | null>(0);
 
   private generation = 0;
 
-  locale = new LocaleController(this);
-
-  override createRenderRoot() {
-    return this;
-  }
-
-  override firstUpdated() {
-    if (this.openIndex === null) return;
-    const el = this.querySelector<HTMLElement>(
-      `[data-answer="${this.openIndex}"]`,
-    );
-    if (el) {
-      animateIn(
-        el,
-        { height: [0, "auto"], opacity: [0, 1] },
-        { duration: 0.28, ease: EASE },
+  protected override init() {
+    this.once("afterRender", () => {
+      if (this.openIndex.value === null) return;
+      const el = this.element.querySelector<HTMLElement>(
+        `[data-answer="${this.openIndex.value}"]`,
       );
-    }
+      if (el) {
+        animateIn(
+          el,
+          { height: [0, "auto"], opacity: [0, 1] },
+          { duration: 0.28, ease: EASE },
+        );
+      }
+    });
   }
 
   private async toggle(index: number) {
     const generation = ++this.generation;
-    if (this.openIndex === index) {
-      const el = this.querySelector<HTMLElement>(`[data-answer="${index}"]`);
+    if (this.openIndex.value === index) {
+      const el = this.element.querySelector<HTMLElement>(
+        `[data-answer="${index}"]`,
+      );
       if (el) {
         await animateOut(
           el,
@@ -53,15 +50,15 @@ export class FaqElement extends LitElement {
           { duration: 0.28, ease: EASE },
         );
       }
-      if (generation === this.generation && this.openIndex === index) {
-        this.openIndex = null;
+      if (generation === this.generation && this.openIndex.value === index) {
+        this.openIndex.value = null;
       }
       return;
     }
 
-    const previous = this.openIndex;
+    const previous = this.openIndex.value;
     if (previous !== null) {
-      const old = this.querySelector<HTMLElement>(
+      const old = this.element.querySelector<HTMLElement>(
         `[data-answer="${previous}"]`,
       );
       if (old) {
@@ -74,10 +71,13 @@ export class FaqElement extends LitElement {
       if (generation !== this.generation) return;
     }
 
-    this.openIndex = index;
-    await this.updateComplete;
+    this.openIndex.value = index;
+    await this.owner.whenReady();
+    if (this.signal.aborted) return;
     if (generation !== this.generation) return;
-    const el = this.querySelector<HTMLElement>(`[data-answer="${index}"]`);
+    const el = this.element.querySelector<HTMLElement>(
+      `[data-answer="${index}"]`,
+    );
     if (el) {
       animateIn(
         el,
@@ -87,7 +87,7 @@ export class FaqElement extends LitElement {
     }
   }
 
-  override render() {
+  protected override render() {
     return (
       <Section id="faq">
         <div
@@ -97,7 +97,7 @@ export class FaqElement extends LitElement {
           )}
         >
           <div className="lg:sticky lg:top-28 lg:self-start">
-            <docs-reveal>
+            <Reveal>
               <span className="border-brand-500/25 bg-brand-50/80 text-brand-700 dark:border-brand-300/15 dark:text-brand-200 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium tracking-wide dark:bg-white/3">
                 {t("faq.eyebrow")}
               </span>
@@ -123,14 +123,14 @@ export class FaqElement extends LitElement {
                 </code>{" "}
                 {t("faq.bodyB")}
               </p>
-            </docs-reveal>
+            </Reveal>
           </div>
 
           <div className="space-y-3">
             {faqIds.map((id, index) => {
-              const isOpen = this.openIndex === index;
+              const isOpen = this.openIndex.value === index;
               return (
-                <docs-reveal delay={index * 0.05}>
+                <Reveal delay={index * 0.05}>
                   <div
                     className={cn(
                       "overflow-hidden rounded-2xl border transition-colors",
@@ -163,11 +163,9 @@ export class FaqElement extends LitElement {
                             : "bg-brand-500/10 text-zinc-500 dark:bg-white/6 dark:text-zinc-400",
                         )}
                       >
-                        {unsafeHTML(
-                          isOpen
-                            ? icon(icons.minus, "h-3.5 w-3.5")
-                            : icon(icons.plus, "h-3.5 w-3.5"),
-                        )}
+                        {isOpen
+                          ? icon(icons.minus, "h-3.5 w-3.5")
+                          : icon(icons.plus, "h-3.5 w-3.5")}
                       </span>
                     </button>
                     {isOpen ? (
@@ -189,18 +187,12 @@ export class FaqElement extends LitElement {
                       </div>
                     ) : null}
                   </div>
-                </docs-reveal>
+                </Reveal>
               );
             })}
           </div>
         </div>
       </Section>
     );
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "docs-faq": FaqElement;
   }
 }

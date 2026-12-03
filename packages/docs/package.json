@@ -12,8 +12,7 @@
     "happy:fix": "pnpm format && pnpm build"
   },
   "dependencies": {
-    "@yukino.js/lit-jsx": "latest",
-    "lit": "^3.3.3",
+    "@yukino.js/backbone": "latest",
     "lucide-static": "^1.81.0",
     "motion": "^13.5.1"
   },
@@ -24,6 +23,7 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "marked": "^18.3.0"
   }
 }

@@ -1,10 +1,10 @@
-import { LitElement, customElement, state } from "@yukino.js/lit-jsx";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { Reveal } from "./ui/reveal";
+import { View, signal } from "@yukino.js/backbone";
 import { animate, stagger } from "motion";
 import { cn } from "@/lib/cn";
 import { permissionModes } from "@/lib/content";
 import type { PermissionModeId } from "@/lib/content";
-import { LocaleController, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/i18n";
 import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
@@ -149,22 +149,17 @@ const SAFETY_FEATURES: Array<{
   { id: "worktree", icon: icons.gitBranch },
 ];
 
-@customElement("docs-safety")
-export class SafetyElement extends LitElement {
-  @state() private active: PermissionModeId = permissionModes[0].id;
+export class Safety extends View {
+  private readonly active = signal<PermissionModeId>(permissionModes[0].id);
 
   private swapping = false;
 
-  locale = new LocaleController(this);
-
-  override createRenderRoot() {
-    return this;
-  }
-
   private async selectMode(mode: PermissionModeId) {
-    if (mode === this.active || this.swapping) return;
+    if (mode === this.active.value || this.swapping) return;
     this.swapping = true;
-    const panel = this.querySelector<HTMLElement>("[data-dialog-panel]");
+    const panel = this.element.querySelector<HTMLElement>(
+      "[data-dialog-panel]",
+    );
     if (panel) {
       await animateOut(
         panel,
@@ -172,9 +167,10 @@ export class SafetyElement extends LitElement {
         { duration: 0.2, ease: EASE },
       );
     }
-    this.active = mode;
-    await this.updateComplete;
-    const next = this.querySelector<HTMLElement>("[data-dialog-panel]");
+    this.active.value = mode;
+    await this.owner.whenReady();
+    if (this.signal.aborted) return;
+    const next = this.element.querySelector<HTMLElement>("[data-dialog-panel]");
     if (next) {
       next.style.opacity = "0";
       animateIn(
@@ -194,8 +190,8 @@ export class SafetyElement extends LitElement {
     this.swapping = false;
   }
 
-  override render() {
-    const view = DIALOGS[this.active] ?? DIALOGS.default;
+  protected override render() {
+    const view = DIALOGS[this.active.value] ?? DIALOGS.default;
 
     return (
       <Section id="safety">
@@ -219,10 +215,10 @@ export class SafetyElement extends LitElement {
             "mt-14 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.05fr]",
           )}
         >
-          <docs-reveal>
+          <Reveal>
             <div className="flex flex-col gap-3">
               {permissionModes.map((mode) => {
-                const selected = mode.id === this.active;
+                const selected = mode.id === this.active.value;
                 return (
                   <button
                     type="button"
@@ -247,9 +243,7 @@ export class SafetyElement extends LitElement {
                             : "bg-brand-500/10 text-zinc-500 dark:bg-white/6 dark:text-zinc-400",
                         )}
                       >
-                        {unsafeHTML(
-                          icon(MODE_ICON[mode.id] ?? icons.lock, "h-5 w-5"),
-                        )}
+                        {icon(MODE_ICON[mode.id] ?? icons.lock, "h-5 w-5")}
                       </span>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
@@ -281,9 +275,9 @@ export class SafetyElement extends LitElement {
                 );
               })}
             </div>
-          </docs-reveal>
+          </Reveal>
 
-          <docs-reveal delay={0.1}>
+          <Reveal delay={0.1}>
             <div className={cn("sticky top-24 overflow-hidden p-1", card)}>
               <div className="bg-brand-50 rounded-[0.9rem] p-1.5 dark:bg-black/40">
                 <div className="flex items-center gap-2 px-3 py-2">
@@ -342,7 +336,7 @@ export class SafetyElement extends LitElement {
                 {t(view.noteKey)}
               </p>
             </div>
-          </docs-reveal>
+          </Reveal>
         </div>
 
         <div
@@ -352,18 +346,16 @@ export class SafetyElement extends LitElement {
           )}
         >
           {SAFETY_FEATURES.map((feature, index) => (
-            <docs-reveal delay={index * 0.06}>
+            <Reveal delay={index * 0.06}>
               <div
                 className={cn(
                   "h-full rounded-2xl border p-5 dark:bg-white/2",
                   line,
                 )}
               >
-                {unsafeHTML(
-                  icon(
-                    feature.icon,
-                    "text-brand-500 dark:text-brand-400 h-5 w-5",
-                  ),
+                {icon(
+                  feature.icon,
+                  "text-brand-500 dark:text-brand-400 h-5 w-5",
                 )}
                 <h3 className={cn("mt-4 text-sm font-semibold", heading)}>
                   {t(`safety.features.${feature.id}.title`)}
@@ -372,11 +364,11 @@ export class SafetyElement extends LitElement {
                   {t(`safety.features.${feature.id}.body`)}
                 </p>
               </div>
-            </docs-reveal>
+            </Reveal>
           ))}
         </div>
 
-        <docs-reveal delay={0.1} className={cn(container, "mt-4")}>
+        <Reveal delay={0.1} className={cn(container, "mt-4")}>
           <div
             className={cn(
               "bg-brand-50/60 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 rounded-2xl border px-6 py-5 text-sm dark:bg-white/2",
@@ -384,25 +376,19 @@ export class SafetyElement extends LitElement {
             )}
           >
             <span className="inline-flex items-center gap-2 text-zinc-500 dark:text-zinc-400">
-              {unsafeHTML(icon(icons.hardDrive, "h-4 w-4 text-zinc-400"))}
+              {icon(icons.hardDrive, "h-4 w-4 text-zinc-400")}
               {t("safety.localNoteA")}
               <code className="font-mono text-xs text-zinc-700 dark:text-zinc-300">
                 .yukino/
               </code>
             </span>
             <span className="inline-flex items-center gap-2 text-zinc-500 dark:text-zinc-400">
-              {unsafeHTML(icon(icons.shieldCheck, "h-4 w-4 text-accent-600"))}
+              {icon(icons.shieldCheck, "h-4 w-4 text-accent-600")}
               {t("safety.localNoteB")}
             </span>
           </div>
-        </docs-reveal>
+        </Reveal>
       </Section>
     );
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "docs-safety": SafetyElement;
   }
 }

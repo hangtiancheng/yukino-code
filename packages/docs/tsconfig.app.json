@@ -15,10 +15,7 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "@yukino.js/lit-jsx",
-
-    "experimentalDecorators": true,
-    "useDefineForClassFields": false,
+    "jsxImportSource": "@yukino.js/backbone",
 
     "noUnusedLocals": true,
     "noUnusedParameters": true,

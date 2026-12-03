@@ -6,7 +6,9 @@ Yukino is a terminal-based AI coding agent. It provides an interactive UI (termi
 
 Yukino runs as a single CLI binary that connects to configurable LLM providers (Anthropic, OpenAI, or any OpenAI-compatible endpoint). It renders a rich terminal interface using React and Ink, giving you streaming responses, tool execution feedback, permission prompts, and slash commands in a single pane.
 
-Beyond interactive use, Yukino supports a non-interactive print mode for scripting, a remote mode that serves a browser-based chat UI over WebSocket, an A2A (Agent2Agent) server mode for agent-to-agent integration, and team coordination where one leader agent manages multiple teammates running in the same process and working in parallel.
+Yukino runs in the terminal, in non-interactive print mode, in a browser over WebSocket, over bidirectional stdio RPC, or as an A2A 1.0 server. The Node SDK embeds the same agent in another application. Teams run as parallel in-process teammates, and workflows coordinate agents through replayable scripts.
+
+[Installation](#installation) · [CLI options](#command-line-options) · [Configuration](#configuration) · [Tools](#built-in-tool-reference) · [Usage](#usage) · [SDK and RPC](#sdk-and-rpc-controls) · [Documentation website](https://hangtiancheng.github.io/yukino-code/#reference)
 
 ## Features
 
@@ -14,7 +16,7 @@ Beyond interactive use, Yukino supports a non-interactive print mode for scripti
 
 - Multi-provider LLM support with Anthropic (Anthropic Messages), OpenAI (OpenAI Responses), and OpenAI-compatible (OpenAI Chat Completions) protocols
 - Interactive terminal UI with streaming text, thinking indicators, and tool execution display
-- Built-in tool set: ReadFile, WriteFile, EditFile, Bash, PowerShell, Glob, Grep, WebFetch, ComputerUse, ToolSearch, McpCall, EnterWorktree, ExitWorktree, ExitPlanMode, Goal, the TodoWrite tracking tool, plus Workflow, Agent, LoadSkill, InstallSkill, AskUserQuestion, SyntheticOutput, TeamCreate, SendMessage, TeamDelete, TaskOutput, and TaskStop
+- [Built-in tools](#built-in-tool-reference) for files and patches, shells, search, web fetch, desktop actions, planning, goals, worktrees, skills, teams, MCP tools and resources, CodeMode, and scripted workflows
 - MCP (Model Context Protocol) server integration for extending the tool set with external services
 - Permission system with four modes: default, acceptEdits, plan (read-only), and bypassPermissions
 - Sandbox support through [Anthropic Sandbox Runtime](https://github.com/anthropics/sandbox-runtime) (bubblewrap on Linux, Seatbelt on macOS)
@@ -53,14 +55,14 @@ Beyond interactive use, Yukino supports a non-interactive print mode for scripti
 - Hot-reload support for skills edited on disk
 - Recursive discovery of grouped skills, with cycle protection and discovery stopping at each declared skill root
 - Inline and fork execution modes for skills
-- Slash command system with built-in commands and global prompt templates from `~/.yukino/prompts/`
+- Slash command system with built-in commands and prompt templates from `~/.yukino/prompts/` and trusted project resources
 - Skill installation from a local path or a raw SKILL.md URL
 
 Command templates support quoted positional arguments (`$1`, `$2`, ...), `$@`, defaults such as `${1:-main}`, and slices such as `${@:2:3}`. `$ARGUMENTS` and `$@` join parsed arguments with spaces, matching Pi template expansion. Substitution runs once, so placeholder text inside an argument stays literal. A template without a placeholder appends the original arguments.
 
 ### Agent Orchestration
 
-- Subagent spawning with built-in agent types: general-purpose, plan (read-only architect), explore (read-only code explorer)
+- Subagent spawning with built-in agent types: `general-purpose`, `plan` (read-only architect), `explore` (read-only code explorer), and `review` (pull request review)
 - Team coordination with file-based mailboxes and leader/member communication
 - Coordinator mode for managing multi-agent workflows
 - Git worktree isolation for parallel agent tasks
@@ -109,17 +111,49 @@ The command checks npm's `latest` dist-tag by default. Use `--tag=canary` (or `-
 
 The TUI always checks npm's `latest` dist-tag for a newer release asynchronously and shows a `yukino update` hint on entry when one is available. The hint disappears after the first input submission or when a session is resumed; late check results stay hidden during the conversation. Available updates are shown again on the last line of the exit summary. Network errors do not interrupt the UI. Explicit `yukino update` also checks for updates.
 
-Or run directly from the monorepo:
+Or run directly from the monorepo root:
 
 ```bash
-pnpm dev
+pnpm --filter @yukino.js/yukino dev
 ```
+
+## Command-line options
+
+Use `yukino --help` for the installed binary's option list and `yukino update --help` for the updater. The [CLI parser](./src/cli.ts) defines argument validation and which modes accept each option.
+
+| Options                                                                                       | Behavior                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-h`, `--help`, `-v`, `--version`                                                             | Show help or the installed version.                                                                                                                          |
+| `-p <prompt>`, `-p -`, `--stdin`, `[prompt...]`                                               | Run a non-interactive prompt. Use `-p -` or `--stdin` to read stdin, and `--` to mark the rest of argv as prompt text.                                       |
+| `--output-format text\|stream-json`                                                           | Select plain text or typed JSONL in print mode.                                                                                                              |
+| `--rpc`, `--remote [addr]`, `--a2a [addr]`                                                    | Start the local stdio, browser or Agent2Agent host. Starting without a mode or prompt opens the TUI.                                                         |
+| `--cwd <path>`, `--config <path>`                                                             | Select the working directory and user YAML file.                                                                                                             |
+| `--provider <name>`, `--model <id>`, `--thinking <level>`                                     | Override model selection for this invocation.                                                                                                                |
+| `--resume [id]`, `--session <id>`, `--continue`                                               | Open a saved session, the interactive resume picker (bare `--resume`), or the latest session for the selected directory.                                     |
+| `--name <name>`, `--no-persist`                                                               | Name the session or hold the conversation in memory. In-memory runs cannot resume disk sessions.                                                             |
+| `--tools <names>`, `--exclude-tools <names>`, `--no-tools`                                    | Set a comma-separated model tool allowlist, exclusions, or disable direct and indirect model tool calls.                                                     |
+| `--system-prompt <text>`, `--system-prompt-file <path>`, `--append-system-prompt-file <path>` | Replace the system prompt with text or file contents, or append file contents. A replacement passed as text and one passed as a file are mutually exclusive. |
+| `--attachment <path>`                                                                         | Attach a local file to a print-mode prompt. Repeat the flag for several files.                                                                               |
+| `--permission-mode <mode>`, `--trust-project`, `--no-project-resources`                       | Set this run's permission mode, grant one-time project trust, or disable project resource loading.                                                           |
+| `update [--tag <tag>]`                                                                        | Update a global install from an npm dist-tag. The default tag is `latest`.                                                                                   |
+
+```bash
+yukino -p "Summarize this project" --tools ReadFile,Glob,Grep
+yukino -p "Describe this diagram" --attachment ./diagram.png --no-persist
+yukino --rpc --cwd ./project
+```
+
+### Composer and editor integration
+
+In the terminal or Remote UI, type `@` for file completion. References can include line ranges and expand when the prompt is submitted. Supported images become image content blocks. Other files are read as text subject to size limits. The composer keeps a persistent prompt history and a separate queue for steering and follow-ups. Steering reaches the agent after the current tool batch. Follow-ups are delivered after the current run. Each queue can deliver all entries or one at a time. Interrupting a run and clearing queued input are separate actions.
+
+In VS Code, Yukino can connect to the Claude Code extension's local MCP WebSocket endpoint. It uses the extension's advertised port (`CLAUDE_CODE_SSE_PORT`) or an unambiguous workspace lockfile and reads lockfiles from `$CLAUDE_CONFIG_DIR/ide` (default `~/.claude/ide`). An IDE file reference inserts the path and optional line range into the terminal input. The TUI continues to accept ordinary references without an IDE connection.
 
 ## Storage
 
 Yukino stores its configuration and runtime state under `~/.yukino`. The current directory (`cwd`) determines where tools execute and which project `/resume` opens. It does not determine the storage root. Directories are created when their features are used. On POSIX, Yukino state directories use `0700` and state files use `0600`, including existing files reopened for reading or appending and temporary files used for atomic replacement. This policy covers runtime state, configuration and memory; it does not chmod working-tree source files. State writes reject symbolic links. These mode bits do not establish a Windows ACL policy.
 
-```yaml
+```text
 ~/.yukino/                                 # Per-user storage root for global configuration, reusable definitions, project/session state and diagnostics.
 ├── config.yaml                            # Provider endpoints, credentials and models; default provider, permission mode, hooks, MCP and runtime settings.
 ├── AGENTS.md                              # Global Markdown instructions and coding/workflow rules supplied to sessions in every project.
@@ -217,9 +251,7 @@ Session lists order by the last persisted real user input on the active tree pat
 
 ## Configuration
 
-Yukino reads a single global YAML configuration file:
-
-- ~/.yukino/config.yaml
+User configuration defaults to `~/.yukino/config.yaml`. Use `--config <path>` for a different user file. Trusted projects can also contribute settings from `.yukino/config.yaml`.
 
 Both installers create the following minimal starter only when `~/.yukino/config.yaml` does not already exist; existing configuration and credentials are preserved. The starter uses `permission_mode: default`, has no providers, MCP servers or hooks, and explicitly disables automatic memory, coordinator mode and CodeMode. It does not start external MCP processes, connect to MCP endpoints or run command hooks.
 
@@ -311,7 +343,7 @@ display:
 # shellCommandPrefix: |
 #   source ~/.bash_aliases
 
-# MCP exposure uses per-server exposure and ordered tool_exposure rules, not mcp_loading.
+# Set MCP visibility with per-server exposure and ordered tool_exposure rules.
 # Provider wire adaptation does not change the selected exposure policy.
 
 # Terminal theme: auto | dark | light. Default: auto, detected from terminal colors,
@@ -413,7 +445,7 @@ sandbox:
 hooks: []
 ```
 
-Runtime preferences use `permission_mode` and `theme` in `config.yaml` and take effect on startup. The safe initial permission mode is `default`; `bypassPermissions` is an explicit user opt-in, never an implicit print/RPC default. MCP tools use server `exposure` (`direct`, `deferred`, `code-mode`, `hidden`) and ordered `tool_exposure` rules; omitted exposure is `deferred`, and the removed `mcp_loading` setting is rejected. These exposure rules do not authorize connections or execution: keep optional servers disabled until explicitly configured and approved. Automatic TUI update checks and background task support are always enabled. Background shell tasks can be started explicitly, created on timeout, or moved from foreground with Ctrl+B when a task manager is attached.
+Runtime preferences use `permission_mode` and `theme` in `config.yaml` and take effect on startup. The safe initial permission mode is `default`; `bypassPermissions` is an explicit user opt-in, never an implicit print/RPC default. MCP tools use server `exposure` (`direct`, `deferred`, `code-mode`, `hidden`) and ordered `tool_exposure` rules; omitted exposure is `deferred`. These exposure rules do not authorize connections or execution: keep optional servers disabled until explicitly configured and approved. Automatic TUI update checks and background task support are always enabled. Background shell tasks can be started explicitly, created on timeout, or moved from foreground with Ctrl+B when a task manager is attached.
 
 Yukino's E2E test environment settings are:
 
@@ -593,9 +625,9 @@ In addition to `mcp_servers` in `config.yaml`, Yukino reads a project-level `.mc
 
 `enabled` defaults to `true`. Set it to `false` to skip a server before expanding its environment references, spawning a process, or making a network connection. The same field is supported on user-level `mcp_servers`. Disabling a server takes effect on `/mcp reload`. Enabled project entries connect only after project trust authorizes their current manifest. Disabling an entry is separate from trust.
 
-Each entry takes `command`/`args`/`env` (stdio) or `url`/`headers` with `type` of `http` or `sse`. Environment references support `${VAR}`, `${VAR:-default}`, and `$VAR` in commands, arguments, environment values, URLs, and headers; an unset variable without a default prevents that server from connecting. Project entries are strictly validated before loading; malformed declarations fail explicitly. Trusted project preferences can override named user preferences, but cannot remove user deny rules or weaken mandatory sandbox policy. Project environment references use explicit project values and safe environment entries, not arbitrary global credentials. Changed executable declarations require a new matching trust decision.
+A stdio entry takes `command`, optional `args`, child `env` and an optional `cwd`. A Streamable HTTP project entry takes `url` and optional `headers`. Configure OAuth in user YAML. In `.mcp.json`, use `type: stdio` or `type: http`, or omit it to infer the transport from `command` or `url`. Use `transport` for the same choice in YAML. Environment references support `${VAR}`, `${VAR:-default}`, and `$VAR` in commands, arguments, environment values, URLs, and headers; an unset variable without a default prevents that server from connecting. Project entries are strictly validated before loading; malformed declarations fail explicitly. Trusted project preferences can override named user preferences, but cannot remove user deny rules or weaken mandatory sandbox policy. Project environment references use explicit project values and safe environment entries, not arbitrary global credentials. Changed executable declarations require a new matching trust decision.
 
-Use `/mcp reload` to rebuild the active project's authorized resources. The SDK/RPC also support individual server connect, disconnect and reload. Registrations carry host-generated source/owner/scope and are revoked on disposal; borrowed resources are not closed by another session.
+Use `/mcp reload` to rebuild the active project's authorized resources. The SDK and RPC can connect and disconnect individual servers. The SDK also supports reloading one named server. Registrations carry host-generated source/owner/scope and are revoked on disposal; borrowed resources are not closed by another session.
 
 ### Tasks, TODOs, and background work
 
@@ -644,6 +676,12 @@ const results = await parallel(
   ),
 );
 return results.filter(Boolean);
+```
+
+Save the example under `.yukino/workflows/review-files.js` and invoke it with a `files` array.
+
+```js
+Workflow({ name: "review-files", args: { files: ["src/example.ts"] } });
 ```
 
 Scripts receive `agent(prompt, options)`, `parallel(thunks)`, `pipeline(items, ...stages)`, `phase(title)`, `log(message)`, `workflow(name | {scriptPath}, args)`, `args`, and `budget`. A pipeline runs stages sequentially within each item while items overlap. A nested workflow may invoke agents but cannot nest another workflow. Use top-level `return` for results; imports and extra exports are rejected. Time and randomness must be supplied through args for replay. Scripts run in a QuickJS-WASI worker; metadata is parsed as a static data literal, never evaluated in Node. No host-JavaScript fallback exists. Host services still execute authorized agents and tools, so the VM is not an OS sandbox for their effects.
@@ -751,6 +789,101 @@ The optional token budget counts input, output, cache-read, and cache-creation t
 
 TUI, Remote/A2A, and print mode share this goal loop. `yukino -p "/goal <objective>"` creates a goal for that invocation's new session. Print mode control queries finish without a model call; invalid commands return a nonzero exit code, and stream JSON retains its final `result` event.
 
+## MCP commands and resources
+
+MCP servers can run over stdio or Streamable HTTP. Server exposure can be `direct`, `deferred` (the default), `code-mode`, or `hidden`. Ordered `tool_exposure` rules refine exposure per tool. A discovery or exposure choice affects presentation only. Server trust, tool policy and pre-tool hooks still govern execution. MCP servers can supply instructions, resource listings, resource templates, and MCP Apps in addition to tools.
+
+| Command                                              | Behavior                                                                                |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `/mcp [status [server]]`, `/mcp help`                | Inspect server state or show MCP command syntax.                                        |
+| `/mcp connect [server]`, `/mcp disconnect [server]`  | Open or close a configured server connection.                                           |
+| `/mcp reload [server]`                               | Reload one server, or re-read config and reconnect servers when the name is omitted.    |
+| `/mcp login [server]`, `/mcp logout [server]`        | Authorize an OAuth-enabled Streamable HTTP server or clear its authorization.           |
+| `/mcp resources [server]`, `/mcp templates [server]` | Browse advertised resources or expand a resource template and confirm an explicit read. |
+| `/mcp read [server] <uri>`                           | Read a URI and return the result to the host.                                           |
+| `/mcp exposure [server] <mode> [tool-rule]`          | Preview and confirm a session exposure change.                                          |
+
+Quote server names containing spaces. Omitting a server where selection is needed opens a picker. Configure `oauth.issuer` on a Streamable HTTP entry in the user configuration's `mcp_servers` list. Project YAML and `.mcp.json` cannot declare OAuth clients or tokens. Supply a registered `client_id` and, if required, a `client_secret`, or explicitly set `registration: dynamic` for a server that supports dynamic registration. Optional `resource` and `scope` select the target or requested scope. The default callback is a local loopback listener. Use `callback: { mode: loopback, port: 0 }` for a dynamically assigned port or `callback: { mode: headless, redirect_uri: "https://client.example.com/callback" }` for a host-managed URL. OAuth tokens are stored privately by server binding. An OAuth server configuration cannot also supply credential headers. On login, open the displayed authorization URL yourself, then wait for the local callback or submit the full callback URL via **Other**. For a server that supports dynamic registration, a user config entry can look like this:
+
+```yaml
+mcp_servers:
+  - name: example
+    url: https://mcp.example.com/mcp
+    transport: http
+    oauth:
+      issuer: https://login.example.com/
+      registration: dynamic
+      callback:
+        mode: loopback
+```
+
+Resource reads in the command UI remain host-facing. Model tool calls use `McpResources` and `McpReadResource`. The SDK and RPC expose named server lifecycle, OAuth, exposure and resource operations. See also [MCP configuration](#project-level-mcp-servers-mcpjson) and [MCP Apps](#remote-mode-browser-ui).
+
+## Built-in tool reference
+
+Tool availability depends on the host, active role, installed resources, and tool presentation settings. Use `/status` for session status and `ToolSearch` to discover available deferred schemas. Host policy checks the actual call even when it was discovered or composed indirectly.
+
+| Tools                                                              | Purpose                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ReadFile`, `Glob`, `Grep`, `WebFetch`                             | Read text or images, find paths, search approved file contents, and fetch web content as model-readable text or Markdown.                                                                                                 |
+| `WriteFile`, `EditFile`, `ApplyPatch`                              | Write a file, make batched exact replacements, or apply a patch spanning multiple operations.                                                                                                                             |
+| `Bash`, `PowerShell`, `TaskOutput`, `TaskStop`                     | Run shell commands, inspect background task progress or output, or cancel a task. Shells support streamed output, explicit background execution, and timeouts.                                                            |
+| `ComputerUse`                                                      | Capture screenshots, inspect cursor position, click, drag, scroll, and send keyboard input on the host desktop. Available actions and desktop permissions depend on macOS, Windows, or Linux and the display environment. |
+| `Agent`, `Workflow`, `CodeMode`                                    | Delegate to workers, coordinate agents in a script, or compose tool calls inside a script.                                                                                                                                |
+| `TeamCreate`, `TeamList`, `TeamDelete`, `SendMessage`, `TodoWrite` | Manage teams, send assignments and findings, and update private or shared tracking boards.                                                                                                                                |
+| `Goal`, `AskUserQuestion`, `EnterPlanMode`, `ExitPlanMode`         | Inspect and report persistent goal progress, present host questions, or plan and request approval through an interactive host.                                                                                            |
+| `EnterWorktree`, `ExitWorktree`                                    | Create and enter an isolated Git worktree, then leave it while keeping it or requesting cleanup.                                                                                                                          |
+| `LoadSkill`, `InstallSkill`                                        | Activate a skill for the conversation or install one from an authorized local path or raw Markdown URL.                                                                                                                   |
+| `ToolSearch`, `McpCall`, `McpResources`, `McpReadResource`         | Discover tools, dispatch an eligible MCP tool, list resources and templates, or read an explicit URI.                                                                                                                     |
+| `SyntheticOutput`                                                  | Supply structured output and optionally validate it against a host-provided schema.                                                                                                                                       |
+
+Large tool results can be trimmed in context with a saved artifact available for later inspection. Tool progress can stream as individual calls finish. Stored tool results preserve call order. Cancellable parallel reads and serialized overlapping mutations preserve the relevant file and permission checks. For exact edit and patch input examples, see [Core capabilities](#core-capabilities) and [File patches](#file-patches).
+
+### CodeMode
+
+Set `code_mode.mode` to `on` to expose `CodeMode` alongside direct tools, or `only` for script-first presentation. `off` presents tools directly. `inline_budget` limits how much callable-tool declaration text is placed in the prompt. `searchTools(query, options)`, `describeTool(name)`, and `ALL_TOOLS` help the script discover schemas.
+
+```js
+const locations = await tools.Glob({ pattern: "src/**/*.ts" });
+if (locations.isError) return locations.output;
+return locations.output.split("\n").slice(0, 12).join("\n");
+```
+
+Supply JavaScript as the `code` field of the tool input, with optional `timeout_ms` and `max_output_tokens`. The code is an async function body with top-level `await` and `return`. Use `tools.<exactName>(args)` or `namespaces.<namespace>[name](args)`. Tool failures appear in `isError`, and bridge failures reject the promise. `text()`, `console.log()`, `image()`, and the return value select output. The script can preserve bounded JSON values with `store()` and `load()` across successful executions in its session.
+
+Code runs in a QuickJS WASM worker with a deadline and resource limits. Filesystem, network and process effects go through the host's authorized tools. Those effects remain committed if a later script step fails. Tools such as Agent, Workflow, TaskOutput, LoadSkill and plan/worktree transitions are called directly. Persisted execution can replay recorded results, while uncertain calls block automatic retry. Use [Workflow](#workflows) when the job is to coordinate agents and phases.
+
+## Project resources and extensions
+
+### Skills and prompts
+
+User prompts live in `~/.yukino/prompts/`. Trusted projects can supply `.yukino/prompts/`. Run a Markdown prompt template as `/<name> [args]`. User skills come from `~/.agents/skills/` and `~/.yukino/skills/`; project skills come from `.agents/skills/` at the Git root and down to the working directory. A skill root contains a `SKILL.md` with YAML frontmatter and a Markdown body. The `name` identifies the command; `description` advertises when it applies. Use `mode: inline` for instructions in the current conversation or `mode: fork` for a delegated run. `context: fork` is also accepted. Fork metadata supports a `model` override and `fork_context: full | recent | none`.
+
+`/skills` lists the catalog. `/skill <name> [args]` or the skill's own slash command runs it, and `/skills reload` refreshes the catalog. The catalog checks changed files on access. Approved project declarations and changes are governed by [project trust](#project-trust-and-session-trees). Automatic memory is independent of instructions and skills. `/memory` inspects saved entries and `/memory clear` clears them. Memory storage and scopes are documented under [Storage](#storage).
+
+### Custom agent roles
+
+Built-in roles are `general-purpose`, `plan`, `explore`, and `review`. Add a Markdown definition under `~/.yukino/agents/`. A role with the same `name` overrides a built-in role. The Markdown body becomes its initial instructions.
+
+```markdown
+---
+name: docs-check
+description: Check command examples and links
+tools: [ReadFile, Glob, Grep]
+max_turns: 8
+---
+
+Verify references and return a short list of findings.
+```
+
+Frontmatter can also set `disallowed_tools`, `system_prompt`, `model`, `permission_mode`, `background`, and `worktree`. Select a role with `Agent.subagent_type`. Context inheritance, scheduling, and teammate lifetime are described under [Worker lifecycle](#worker-lifecycle). `/review [PR number or URL]` runs a foreground review of a pull request. Running it without an argument lists open pull requests.
+
+### Trusted project configuration
+
+A project can configure provider and model selection, thinking, turn/context/output limits, shell preferences, memory, agent coordination, resource paths, hooks, and named MCP servers in `.yukino/config.yaml`. Resource selectors `prompts`, `skills`, and `workflow` accept `paths` and `disabled` lists. Hooks are merged by `id`, with `enabled: false` available to disable a same-ID hook. Project subprocess environment values are scoped to those processes. User credentials and mandatory permission policy remain user-owned.
+
+Trusted ESM extensions are declared under `extensions` as entries with a `name`, local `.js` or `.mjs` `path`, and optional `enabled`. An enabled module exports `activate(context)` and returns a disposer function or an object with `dispose()`. The extension context exposes `registerMcpServer(config)` and `unregisterMcpServer(name)` for resources owned by that extension. Reload, revocation or disposal tears down its registrations. Files, including local imported modules, are checked against the approved resource manifest. Extensions execute in Node with host privileges.
+
 ## Usage
 
 Run `yukino --help` (or `-h`) for a summary of all command-line options; type `/help` inside a session for the list of slash commands.
@@ -767,7 +900,7 @@ Launches the terminal interface with the provider recorded as `default_provider`
 
 Use `/login` to configure and activate a provider from the UI. Name, protocol, base URL, API key, and model are required in the form. Use ↑↓ or Tab to move between fields, ←→ to select protocol or cycle the thinking level, Enter to save, and Esc to cancel. Changing the protocol keeps the thinking level; levels the new protocol cannot support display clamped to the nearest available level.
 
-The form saves to `~/.yukino/config.yaml`, retaining existing providers and other settings. `base_url` is the provider identity: saving a provider whose `base_url` already exists replaces that entry in place instead of adding another one, and names may repeat freely. Context window accepts integers from 1000 to 10000000; max output accepts integers from 1 to 1000000 and must not exceed the context window. Empty optional fields use the defaults above.
+The form saves to `~/.yukino/config.yaml`, retaining existing providers and other settings. `--config` selects the file used for initial loading, reload, and preference persistence through `/settings`. `base_url` is the provider identity: saving a provider whose `base_url` already exists replaces that entry in place instead of adding another one, and names may repeat freely. Context window accepts integers from 1000 to 10000000; max output accepts integers from 1 to 1000000 and must not exceed the context window. Empty optional fields use the defaults above.
 
 ### Print Mode (Non-Interactive)
 
@@ -783,14 +916,16 @@ JSONL output includes incremental `stream_text` and `thinking_text`, tool lifecy
 
 ### Remote Mode (Browser UI)
 
+Open the complete invitation URL printed at startup, including its `#token=...` fragment. The server generates a new token per process and validates it when a WebSocket connects, along with the browser origin. The browser moves the token into session storage and removes it from the address bar. It can reconnect to the same server and restore the current transcript. Treat the invitation link as a credential. For access beyond loopback, use a trusted connection and restrict access to the server.
+
 ```bash
 yukino --remote                  # listens on 127.0.0.1:18888
 yukino --remote 9000             # custom loopback port (":9000" also works)
-yukino --remote 0.0.0.0:9000      # explicitly expose on all interfaces (no built-in authentication)
+yukino --remote 0.0.0.0:9000      # listen on all IPv4 interfaces
 yukino --remote 0                # OS-assigned ephemeral port; the actual URL is printed on startup
 ```
 
-Starts an Express HTTP server and WebSocket bridge. The bundled React frontend is served at the configured address for browser-based interaction. With port 0 the OS picks a free port and the server prints the reachable address (e.g. `Remote server listening at http://127.0.0.1:61041`) so you know where to connect.
+Starts an Express HTTP server and WebSocket bridge. The bundled React frontend is served at the configured address for browser-based interaction. With port 0 the OS picks a free port and the server prints the reachable address (e.g. `http://127.0.0.1:61041/#token=<invite-token>`) with the invitation fragment so you know where to connect.
 
 The browser UI mirrors the terminal UI's capabilities: streaming replies and thinking, tool cards with live output, permission and ask-user dialogs, plan approval, foreground `/review` subagents, `/resume` session picker, steering messages while a turn runs (with a follow-up queue for messages that cannot steer), prompt history (`↑`/`↓`), `@file` completion, `!`/`!!` user Bash, image attachments (paste, drop, or the attach button — stored like terminal clipboard images and expanded as `@` references), todo progress, the Agents panel (subagents, background tasks, teammates), context-window usage, and dark/light themes. Model (`/model`), provider (`/login`, `/provider`), thinking level (`/thinking`), permission mode (badge click or `Shift+Tab`), rewind (`/rewind`), sandbox (`/sandbox`), worktree (`/worktree`), MCP reload (`/mcp reload`), fork-mode skills, and `/quit` (shuts the server down) all work from the browser; `Ctrl+B` backgrounds running foreground shells and `Esc` cancels the active turn. Background tasks and teammate notifications wake an idle server the same way they do in the terminal.
 
@@ -919,6 +1054,23 @@ Compaction and branch summary payloads include structured `details: { readFiles,
 
 JSONL exports can contain the active path or full tree, verified portable artifacts and historical cost provenance. HTML is self-contained and offline, with content escaped and scripts from messages never executed. Export and overwrite use the file permission pipeline; review redaction because arbitrary text can still contain secrets. Diagnostics omit transcript unless explicitly requested. This release provides local export only, not external sharing/upload.
 
+## Session organization and maintenance
+
+| Command                                                                                           | Behavior                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/name <name>`, `/name suggest`                                                                   | Set a session name or preview and confirm a local suggestion from the first user prompt.                                                                                                                |
+| `/tags [tag, ...]`, `/tags clear`                                                                 | Display, replace or clear session tags.                                                                                                                                                                 |
+| `/tree [show] [query] [--summary [description]]`                                                  | Browse branches. `/tree go <entry-id> [--summary [description]]` navigates directly. `/tree label <entry-id> [label]` sets or removes a label. `/tree fold\|unfold <entry-id\|--all>` changes the view. |
+| `/fork`, `/clone`                                                                                 | Start a new session from a selected user-message boundary or copy the active path.                                                                                                                      |
+| `/import <file>`, `/export <file> [--html] [--all]`, `/diagnostics [file] [--include-transcript]` | Import JSONL, export the active branch or full tree, or show and optionally save local diagnostics.                                                                                                     |
+| `/archive`, `/unarchive`                                                                          | Toggle archive status while preserving the session data.                                                                                                                                                |
+| `/maintenance [preview\|cleanup\|delete] [JSON target]`                                           | Inspect cleanup candidates or confirm a plan for a specific session. The target accepts `id` and optional absolute `cwd`.                                                                               |
+| `/warming [status\|stop\|resume]`                                                                 | Inspect, stop or resume cache warming. Use `/status` for session usage.                                                                                                                                 |
+
+In the rewind dialog, choose **Code and conversation**, **Conversation only**, or **Code only**. File restoration operates on tracked changes from file tools, including ApplyPatch. Arbitrary writes by shell commands or external tools are outside that history.
+
+In `/resume`, use plain search terms or `name:`, `tag:`, and `project:` filters. Maintenance plans are revision-bound and show owned paths, bytes, and references before confirmation. Live process leases protect active work. Cleanup respects shared artifact references and deletion requires switching away from the current session. Use [session trees](#project-trust-and-session-trees) for the distinction between history navigation and file restoration.
+
 ## Execution costs and cache warming
 
 Every real model attempt has immutable request/run/agent/session attribution, observed usage, completeness and a price snapshot. Input tokens already exclude cached prefixes; reasoning is not charged twice. Provider-reported money and estimates are separate, unknown prices remain unknown, and currencies are not converted or combined. Memory, compaction, delegated work, branch summaries and warming have explicit purposes. Navigation does not refund paid work, and imported or cloned usage is historical rather than a new charge. Goal token budgets retain their own scope, not a global USD hard cap.
@@ -940,7 +1092,9 @@ warming:
   mode: off
 ```
 
-Configure `cache.mode` as `off`, `short` or `long` only with verified protocol capability metadata. Warming (`off`, `streaming`, `idle`) defaults off and requires explicit verified replayability, TTL and price metadata. It replays a snapshot of the latest actual request, not an aggregated conversation or the assistant reply. Foreground requests preempt it; pause/budget stop, model/tree/context/registry changes, revocation and disposal cancel it. Warm requests produce at most one output token, do not retry or execute tools, and appear in the execution ledger. Best-effort TTL and expected savings are not a provider billing guarantee.
+In a provider entry, `price` accepts an optional end date (`effective_until`), thresholds (`tiers[].above_input_tokens`), and TTL-specific cache creation rates (`cache_creation_ttl[].ttl_seconds` and `rate`). The highest matching threshold prices the whole request.
+
+Configure `cache.mode` as `off`, `short` or `long`. Enabling caching requires `cache.capabilities.verified: true`, a matching `mapping` (`anthropic_ephemeral` or `openai_retention`), and a `short` or `long` window with `ttl_seconds` and `min_tokens`. Warming also requires `replayable: true`; configure `reuse_probability`, `net_benefit_threshold`, `frequency_ms`, and `max_idle_ms` under `warming`. Warming (`off`, `streaming`, `idle`) defaults off and requires explicit verified replayability, TTL and price metadata. It replays a snapshot of the latest actual request, not an aggregated conversation or the assistant reply. Foreground requests preempt it; pause/budget stop, model/tree/context/registry changes, revocation and disposal cancel it. Warm requests produce at most one output token, do not retry or execute tools, and appear in the execution ledger. Best-effort TTL and expected savings are not a provider billing guarantee.
 
 ## Stdio RPC
 
@@ -955,7 +1109,7 @@ A prompt acknowledgement is not its completed run. Observe typed session events 
 
 ## Library Build
 
-Besides the `yukino` CLI, the package ships a library entry for embedding Yukino in another host process. The root entry exposes named exports directly:
+Besides the `yukino` CLI, the package ships a library entry for embedding Yukino in another host process. Use the SDK entry to create and own a session:
 
 ```ts
 import { createAgentSession } from "@yukino.js/yukino/sdk";
@@ -979,7 +1133,7 @@ try {
 }
 ```
 
-`provider` is an explicit `ProviderConfig` with protocol, endpoint and model. A custom `LLMClient` can replace it; `examples/sdk.mjs` demonstrates an offline mock through the published package entry. `persist: false` keeps conversation records in memory and cleans owned temporary artifacts. Importing the SDK neither requires a TTY nor installs process exit/crash handlers; it is a Node API, not a browser bundle.
+`provider` is an explicit `ProviderConfig` with protocol, endpoint and model. A custom `LLMClient` can replace it; [The SDK example](./examples/sdk.mjs) demonstrates an offline mock through the published package entry. `persist: false` keeps conversation records in memory and cleans owned temporary artifacts. Importing the SDK neither requires a TTY nor installs process exit/crash handlers; it is a Node API, not a browser bundle.
 
 `steer()` accepts the same `string | PromptInput` as `followUp()`, including image-only input (`text: ""` plus `attachments`). RPC `prompt`, `steer` and `follow_up` accept `attachments` content blocks as well. Receipts, queue inspection, cancellation and persisted messages retain attachments. Steering delivers after the current tool batch and before the next model call. In the TUI, paste an image or enter an `@image` reference while a run is active; queued-message recall returns its original reference to the editor.
 
@@ -1005,6 +1159,22 @@ The library entry is terminal-independent by contract: it must never reach `src/
 - **Ambiguous export scan** — once the bundle is written, the build runs the TypeScript ambiguous-export check (`TS2308`) over the library graph. A name exported by two `export *` sources is dropped by the bundler without any warning; the scan turns that into a build failure instead of a quietly smaller public API.
 
 In a long-lived host, use `createAgentSession()` and its explicit lifecycle rather than process entry points. `recover` owns CLI crash logging and process exit; print/RPC runners own their stdio and signal handling. SDK import and session operations do not install those process-level handlers.
+
+## SDK and RPC controls
+
+The `@yukino.js/yukino/sdk` entry exposes the Node session API. The `@yukino.js/yukino/rpc` entry exports the protocol types, schemas, and constants for a stdio client. The package root provides lower-level runtime building blocks such as registries, tools, provider clients, and telemetry. In `createAgentSession(options)`, supply a provider or a custom client, and optionally inject a registry, permission checker, execution ledger, MCP manager or session manager. `tools` accepts a tool allowlist or custom tool objects. `trackFileChanges` enables tracked file edits and `onBeforeFileEdit` observes them. Wire `onPermissionRequest`, `onTrustRequest`, `askUser`, and `planApproval` for interactive decisions. Check [the SDK types](./src/sdk/types.ts) for options, event envelopes, and result types.
+
+| Area                   | SDK operations                                                                                                                                                                                                                                                          | Stdio RPC commands                                                                                                                                                                                                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runs and queues        | `prompt`, `steer`, `followUp`, `continueRun`, `waitForIdle`, `waitForBackground`, `abort`, `getQueue`, `getQueueModes`, `setQueueMode`, `clearQueue`                                                                                                                    | `prompt`, `steer`, `follow_up`, `abort`, `get_queue`, `get_queue_modes`, `set_queue_mode`, `clear_queue`                                                                                                                     |
+| State and history      | `getStatus`, `getMessages`, `getEntries`, `getTree`, `listSessions`, `newSession`, `switchSession`, `resume`, `getMetadata`, `setMetadata`, `setName`, `navigate`, `setLabel`, `fork`, `clone`                                                                          | `get_state`, `get_messages`, `get_entries`, `get_tree`, `new_session`, `switch_session`, `resume_session`, `name_session`, `set_metadata`, `navigate`, `label`, `fork`, `clone`                                              |
+| Import and export      | `import`, `importFile`, `importStream`, `export`, `exportFile`, `exportStream`, `diagnostics`                                                                                                                                                                           | `import_session`, `export_session`, `import_session_begin`, `export_session_begin`, `read_transfer_chunk`, `write_transfer_chunk`, `finish_transfer`, `cancel_transfer`, `diagnostics`                                       |
+| Models and preferences | `getModel`, `setModel`, `getAvailableModels`, `cycleModel`, `getThinking`, `setThinking`, `cycleThinkingLevel`, `getSettings`, `setSettings`, `setAutoCompaction`, `setAutoRetry`, `getRetryState`, `abortRetry`                                                        | `get_model`, `set_model`, `get_available_models`, `cycle_model`, `get_thinking`, `set_thinking`, `cycle_thinking`, `get_settings`, `set_settings`, `set_auto_compaction`, `set_auto_retry`, `get_retry_state`, `abort_retry` |
+| Runtime and tasks      | `compact`, `userBash`, `getStats`, `getCostEntries`, `getTasks`, `stopTask`, `waitTask`, `getWorkflowState`, `runWorkflow`, `stopWorkflow`, `getCodeModeState`, `stopCodeMode`                                                                                          | `compact`, `bash`, `get_stats`, `get_tasks`, `stop_task`, `get_workflows`, `stop_workflow`, `get_code_mode`, `stop_code_mode`                                                                                                |
+| Cache warming          | `getWarmingState`, `stopWarming`, `resumeWarming`                                                                                                                                                                                                                       | `get_warming_state`, `stop_warming`, `resume_warming`                                                                                                                                                                        |
+| Project and MCP        | `getProjectSources`, `revokeProjectTrust`, `reloadResources`, `getMCPState`, `registerMCPServer`, `unregisterMCPServer`, `connectMCPServer`, `disconnectMCPServer`, `reloadMCPServer`, `loginMCP`, `logoutMCP`, `setMCPExposure`, `listMCPResources`, `readMCPResource` | `reload`, `get_mcp`, `mcp_register`, `mcp_unregister`, `mcp_connect`, `mcp_disconnect`, `mcp_login`, `mcp_logout`, `mcp_exposure`, `mcp_resources`, `mcp_templates`, `mcp_read`                                              |
+
+Use `get_commands` to discover the installed RPC commands, and `interaction_response` for user decisions. The RPC abort scopes are `run`, `session`, and `task` (with `taskId`). For large session transfers, begin a transfer, read or write its chunks at the next byte offset, and finish it so the host can validate lengths and hashes. See the [RPC request schemas](./src/rpc/protocol.ts) and [SDK option and event types](./src/sdk/types.ts) for the precise payloads.
 
 ## Terminal Rendering Tests
 

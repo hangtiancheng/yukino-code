@@ -3,7 +3,7 @@ import type { MessageKey } from "./i18n";
 
 export const REPO_URL = "https://github.com/hangtiancheng/yukino-code";
 export const NPM_URL = "https://www.npmjs.com/package/@yukino.js/yukino";
-export const DOCS_URL = `${REPO_URL}/tree/main/packages/yukino#readme`;
+export const DOCS_URL = "#reference";
 export const VERSION = `v${__YUKINO_VERSION__}`;
 
 export type InstallMethodId = "curl" | "powershell" | "npm" | "pnpm";
@@ -57,7 +57,8 @@ export type NavLinkId =
   | "providers"
   | "safety"
   | "agents"
-  | "install";
+  | "install"
+  | "docs";
 
 export interface NavLink {
   id: NavLinkId;
@@ -72,21 +73,7 @@ export const navLinks: NavLink[] = [
   { id: "providers", href: "#providers" },
   { id: "safety", href: "#safety" },
   { id: "agents", href: "#agents" },
-  { id: "install", href: "#install" },
-];
-
-export type StatId = "protocols" | "tools" | "modes" | "context";
-
-export interface Stat {
-  id: StatId;
-  value: string;
-}
-
-export const stats: Stat[] = [
-  { id: "protocols", value: "3" },
-  { id: "tools", value: "33" },
-  { id: "modes", value: "5" },
-  { id: "context", value: "1M" },
+  { id: "docs", href: DOCS_URL },
 ];
 
 export type FeatureId =
@@ -108,7 +95,10 @@ export type FeatureId =
   | "observability"
   | "a2a"
   | "library"
-  | "goals";
+  | "goals"
+  | "automation"
+  | "projectResources"
+  | "costs";
 
 export interface Feature {
   id: FeatureId;
@@ -162,6 +152,9 @@ export const features: Feature[] = [
   { id: "a2a", icon: icons.network, accent: "accent" },
   { id: "library", icon: icons.blocks, accent: "neutral" },
   { id: "goals", icon: icons.target, accent: "brand" },
+  { id: "automation", icon: icons.workflow, accent: "accent" },
+  { id: "projectResources", icon: icons.folderTree, accent: "neutral" },
+  { id: "costs", icon: icons.activity, accent: "brand" },
 ];
 
 export interface ObsBadge {
@@ -175,7 +168,7 @@ export const observabilityList: ObsBadge[] = [
   { id: "sentry", name: "Sentry" },
 ];
 
-export type RunModeId = "tui" | "print" | "remote" | "teammate" | "a2a";
+export type RunModeId = "tui" | "print" | "remote" | "rpc" | "a2a";
 
 export interface RunMode {
   id: RunModeId;
@@ -193,9 +186,9 @@ export const runModes: RunMode[] = [
   },
   { id: "remote", icon: icons.monitor, command: "yukino --remote :18888" },
   {
-    id: "teammate",
-    icon: icons.users,
-    command: 'yukino --teammate --team-name audit --task "…"',
+    id: "rpc",
+    icon: icons.braces,
+    command: "yukino --rpc",
   },
   { id: "a2a", icon: icons.network, command: "yukino --a2a" },
 ];
@@ -213,6 +206,7 @@ export const tools: ToolItem[] = [
   { name: "ReadFile", icon: icons.fileCode, group: "Files" },
   { name: "WriteFile", icon: icons.fileCode, group: "Files" },
   { name: "EditFile", icon: icons.pencilRuler, group: "Files" },
+  { name: "ApplyPatch", icon: icons.fileCode, group: "Files" },
   { name: "Bash", icon: icons.squareTerminal, group: "Shell" },
   { name: "PowerShell", icon: icons.squareTerminal, group: "Shell" },
   { name: "Glob", icon: icons.folderTree, group: "Search" },
@@ -220,12 +214,15 @@ export const tools: ToolItem[] = [
   { name: "WebFetch", icon: icons.globe, group: "Search" },
   { name: "ToolSearch", icon: icons.search, group: "Search" },
   { name: "Agent", icon: icons.bot, group: "Orchestrate" },
+  { name: "Workflow", icon: icons.workflow, group: "Orchestrate" },
+  { name: "CodeMode", icon: icons.braces, group: "Orchestrate" },
   { name: "Goal", icon: icons.target, group: "Orchestrate" },
   { name: "AskUserQuestion", icon: icons.users, group: "Orchestrate" },
   { name: "TodoWrite", icon: icons.listChecks, group: "Orchestrate" },
   { name: "TaskOutput", icon: icons.activity, group: "Orchestrate" },
   { name: "EnterWorktree", icon: icons.gitBranch, group: "Orchestrate" },
   { name: "ExitWorktree", icon: icons.gitBranch, group: "Orchestrate" },
+  { name: "EnterPlanMode", icon: icons.listTree, group: "Orchestrate" },
   { name: "ExitPlanMode", icon: icons.listTree, group: "Orchestrate" },
   { name: "SyntheticOutput", icon: icons.fileText, group: "Orchestrate" },
   { name: "TeamCreate", icon: icons.users, group: "Teams" },
@@ -234,9 +231,25 @@ export const tools: ToolItem[] = [
   { name: "TeamDelete", icon: icons.users, group: "Teams" },
   { name: "TaskStop", icon: icons.x, group: "Teams" },
   { name: "McpCall", icon: icons.plug, group: "Integrate" },
+  { name: "McpResources", icon: icons.folderTree, group: "Integrate" },
+  { name: "McpReadResource", icon: icons.fileText, group: "Integrate" },
   { name: "LoadSkill", icon: icons.sparkles, group: "Integrate" },
   { name: "InstallSkill", icon: icons.download, group: "Integrate" },
   { name: "ComputerUse", icon: icons.mousePointerClick, group: "Integrate" },
+];
+
+export type StatId = "protocols" | "tools" | "modes" | "context";
+
+export interface Stat {
+  id: StatId;
+  value: string;
+}
+
+export const stats: Stat[] = [
+  { id: "protocols", value: "3" },
+  { id: "tools", value: String(tools.length) },
+  { id: "modes", value: String(runModes.length) },
+  { id: "context", value: "1M" },
 ];
 
 export type PermissionModeId =
@@ -285,6 +298,13 @@ export const slashCommands = [
   { cmd: "/mcp", desc: "manage MCP servers" },
   { cmd: "/thinking", desc: "reasoning depth" },
   { cmd: "/status", desc: "session health" },
+  { cmd: "/tree", desc: "navigate branches" },
+  { cmd: "/settings", desc: "change runtime preferences" },
+  { cmd: "/reload", desc: "reload project resources" },
+  { cmd: "/ultracode", desc: "run a scripted workflow" },
+  { cmd: "/workflows", desc: "monitor workflow runs" },
+  { cmd: "/retry", desc: "control automatic retries" },
+  { cmd: "/warming", desc: "control cache warming" },
   { cmd: "/help", desc: "all commands" },
 ];
 
@@ -320,7 +340,7 @@ export const shortcuts: Shortcut[] = [
   { id: "shiftTab", term: "Shift+Tab" },
 ];
 
-export type AgentCardId = "generalPurpose" | "plan" | "explore";
+export type AgentCardId = "generalPurpose" | "plan" | "explore" | "review";
 
 export interface AgentCard {
   name: string;
@@ -332,6 +352,7 @@ export const agentCards: AgentCard[] = [
   { name: "general-purpose", id: "generalPurpose", icon: icons.bot },
   { name: "plan", id: "plan", icon: icons.listTree },
   { name: "explore", id: "explore", icon: icons.search },
+  { name: "review", id: "review", icon: icons.pencilRuler },
 ];
 
 export const faqIds = [

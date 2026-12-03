@@ -1,8 +1,8 @@
-import { LitElement, customElement } from "@yukino.js/lit-jsx";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { Reveal } from "./ui/reveal";
+import { View } from "@yukino.js/backbone";
 import { cn } from "@/lib/cn";
 import { agentCards } from "@/lib/content";
-import { LocaleController, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/i18n";
 import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
@@ -67,19 +67,14 @@ const DELEGATE: Array<{ icon: string; name: string; detailKey: MessageKey }> = [
   },
 ];
 
-@customElement("docs-agents")
-export class AgentsElement extends LitElement {
-  locale = new LocaleController(this);
-
-  override createRenderRoot() {
-    return this;
+export class Agents extends View {
+  protected override init() {
+    this.once("afterRender", () => {
+      setupReveals(this.element);
+    });
   }
 
-  override firstUpdated() {
-    setupReveals(this);
-  }
-
-  override render() {
+  protected override render() {
     return (
       <Section id="agents" className="bg-brand-50/50 dark:bg-white/1.5">
         <SectionHeader
@@ -101,7 +96,7 @@ export class AgentsElement extends LitElement {
             "mt-14 grid grid-cols-1 gap-6 lg:grid-cols-[1.05fr_1fr]",
           )}
         >
-          <docs-reveal>
+          <Reveal>
             <div className="flex h-full flex-col gap-4">
               {agentCards.map((agent, index) => (
                 <div
@@ -112,7 +107,7 @@ export class AgentsElement extends LitElement {
                   )}
                 >
                   <span className="bg-brand-500/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-300 grid h-11 w-11 shrink-0 place-items-center rounded-xl">
-                    {unsafeHTML(icon(agent.icon, "h-5 w-5"))}
+                    {icon(agent.icon, "h-5 w-5")}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -150,7 +145,7 @@ export class AgentsElement extends LitElement {
                 className={cn("rounded-2xl border p-5 dark:bg-white/2", line)}
               >
                 <div className="flex items-center gap-3">
-                  {unsafeHTML(icon(icons.workflow, "text-brand-500 h-5 w-5"))}
+                  {icon(icons.workflow, "text-brand-500 h-5 w-5")}
                   <h3 className={cn("text-sm font-semibold", heading)}>
                     {t("agents.customTitle")}
                   </h3>
@@ -158,7 +153,7 @@ export class AgentsElement extends LitElement {
                 <p className={cn("mt-2 text-sm leading-relaxed", muted)}>
                   {t("agents.customBodyA")}
                   <code className="font-mono text-xs text-zinc-700 dark:text-zinc-300">
-                    .yukino/agents/
+                    ~/.yukino/agents/
                   </code>
                   {t("agents.customBodyB")}
                 </p>
@@ -168,7 +163,7 @@ export class AgentsElement extends LitElement {
                 className={cn("rounded-2xl border p-5 dark:bg-white/2", line)}
               >
                 <div className="flex items-center gap-3">
-                  {unsafeHTML(icon(icons.network, "text-brand-500 h-5 w-5"))}
+                  {icon(icons.network, "text-brand-500 h-5 w-5")}
                   <h3 className={cn("text-sm font-semibold", heading)}>
                     {t("agents.delegateTitle")}
                   </h3>
@@ -177,11 +172,9 @@ export class AgentsElement extends LitElement {
                   {DELEGATE.map((mode) => (
                     <li className="flex items-start gap-2.5">
                       <span className="mt-0.5 shrink-0">
-                        {unsafeHTML(
-                          icon(
-                            mode.icon,
-                            "text-brand-500 dark:text-brand-400 h-3.5 w-3.5",
-                          ),
+                        {icon(
+                          mode.icon,
+                          "text-brand-500 dark:text-brand-400 h-3.5 w-3.5",
                         )}
                       </span>
                       <span className={cn("text-sm leading-relaxed", muted)}>
@@ -195,9 +188,9 @@ export class AgentsElement extends LitElement {
                 </ul>
               </div>
             </div>
-          </docs-reveal>
+          </Reveal>
 
-          <docs-reveal delay={0.12}>
+          <Reveal delay={0.12}>
             <div className={cn("overflow-hidden", card)}>
               <div
                 className={cn(
@@ -207,7 +200,7 @@ export class AgentsElement extends LitElement {
               >
                 <div className="flex items-center gap-2.5">
                   <span className="bg-brand-500/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-300 grid h-8 w-8 place-items-center rounded-lg">
-                    {unsafeHTML(icon(icons.users, "h-4 w-4"))}
+                    {icon(icons.users, "h-4 w-4")}
                   </span>
                   <div>
                     <p
@@ -253,15 +246,11 @@ export class AgentsElement extends LitElement {
                     </span>
                     <span className="grid h-5 w-5 shrink-0 place-items-center">
                       {member.status === "running"
-                        ? unsafeHTML(
-                            icon(
-                              icons.loaderCircle,
-                              "animate-spin-slow h-3.5 w-3.5 text-g-yellow",
-                            ),
+                        ? icon(
+                            icons.loaderCircle,
+                            "animate-spin-slow h-3.5 w-3.5 text-g-yellow",
                           )
-                        : unsafeHTML(
-                            icon(icons.check, "h-3.5 w-3.5 text-accent-500"),
-                          )}
+                        : icon(icons.check, "h-3.5 w-3.5 text-accent-500")}
                     </span>
                   </li>
                 ))}
@@ -269,7 +258,7 @@ export class AgentsElement extends LitElement {
 
               <div className={cn("border-t px-5 py-4", line)}>
                 <div className="flex items-center gap-2 text-[11px] font-medium tracking-wide text-zinc-400 uppercase dark:text-zinc-500">
-                  {unsafeHTML(icon(icons.inbox, "h-3.5 w-3.5"))}
+                  {icon(icons.inbox, "h-3.5 w-3.5")}
                   {t("agents.team.mailbox")}
                 </div>
                 <div className="mt-3 space-y-2">
@@ -288,15 +277,13 @@ export class AgentsElement extends LitElement {
                             ),
                       )}
                     >
-                      {unsafeHTML(
-                        icon(
-                          icons.arrowRight,
-                          cn(
-                            "mt-0.5 h-3 w-3 shrink-0",
-                            message.tone === "to"
-                              ? "text-brand-500"
-                              : "rotate-180 text-accent-500",
-                          ),
+                      {icon(
+                        icons.arrowRight,
+                        cn(
+                          "mt-0.5 h-3 w-3 shrink-0",
+                          message.tone === "to"
+                            ? "text-brand-500"
+                            : "rotate-180 text-accent-500",
                         ),
                       )}
                       <span className="font-semibold">{message.from}:</span>
@@ -315,25 +302,19 @@ export class AgentsElement extends LitElement {
                 )}
               >
                 <span className="inline-flex items-center gap-1.5">
-                  {unsafeHTML(icon(icons.gitBranch, "h-3.5 w-3.5"))}
+                  {icon(icons.gitBranch, "h-3.5 w-3.5")}
                   {t("agents.team.worktrees")}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  {unsafeHTML(icon(icons.inbox, "h-3.5 w-3.5"))}
+                  {icon(icons.inbox, "h-3.5 w-3.5")}
                   {t("agents.team.mailboxes")}
                 </span>
                 <span className="font-mono">{t("agents.team.teamsKey")}</span>
               </div>
             </div>
-          </docs-reveal>
+          </Reveal>
         </div>
       </Section>
     );
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "docs-agents": AgentsElement;
   }
 }

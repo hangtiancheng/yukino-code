@@ -1,4 +1,3 @@
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { cn } from "@/lib/cn";
 import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
@@ -12,7 +11,7 @@ export function LogoMark({ className }: { className?: string }) {
         className,
       )}
     >
-      {unsafeHTML(icon(icons.squareTerminal, "h-[18px] w-[18px] text-white"))}
+      {icon(icons.squareTerminal, "h-[18px] w-[18px] text-white")}
     </span>
   );
 }

@@ -1,4 +1,4 @@
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { Reveal } from "./ui/reveal";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { icon } from "@/lib/icon";
@@ -70,7 +70,7 @@ export function Providers() {
       <div
         className={cn(container, "mt-14 grid grid-cols-1 gap-6 lg:grid-cols-2")}
       >
-        <docs-reveal>
+        <Reveal>
           <div className="flex flex-col gap-4">
             {PROTOCOLS.map((protocol) => (
               <div
@@ -80,7 +80,7 @@ export function Providers() {
                 )}
               >
                 <span className="bg-brand-500/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-300 grid h-11 w-11 shrink-0 place-items-center rounded-xl">
-                  {unsafeHTML(icon(protocol.icon, "h-5 w-5"))}
+                  {icon(protocol.icon, "h-5 w-5")}
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -97,16 +97,16 @@ export function Providers() {
                     {t(`providers.protocols.${protocol.id}.note`)}
                   </p>
                   <p className="mt-2 inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
-                    {unsafeHTML(icon(icons.keyRound, "h-3 w-3"))}
+                    {icon(icons.keyRound, "h-3 w-3")}
                     {protocol.env}
                   </p>
                 </div>
               </div>
             ))}
           </div>
-        </docs-reveal>
+        </Reveal>
 
-        <docs-reveal delay={0.1}>
+        <Reveal delay={0.1}>
           <div
             className={cn(
               "shadow-card bg-brand-50/70 overflow-hidden rounded-2xl border",
@@ -157,7 +157,7 @@ export function Providers() {
               </code>
             </pre>
           </div>
-        </docs-reveal>
+        </Reveal>
       </div>
     </Section>
   );

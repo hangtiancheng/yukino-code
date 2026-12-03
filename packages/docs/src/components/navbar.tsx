@@ -1,10 +1,9 @@
-import { LitElement, customElement, property, state } from "@yukino.js/lit-jsx";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { View, signal } from "@yukino.js/backbone";
 import { cn } from "@/lib/cn";
 import { navLinks } from "@/lib/content";
 import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
-import { LocaleController, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { animateIn, animateOut, EASE } from "@/lib/motion";
 import {
   container,
@@ -42,37 +41,33 @@ function applyTheme(theme: Theme) {
   } catch {}
 }
 
-@customElement("docs-navbar")
-export class NavbarElement extends LitElement {
-  @property() repoUrl = "";
-  @state() private theme: Theme = readInitialTheme();
-  @state() private scrolled = false;
-  @state() private menu: "closed" | "opening" | "open" | "closing" = "closed";
-
-  locale = new LocaleController(this);
-
-  override createRenderRoot() {
-    return this;
-  }
+export class Navbar extends View<{ repoUrl: string }> {
+  private readonly theme = signal<Theme>(readInitialTheme());
+  private readonly scrolled = signal(false);
+  private readonly menu = signal<"closed" | "opening" | "open" | "closing">(
+    "closed",
+  );
 
   private onScroll = () => {
-    this.scrolled = window.scrollY > 8;
+    this.scrolled.value = window.scrollY > 8;
   };
 
-  override connectedCallback() {
-    super.connectedCallback();
+  protected override init() {
     window.addEventListener("scroll", this.onScroll, { passive: true });
     this.onScroll();
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    window.removeEventListener("scroll", this.onScroll);
-    document.body.style.overflow = "";
+    this.signal.addEventListener(
+      "abort",
+      () => {
+        window.removeEventListener("scroll", this.onScroll);
+        document.body.style.overflow = "";
+      },
+      { once: true },
+    );
   }
 
   private async toggleTheme() {
-    const current = this.querySelector<HTMLElement>("[data-theme-icon]");
+    const current =
+      this.element.querySelector<HTMLElement>("[data-theme-icon]");
     if (current) {
       await animateOut(
         current,
@@ -80,10 +75,12 @@ export class NavbarElement extends LitElement {
         { duration: 0.15 },
       );
     }
-    this.theme = this.theme === "dark" ? "light" : "dark";
-    applyTheme(this.theme);
-    await this.updateComplete;
-    const next = this.querySelector<HTMLElement>("[data-theme-icon]");
+    if (this.signal.aborted) return;
+    this.theme.value = this.theme.value === "dark" ? "light" : "dark";
+    applyTheme(this.theme.value);
+    await this.owner.whenReady();
+    if (this.signal.aborted) return;
+    const next = this.element.querySelector<HTMLElement>("[data-theme-icon]");
     if (next) {
       animateIn(
         next,
@@ -94,44 +91,46 @@ export class NavbarElement extends LitElement {
   }
 
   private async toggleMenu() {
-    if (this.menu === "closed") {
-      this.menu = "opening";
-      document.body.style.overflow = "hidden";
-      await this.updateComplete;
-      const el = this.querySelector<HTMLElement>("[data-mobile-menu]");
-      if (el) {
-        await animateIn(
-          el,
-          { height: [0, "auto"], opacity: [0, 1] },
-          { duration: 0.25, ease: EASE },
-        ).finished;
-      }
-      if (this.menu === "opening") this.menu = "open";
-    } else if (this.menu === "open") {
-      this.menu = "closing";
-      document.body.style.overflow = "";
-      const el = this.querySelector<HTMLElement>("[data-mobile-menu]");
-      if (el) {
-        await animateOut(
-          el,
-          { height: 0, opacity: 0 },
-          { duration: 0.25, ease: EASE },
-        );
-      }
-      if (this.menu === "closing") this.menu = "closed";
+    if (this.menu.value !== "closed") return this.closeMenu();
+
+    this.menu.value = "opening";
+    document.body.style.overflow = "hidden";
+    await this.owner.whenReady();
+    if (this.signal.aborted || this.menu.value !== "opening") return;
+
+    const panel = this.element.querySelector<HTMLElement>("[data-mobile-menu]");
+    if (panel) {
+      await animateIn(
+        panel,
+        { height: [0, "auto"], opacity: [0, 1] },
+        { duration: 0.25, ease: EASE },
+      ).finished;
     }
+    if (this.menu.value === "opening") this.menu.value = "open";
   }
 
-  private closeMenu() {
-    if (this.menu === "open") void this.toggleMenu();
+  private async closeMenu() {
+    if (this.menu.value === "closed" || this.menu.value === "closing") return;
+
+    this.menu.value = "closing";
+    document.body.style.overflow = "";
+    const panel = this.element.querySelector<HTMLElement>("[data-mobile-menu]");
+    if (panel) {
+      await animateOut(
+        panel,
+        { height: 0, opacity: 0 },
+        { duration: 0.25, ease: EASE },
+      );
+    }
+    this.menu.value = "closed";
   }
 
-  override render() {
+  protected override render() {
     return (
       <header
         className={cn(
           "fixed inset-x-0 top-0 z-50 border-b transition-all duration-300",
-          this.scrolled
+          this.scrolled.value
             ? cn(
                 line,
                 glass,
@@ -175,23 +174,21 @@ export class NavbarElement extends LitElement {
               type="button"
               onClick={() => void this.toggleTheme()}
               aria-label={
-                this.theme === "dark"
+                this.theme.value === "dark"
                   ? t("nav.ariaThemeToLight")
                   : t("nav.ariaThemeToDark")
               }
               className={cn(ghostButton, "h-9 w-9 px-0", focusRing)}
             >
               <span data-theme-icon className="grid place-items-center">
-                {unsafeHTML(
-                  this.theme === "dark"
-                    ? icon(icons.sun, "h-4 w-4")
-                    : icon(icons.moon, "h-4 w-4"),
-                )}
+                {this.theme.value === "dark"
+                  ? icon(icons.sun, "h-4 w-4")
+                  : icon(icons.moon, "h-4 w-4")}
               </span>
             </button>
 
             <a
-              href={this.repoUrl}
+              href={this.props.repoUrl}
               target="_blank"
               rel="noreferrer"
               aria-label={t("nav.ariaGithub")}
@@ -209,41 +206,41 @@ export class NavbarElement extends LitElement {
               )}
             >
               {t("common.getStarted")}
-              {unsafeHTML(icon(icons.arrowRight, "h-4 w-4"))}
+              {icon(icons.arrowRight, "h-4 w-4")}
             </a>
 
             <button
               type="button"
               onClick={() => void this.toggleMenu()}
               aria-label={t("nav.ariaMenu")}
-              aria-expanded={this.menu !== "closed"}
+              aria-expanded={this.menu.value !== "closed"}
               className={cn(ghostButton, "h-9 w-9 px-0 lg:hidden", focusRing)}
             >
-              {unsafeHTML(
-                this.menu !== "closed"
-                  ? icon(icons.x, "h-5 w-5")
-                  : icon(icons.menu, "h-5 w-5"),
-              )}
+              {this.menu.value !== "closed"
+                ? icon(icons.x, "h-5 w-5")
+                : icon(icons.menu, "h-5 w-5")}
             </button>
           </div>
         </nav>
 
-        {this.menu !== "closed" ? (
+        {this.menu.value !== "closed" ? (
           <div
             data-mobile-menu
             className={cn(
-              "border-t lg:hidden",
-              this.menu !== "open" && "overflow-hidden",
+              "max-h-[calc(100dvh-4rem)] border-t lg:hidden",
+              this.menu.value === "open"
+                ? "overflow-y-auto"
+                : "overflow-hidden",
               line,
               glass,
-              this.menu === "opening" ? "opacity-0" : undefined,
+              this.menu.value === "opening" ? "opacity-0" : undefined,
             )}
           >
             <div className={cn(container, "flex flex-col gap-1 py-4")}>
               {navLinks.map((link) => (
                 <a
                   href={link.href}
-                  onClick={() => this.closeMenu()}
+                  onClick={() => void this.closeMenu()}
                   className={cn(
                     "rounded-xl px-3 py-2.5 text-base font-medium transition-colors",
                     heading,
@@ -255,22 +252,16 @@ export class NavbarElement extends LitElement {
               ))}
               <a
                 href="#install"
-                onClick={() => this.closeMenu()}
+                onClick={() => void this.closeMenu()}
                 className={cn(primaryButton, "mt-2 w-full")}
               >
                 {t("common.getStarted")}
-                {unsafeHTML(icon(icons.arrowRight, "h-4 w-4"))}
+                {icon(icons.arrowRight, "h-4 w-4")}
               </a>
             </div>
           </div>
         ) : null}
       </header>
     );
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "docs-navbar": NavbarElement;
   }
 }

@@ -1,10 +1,18 @@
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { Reveal } from "./ui/reveal";
 import { cn } from "@/lib/cn";
-import { runModes } from "@/lib/content";
+import { runModes, type RunModeId } from "@/lib/content";
 import { icon } from "@/lib/icon";
 import { t } from "@/lib/i18n";
 import { card, cardHover, container, heading, line, muted } from "@/lib/styles";
 import { Section, SectionHeader } from "./ui/section";
+
+const modeDetails: Record<RunModeId, string> = {
+  tui: "#ref-interactive-ui-mode",
+  print: "#ref-print-mode-non-interactive",
+  remote: "#ref-remote-mode-browser-ui",
+  rpc: "#ref-stdio-rpc",
+  a2a: "#ref-a2a-mode-agent2agent-server",
+};
 
 export function Modes() {
   return (
@@ -27,7 +35,7 @@ export function Modes() {
         )}
       >
         {runModes.map((mode, index) => (
-          <docs-reveal delay={(index % 3) * 0.06}>
+          <Reveal key={mode.id} delay={(index % 3) * 0.06}>
             <div
               className={cn(
                 "group relative h-full overflow-hidden p-6 sm:p-7",
@@ -44,7 +52,7 @@ export function Modes() {
                       : "bg-[#f1f3f4] text-[#3c4043] dark:bg-white/[0.06] dark:text-[#e8eaed]",
                   )}
                 >
-                  {unsafeHTML(icon(mode.icon, "h-5 w-5"))}
+                  {icon(mode.icon, "h-5 w-5")}
                 </span>
                 {mode.default ? (
                   <span className="border-brand-950/8 bg-brand-50/60 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium text-zinc-600 dark:border-white/8 dark:bg-white/3 dark:text-zinc-400">
@@ -76,6 +84,14 @@ export function Modes() {
                 {t(`modes.items.${mode.id}.description`)}
               </p>
 
+              <a
+                href={modeDetails[mode.id]}
+                aria-label={`Read the ${t(`modes.items.${mode.id}.tagline`)} reference`}
+                className="text-brand-700 dark:text-brand-300 mt-4 inline-block text-sm font-medium underline-offset-4 hover:underline"
+              >
+                {t("common.readDocs")}
+              </a>
+
               <div
                 className={cn(
                   "pointer-events-none absolute inset-x-0 bottom-0 h-px",
@@ -83,7 +99,7 @@ export function Modes() {
                 )}
               />
             </div>
-          </docs-reveal>
+          </Reveal>
         ))}
       </div>
     </Section>

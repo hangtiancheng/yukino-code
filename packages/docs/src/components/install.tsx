@@ -1,5 +1,6 @@
-import { LitElement, customElement, state } from "@yukino.js/lit-jsx";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { CopyButton } from "./ui/command-box";
+import { Reveal } from "./ui/reveal";
+import { View, signal } from "@yukino.js/backbone";
 import { cn } from "@/lib/cn";
 import {
   DOCS_URL,
@@ -9,7 +10,7 @@ import {
   VERSION,
 } from "@/lib/content";
 import type { InstallMethodId, QuickCommandId } from "@/lib/content";
-import { LocaleController, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/i18n";
 import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
@@ -34,22 +35,17 @@ const QUICK_LABEL_KEY: Record<QuickCommandId, MessageKey> = {
   remote: "hero.quickRemote",
 };
 
-@customElement("docs-install")
-export class InstallElement extends LitElement {
-  @state() private active: InstallMethodId = "curl";
+export class Install extends View {
+  private readonly active = signal<InstallMethodId>("curl");
 
   private swapping = false;
 
-  locale = new LocaleController(this);
-
-  override createRenderRoot() {
-    return this;
-  }
-
   private async selectMethod(id: InstallMethodId) {
-    if (id === this.active || this.swapping) return;
+    if (id === this.active.value || this.swapping) return;
     this.swapping = true;
-    const panel = this.querySelector<HTMLElement>("[data-command-panel]");
+    const panel = this.element.querySelector<HTMLElement>(
+      "[data-command-panel]",
+    );
     if (panel) {
       await animateOut(
         panel,
@@ -57,9 +53,12 @@ export class InstallElement extends LitElement {
         { duration: 0.18, ease: EASE },
       );
     }
-    this.active = id;
-    await this.updateComplete;
-    const next = this.querySelector<HTMLElement>("[data-command-panel]");
+    this.active.value = id;
+    await this.owner.whenReady();
+    if (this.signal.aborted) return;
+    const next = this.element.querySelector<HTMLElement>(
+      "[data-command-panel]",
+    );
     if (next) {
       next.style.opacity = "0";
       animateIn(
@@ -71,9 +70,9 @@ export class InstallElement extends LitElement {
     this.swapping = false;
   }
 
-  override render() {
+  protected override render() {
     const method =
-      INSTALL_METHODS.find((item) => item.id === this.active) ??
+      INSTALL_METHODS.find((item) => item.id === this.active.value) ??
       INSTALL_METHODS[0];
 
     return (
@@ -99,7 +98,7 @@ export class InstallElement extends LitElement {
           description={t("install.description")}
         />
 
-        <docs-reveal delay={0.08} className={cn(container, "relative mt-12")}>
+        <Reveal delay={0.08} className={cn(container, "relative mt-12")}>
           <div
             className={cn(
               "mx-auto max-w-3xl rounded-3xl p-6 sm:p-8",
@@ -109,7 +108,7 @@ export class InstallElement extends LitElement {
           >
             <div className="flex flex-wrap gap-2">
               {INSTALL_METHODS.map((item) => {
-                const selected = item.id === this.active;
+                const selected = item.id === this.active.value;
                 return (
                   <button
                     type="button"
@@ -142,7 +141,7 @@ export class InstallElement extends LitElement {
                 <code className="min-w-0 flex-1 overflow-x-auto font-mono text-[13px] whitespace-nowrap text-zinc-700 dark:text-zinc-100">
                   {method.command}
                 </code>
-                <docs-copy-button
+                <CopyButton
                   value={method.command}
                   buttonClass="hover:bg-brand-500/15 hover:text-brand-950 dark:hover:bg-white/10 dark:hover:text-white"
                 />
@@ -185,17 +184,15 @@ export class InstallElement extends LitElement {
                 rel="noreferrer"
                 className={cn(primaryButton, "w-full sm:w-auto", focusRing)}
               >
-                {unsafeHTML(icon(icons.download, "h-4 w-4"))}
+                {icon(icons.download, "h-4 w-4")}
                 {t("install.installCta")}
               </a>
               <a
                 href={DOCS_URL}
-                target="_blank"
-                rel="noreferrer"
                 className={cn(secondaryButton, "w-full sm:w-auto", focusRing)}
               >
                 {t("common.readDocs")}
-                {unsafeHTML(icon(icons.arrowRight, "h-4 w-4"))}
+                {icon(icons.arrowRight, "h-4 w-4")}
               </a>
               <a
                 href={REPO_URL}
@@ -205,28 +202,28 @@ export class InstallElement extends LitElement {
               >
                 <GithubIcon className="h-4 w-4" />
                 {t("common.github")}
-                {unsafeHTML(icon(icons.star, "h-3.5 w-3.5 text-g-yellow"))}
+                {icon(icons.star, "h-3.5 w-3.5 text-g-yellow")}
               </a>
             </div>
 
             <ul className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-zinc-400 dark:text-zinc-500">
               <li className="inline-flex items-center gap-1.5">
-                {unsafeHTML(icon(icons.check, "h-3.5 w-3.5 text-accent-600"))}
+                {icon(icons.check, "h-3.5 w-3.5 text-accent-600")}
                 {t("install.checks.node")}
               </li>
               <li className="inline-flex items-center gap-1.5">
-                {unsafeHTML(icon(icons.check, "h-3.5 w-3.5 text-accent-600"))}
+                {icon(icons.check, "h-3.5 w-3.5 text-accent-600")}
                 {t("install.checks.platforms")}
               </li>
               <li className="inline-flex items-center gap-1.5">
-                {unsafeHTML(icon(icons.check, "h-3.5 w-3.5 text-accent-600"))}
+                {icon(icons.check, "h-3.5 w-3.5 text-accent-600")}
                 {t("install.checks.license", { version: VERSION })}
               </li>
             </ul>
           </div>
-        </docs-reveal>
+        </Reveal>
 
-        <docs-reveal delay={0.12} className={cn(container, "relative mt-16")}>
+        <Reveal delay={0.12} className={cn(container, "relative mt-16")}>
           <div className="border-brand-500/15 bg-brand-50 relative overflow-hidden rounded-3xl border px-6 py-12 text-center sm:px-12 sm:py-16 dark:border-transparent dark:bg-white/4">
             <div
               className="pointer-events-none absolute inset-0"
@@ -253,12 +250,10 @@ export class InstallElement extends LitElement {
                   className={cn(primaryButton, "w-full sm:w-auto", focusRing)}
                 >
                   {t("common.getStarted")}
-                  {unsafeHTML(icon(icons.arrowRight, "h-4 w-4"))}
+                  {icon(icons.arrowRight, "h-4 w-4")}
                 </a>
                 <a
                   href={DOCS_URL}
-                  target="_blank"
-                  rel="noreferrer"
                   className={cn(secondaryButton, "w-full sm:w-auto", focusRing)}
                 >
                   {t("common.viewDocs")}
@@ -266,14 +261,8 @@ export class InstallElement extends LitElement {
               </div>
             </div>
           </div>
-        </docs-reveal>
+        </Reveal>
       </Section>
     );
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "docs-install": InstallElement;
   }
 }

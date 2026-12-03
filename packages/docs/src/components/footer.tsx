@@ -1,4 +1,4 @@
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { CopyButton } from "./ui/command-box";
 import { cn } from "@/lib/cn";
 import { INSTALL_METHODS, VERSION, footerColumns } from "@/lib/content";
 import { t } from "@/lib/i18n";
@@ -7,7 +7,6 @@ import { icons } from "@/lib/icons";
 import { container, focusRing, ghostButton, heading, line } from "@/lib/styles";
 import { GithubIcon } from "./ui/github-icon";
 import { Logo } from "./ui/logo";
-import "./ui/command-box";
 
 export function Footer({
   repoUrl,
@@ -45,7 +44,7 @@ export function Footer({
               <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
                 {install}
               </code>
-              <docs-copy-button value={install} buttonClass="h-7 w-7" />
+              <CopyButton value={install} buttonClass="h-7 w-7" />
             </div>
             <div className="mt-5 flex items-center gap-2">
               <a
@@ -99,7 +98,7 @@ export function Footer({
                       {t(link.labelKey)}
                       {link.href.startsWith("http") ? (
                         <span className="opacity-0 transition-opacity group-hover:opacity-100">
-                          {unsafeHTML(icon(icons.arrowUpRight, "h-3 w-3"))}
+                          {icon(icons.arrowUpRight, "h-3 w-3")}
                         </span>
                       ) : null}
                     </a>

@@ -1,8 +1,12 @@
-import { createRoot } from "@yukino.js/lit-jsx";
+import { ViewFrame } from "@yukino.js/backbone";
+import { App } from "./app";
 import "./index.css";
-import { App } from "./app.tsx";
-import { subscribe } from "./lib/i18n.ts";
 
-const root = createRoot(document.getElementById("root")!);
-root.render(<App />);
-subscribe(() => root.render(<App />));
+const root = new ViewFrame(document.getElementById("root")!);
+await root.mountView(App, {});
+await root.whenReady();
+document
+  .getElementById(window.location.hash.slice(1))
+  ?.scrollIntoView({ behavior: "instant" });
+
+if (import.meta.hot) import.meta.hot.dispose(() => root.destroy());

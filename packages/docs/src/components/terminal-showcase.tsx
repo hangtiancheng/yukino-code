@@ -1,8 +1,8 @@
-import { LitElement, customElement, state } from "@yukino.js/lit-jsx";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { Reveal } from "./ui/reveal";
+import { View, signal } from "@yukino.js/backbone";
 import { cn } from "@/lib/cn";
 import { VERSION } from "@/lib/content";
-import { LocaleController, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/i18n";
 import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
@@ -175,56 +175,51 @@ const PRINT_LINES = [
   },
 ] as const;
 
-@customElement("docs-terminal-showcase")
-export class TerminalShowcaseElement extends LitElement {
-  @state() private tab: TabId = "terminal";
-  @state() private sceneIndex = 0;
-  @state() private visible: VisibleStep[] = SCENES[0].steps.map((step) => ({
-    ...step,
-  }));
-  @state() private typing: string | null = null;
+export class TerminalShowcase extends View {
+  private readonly tab = signal<TabId>("terminal");
+  private readonly sceneIndex = signal(0);
+  private readonly visible = signal<VisibleStep[]>(
+    SCENES[0].steps.map((step) => ({
+      ...step,
+    })),
+  );
+  private readonly typing = signal<string | null>(null);
 
   private generation = 0;
   private swapping = false;
   private looping = false;
   private started = false;
-  private visibility?: IntersectionObserver;
 
-  locale = new LocaleController(this);
-
-  override createRenderRoot() {
-    return this;
-  }
-
-  override firstUpdated() {
-    this.positionPill();
-    setupReveals(this);
-    this.visibility = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          const first = !this.started;
-          this.started = true;
-          this.startLoop(first);
-        } else {
-          this.stopLoop();
-        }
-      },
-      { threshold: 0.15 },
-    );
-    this.visibility.observe(this);
-  }
-
-  override updated() {
-    setupReveals(this);
-    const scroller = this.querySelector<HTMLElement>("[data-terminal-scroll]");
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    this.generation++;
-    this.looping = false;
-    this.visibility?.disconnect();
+  protected override init() {
+    this.signal.addEventListener("abort", () => this.stopLoop(), {
+      once: true,
+    });
+    this.once("afterRender", () => {
+      this.positionPill();
+      const visibility = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting) {
+            const first = !this.started;
+            this.started = true;
+            this.startLoop(first);
+          } else {
+            this.stopLoop();
+          }
+        },
+        { threshold: 0.15 },
+      );
+      visibility.observe(this.element);
+      this.capture("visibility", visibility, (observer) =>
+        observer.disconnect(),
+      );
+    });
+    this.on("afterRender", () => {
+      setupReveals(this.element);
+      const scroller = this.element.querySelector<HTMLElement>(
+        "[data-terminal-scroll]",
+      );
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    });
   }
 
   private startLoop(first: boolean) {
@@ -232,7 +227,7 @@ export class TerminalShowcaseElement extends LitElement {
     this.looping = true;
     const generation = this.generation;
     const hold = first ? 3800 : 400;
-    const next = first ? 1 : this.sceneIndex;
+    const next = first ? 1 : this.sceneIndex.value;
     void sleep(hold).then(() => {
       if (generation === this.generation && this.looping)
         this.selectScene(next);
@@ -246,55 +241,59 @@ export class TerminalShowcaseElement extends LitElement {
 
   private selectScene(index: number) {
     const generation = ++this.generation;
-    this.sceneIndex = index;
+    this.sceneIndex.value = index;
     void this.runScene(generation);
   }
 
   private async runScene(generation: number) {
-    const scene = SCENES[this.sceneIndex];
+    const scene = SCENES[this.sceneIndex.value];
     const prompt = t(`showcase.scenes.${scene.id}.prompt`);
     if (prefersReducedMotion()) {
-      this.typing = null;
-      this.visible = scene.steps.map((step) => ({ ...step }));
+      this.typing.value = null;
+      this.visible.value = scene.steps.map((step) => ({ ...step }));
       return;
     }
-    this.visible = [];
-    this.typing = "";
+    this.visible.value = [];
+    this.typing.value = "";
     await sleep(320);
     if (generation !== this.generation) return;
 
     for (let i = 1; i <= prompt.length; i++) {
-      this.typing = prompt.slice(0, i);
+      this.typing.value = prompt.slice(0, i);
       await sleep(30);
       if (generation !== this.generation) return;
     }
-    this.typing = null;
+    this.typing.value = null;
     await sleep(460);
     if (generation !== this.generation) return;
 
     for (let index = 0; index < scene.steps.length; index++) {
       const step = scene.steps[index];
-      this.visible = [...this.visible, { ...step, live: step.kind === "tool" }];
-      await this.updateComplete;
+      this.visible.value = [
+        ...this.visible.value,
+        { ...step, live: step.kind === "tool" },
+      ];
+      await this.owner.whenReady();
+      if (this.signal.aborted) return;
       if (generation !== this.generation) return;
       this.animateLastRow();
       await sleep(step.kind === "tool" ? 720 : 1050);
       if (generation !== this.generation) return;
-      const current = [...this.visible];
+      const current = [...this.visible.value];
       const last = current[current.length - 1];
       current[current.length - 1] = { ...last, live: false };
-      this.visible = current;
+      this.visible.value = current;
       await sleep(160);
       if (generation !== this.generation) return;
     }
 
     await sleep(4200);
     if (generation !== this.generation) return;
-    this.selectScene((this.sceneIndex + 1) % SCENES.length);
+    this.selectScene((this.sceneIndex.value + 1) % SCENES.length);
   }
 
   private animateLastRow() {
-    const rows = this.querySelectorAll<HTMLElement>("[data-step-row]");
+    const rows = this.element.querySelectorAll<HTMLElement>("[data-step-row]");
     const row = rows[rows.length - 1];
     if (row) {
       row.style.opacity = "0";
@@ -303,10 +302,10 @@ export class TerminalShowcaseElement extends LitElement {
   }
 
   private positionPill(withFlip = false) {
-    const list = this.querySelector<HTMLElement>("[data-tab-list]");
-    const pill = this.querySelector<HTMLElement>("[data-tab-pill]");
+    const list = this.element.querySelector<HTMLElement>("[data-tab-list]");
+    const pill = this.element.querySelector<HTMLElement>("[data-tab-pill]");
     const activeButton = list?.querySelector<HTMLElement>(
-      `[data-tab="${this.tab}"]`,
+      `[data-tab="${this.tab.value}"]`,
     );
     if (!list || !pill || !activeButton) return;
     const first = pill.getBoundingClientRect();
@@ -316,9 +315,9 @@ export class TerminalShowcaseElement extends LitElement {
   }
 
   private async selectTab(id: TabId) {
-    if (id === this.tab || this.swapping) return;
+    if (id === this.tab.value || this.swapping) return;
     this.swapping = true;
-    const panel = this.querySelector<HTMLElement>("[data-tab-panel]");
+    const panel = this.element.querySelector<HTMLElement>("[data-tab-panel]");
     if (panel) {
       await animateOut(
         panel,
@@ -326,10 +325,11 @@ export class TerminalShowcaseElement extends LitElement {
         { duration: 0.2, ease: EASE },
       );
     }
-    this.tab = id;
-    await this.updateComplete;
+    this.tab.value = id;
+    await this.owner.whenReady();
+    if (this.signal.aborted) return;
     this.positionPill(true);
-    const next = this.querySelector<HTMLElement>("[data-tab-panel]");
+    const next = this.element.querySelector<HTMLElement>("[data-tab-panel]");
     if (next) {
       next.style.opacity = "0";
       animateIn(
@@ -357,14 +357,12 @@ export class TerminalShowcaseElement extends LitElement {
           )}
         >
           {step.live
-            ? unsafeHTML(icon(icons.loaderCircle, "animate-spin-slow h-3 w-3"))
-            : unsafeHTML(icon(icons.check, "h-3 w-3"))}
+            ? icon(icons.loaderCircle, "animate-spin-slow h-3 w-3")
+            : icon(icons.check, "h-3 w-3")}
         </span>
-        {unsafeHTML(
-          icon(
-            iconName,
-            "h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500",
-          ),
+        {icon(
+          iconName,
+          "h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500",
         )}
         <span className="font-semibold text-zinc-800 dark:text-zinc-200">
           {step.name}
@@ -377,7 +375,7 @@ export class TerminalShowcaseElement extends LitElement {
   }
 
   private renderTerminalPanel() {
-    const scene = SCENES[this.sceneIndex];
+    const scene = SCENES[this.sceneIndex.value];
     const prompt = t(`showcase.scenes.${scene.id}.prompt`);
     return (
       <div className="relative">
@@ -399,7 +397,7 @@ export class TerminalShowcaseElement extends LitElement {
               <span className="bg-g-yellow h-3 w-3 rounded-full" />
             </div>
             <div className="flex flex-1 items-center justify-center gap-2 font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
-              {unsafeHTML(icon(icons.terminal, "h-3 w-3"))}
+              {icon(icons.terminal, "h-3 w-3")}
               yukino — ~/acme-api
             </div>
             <div className="hidden items-center gap-1.5 sm:flex">
@@ -410,7 +408,7 @@ export class TerminalShowcaseElement extends LitElement {
                   onClick={() => this.selectScene(index)}
                   className={cn(
                     "h-1.5 rounded-full transition-all duration-300",
-                    index === this.sceneIndex
+                    index === this.sceneIndex.value
                       ? "bg-brand-500 w-5"
                       : "w-1.5 bg-zinc-300 hover:bg-zinc-400 dark:bg-zinc-700 dark:hover:bg-zinc-600",
                   )}
@@ -441,15 +439,15 @@ export class TerminalShowcaseElement extends LitElement {
                 ›
               </span>
               <span className="text-brand-950 dark:text-zinc-100">
-                {this.typing !== null ? this.typing : prompt}
-                {this.typing !== null ? (
+                {this.typing.value !== null ? this.typing.value : prompt}
+                {this.typing.value !== null ? (
                   <span className="animate-blink bg-brand-500 dark:bg-brand-400 ml-0.5 inline-block h-[1.05em] w-1.75 translate-y-0.5" />
                 ) : null}
               </span>
             </div>
 
             <div className="mt-4 space-y-2.5">
-              {this.visible.map((step) => {
+              {this.visible.value.map((step) => {
                 if (step.kind === "thinking") {
                   return (
                     <p
@@ -552,7 +550,7 @@ export class TerminalShowcaseElement extends LitElement {
           >
             <div className="flex items-center gap-2 text-xs text-zinc-400">
               <span className="bg-brand-500/15 text-brand-500 grid h-5 w-5 place-items-center rounded-md">
-                {unsafeHTML(icon(icons.check, "h-3 w-3"))}
+                {icon(icons.check, "h-3 w-3")}
               </span>
               EditFile · src/net/retry.ts
             </div>
@@ -627,7 +625,7 @@ export class TerminalShowcaseElement extends LitElement {
     );
   }
 
-  override render() {
+  protected override render() {
     return (
       <Section id="showcase" className="overflow-hidden">
         <div
@@ -656,7 +654,7 @@ export class TerminalShowcaseElement extends LitElement {
           description={t("showcase.description")}
         />
 
-        <docs-reveal delay={0.1} className={cn(container, "relative mt-12")}>
+        <Reveal delay={0.1} className={cn(container, "relative mt-12")}>
           <div className="mb-6 flex justify-center">
             <div className="max-w-full overflow-x-auto">
               <div
@@ -674,7 +672,7 @@ export class TerminalShowcaseElement extends LitElement {
                   aria-hidden="true"
                 />
                 {TABS.map((item) => {
-                  const selected = item.id === this.tab;
+                  const selected = item.id === this.tab.value;
                   return (
                     <button
                       data-tab={item.id}
@@ -692,7 +690,7 @@ export class TerminalShowcaseElement extends LitElement {
                           : "hover:text-brand-900 text-zinc-500 dark:text-zinc-500 dark:hover:text-zinc-200",
                       )}
                     >
-                      {unsafeHTML(icon(item.icon, "relative h-3.5 w-3.5"))}
+                      {icon(item.icon, "relative h-3.5 w-3.5")}
                       <span className="relative">
                         {t(TAB_LABEL_KEY[item.id])}
                       </span>
@@ -707,20 +705,14 @@ export class TerminalShowcaseElement extends LitElement {
             data-tab-panel
             id="showcase-panel"
             role="tabpanel"
-            aria-labelledby={`showcase-tab-${this.tab}`}
+            aria-labelledby={`showcase-tab-${this.tab.value}`}
           >
-            {this.tab === "terminal" ? this.renderTerminalPanel() : null}
-            {this.tab === "browser" ? this.renderBrowserPanel() : null}
-            {this.tab === "print" ? this.renderPrintPanel() : null}
+            {this.tab.value === "terminal" ? this.renderTerminalPanel() : null}
+            {this.tab.value === "browser" ? this.renderBrowserPanel() : null}
+            {this.tab.value === "print" ? this.renderPrintPanel() : null}
           </div>
-        </docs-reveal>
+        </Reveal>
       </Section>
     );
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "docs-terminal-showcase": TerminalShowcaseElement;
   }
 }

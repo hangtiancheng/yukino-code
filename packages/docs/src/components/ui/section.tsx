@@ -1,3 +1,5 @@
+import type { Child } from "@yukino.js/backbone";
+import { Reveal } from "./reveal";
 import { cn } from "@/lib/cn";
 import {
   container,
@@ -5,7 +7,6 @@ import {
   heading,
   muted,
 } from "@/lib/styles";
-import "./reveal";
 
 export function Section({
   id,
@@ -13,7 +14,7 @@ export function Section({
   className,
 }: {
   id?: string;
-  children?: unknown;
+  children?: Child;
   className?: string;
 }) {
   return (
@@ -30,8 +31,8 @@ export function SectionHeader({
   align = "center",
 }: {
   eyebrow?: string;
-  title?: unknown;
-  description?: unknown;
+  title?: Child;
+  description?: Child;
   align?: "center" | "left";
 }) {
   return (
@@ -43,11 +44,11 @@ export function SectionHeader({
     >
       <div className={cn("max-w-3xl", align === "center" && "mx-auto")}>
         {eyebrow ? (
-          <docs-reveal>
+          <Reveal>
             <span className={eyebrowClass}>{eyebrow}</span>
-          </docs-reveal>
+          </Reveal>
         ) : null}
-        <docs-reveal delay={0.05}>
+        <Reveal delay={0.05}>
           <h2
             className={cn(
               "mt-5 text-3xl font-semibold tracking-[-0.03em] text-balance sm:text-4xl md:text-[2.6rem] md:leading-[1.1]",
@@ -56,9 +57,9 @@ export function SectionHeader({
           >
             {title}
           </h2>
-        </docs-reveal>
+        </Reveal>
         {description ? (
-          <docs-reveal delay={0.1}>
+          <Reveal delay={0.1}>
             <p
               className={cn(
                 "mt-5 text-base leading-relaxed text-pretty sm:text-lg",
@@ -67,7 +68,7 @@ export function SectionHeader({
             >
               {description}
             </p>
-          </docs-reveal>
+          </Reveal>
         ) : null}
       </div>
     </div>

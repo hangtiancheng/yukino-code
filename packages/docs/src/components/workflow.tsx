@@ -1,4 +1,4 @@
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { Reveal } from "./ui/reveal";
 import { cn } from "@/lib/cn";
 import { shortcuts, workflowSteps } from "@/lib/content";
 import { t } from "@/lib/i18n";
@@ -27,15 +27,13 @@ export function Workflow() {
             aria-hidden="true"
           />
           {workflowSteps.map((step, index) => (
-            <docs-reveal delay={index * 0.08} className="relative">
+            <Reveal delay={index * 0.08} className="relative">
               <div className="flex flex-col">
                 <div className="flex items-center gap-3">
                   <span className="shadow-soft border-brand-950/8 relative grid h-12 w-12 place-items-center rounded-2xl border bg-white dark:border-white/8 dark:bg-[#1e1f20] dark:shadow-none">
-                    {unsafeHTML(
-                      icon(
-                        step.icon,
-                        "text-brand-500 dark:text-brand-400 h-5 w-5",
-                      ),
+                    {icon(
+                      step.icon,
+                      "text-brand-500 dark:text-brand-400 h-5 w-5",
                     )}
                     <span className="bg-brand-700 dark:bg-brand-300 dark:text-brand-950 absolute -top-2 -right-2 grid h-6 w-6 place-items-center rounded-full font-mono text-[10px] font-semibold text-white">
                       {step.step}
@@ -54,11 +52,11 @@ export function Workflow() {
                   {t(`workflow.steps.${step.id}.description`)}
                 </p>
               </div>
-            </docs-reveal>
+            </Reveal>
           ))}
         </div>
 
-        <docs-reveal delay={0.12} className="mt-14">
+        <Reveal delay={0.12} className="mt-14">
           <div
             className={cn(
               "bg-brand-50/60 grid grid-cols-1 gap-6 rounded-2xl border p-6 sm:grid-cols-3 sm:p-8 dark:bg-white/2",
@@ -91,7 +89,7 @@ export function Workflow() {
               ))}
             </dl>
           </div>
-        </docs-reveal>
+        </Reveal>
       </div>
     </Section>
   );

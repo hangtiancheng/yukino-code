@@ -1,4 +1,4 @@
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { Reveal } from "./ui/reveal";
 import { cn } from "@/lib/cn";
 import { slashCommands, tools } from "@/lib/content";
 import type { ToolItem } from "@/lib/content";
@@ -60,10 +60,10 @@ export function ToolsShowcase() {
         description={t("tools.description")}
       />
 
-      <docs-reveal delay={0.08} className="mt-12 space-y-3">
+      <Reveal delay={0.08} className="mt-12 space-y-3">
         <Marquee items={names.slice(0, half)} />
         <Marquee items={names.slice(half)} reverse />
-      </docs-reveal>
+      </Reveal>
 
       <div
         className={cn(
@@ -72,7 +72,7 @@ export function ToolsShowcase() {
         )}
       >
         {GROUPS.map((group, index) => (
-          <docs-reveal delay={index * 0.05}>
+          <Reveal delay={index * 0.05}>
             <div
               className={cn(
                 "h-full rounded-2xl border bg-white p-5 dark:bg-white/2",
@@ -87,11 +87,9 @@ export function ToolsShowcase() {
                   .filter((tool) => tool.group === group)
                   .map((tool) => (
                     <li className="flex items-center gap-2">
-                      {unsafeHTML(
-                        icon(
-                          tool.icon,
-                          "text-brand-500 dark:text-brand-400 h-3.5 w-3.5 shrink-0",
-                        ),
+                      {icon(
+                        tool.icon,
+                        "text-brand-500 dark:text-brand-400 h-3.5 w-3.5 shrink-0",
                       )}
                       <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
                         {tool.name}
@@ -100,11 +98,11 @@ export function ToolsShowcase() {
                   ))}
               </ul>
             </div>
-          </docs-reveal>
+          </Reveal>
         ))}
       </div>
 
-      <docs-reveal delay={0.1} className={cn(container, "mt-14")}>
+      <Reveal delay={0.1} className={cn(container, "mt-14")}>
         <div
           className={cn(
             "rounded-2xl border bg-white p-6 sm:p-8 dark:bg-white/2",
@@ -113,7 +111,7 @@ export function ToolsShowcase() {
         >
           <div className="flex items-center gap-3">
             <span className="bg-brand-500/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-300 grid h-10 w-10 place-items-center rounded-xl">
-              {unsafeHTML(icon(icons.command, "h-5 w-5"))}
+              {icon(icons.command, "h-5 w-5")}
             </span>
             <div>
               <h3 className={cn("text-base font-semibold", heading)}>
@@ -132,7 +130,7 @@ export function ToolsShowcase() {
             ))}
           </div>
         </div>
-      </docs-reveal>
+      </Reveal>
     </Section>
   );
 }

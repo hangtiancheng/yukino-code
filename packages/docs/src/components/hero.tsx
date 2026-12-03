@@ -1,5 +1,4 @@
-import { LitElement, customElement, property } from "@yukino.js/lit-jsx";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { View } from "@yukino.js/backbone";
 import { animate, stagger } from "motion";
 import { cn } from "@/lib/cn";
 import {
@@ -12,7 +11,7 @@ import {
 import type { QuickCommandId, StatId } from "@/lib/content";
 import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
-import { LocaleController, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/i18n";
 import { EASE, prefersReducedMotion } from "@/lib/motion";
 import {
@@ -41,32 +40,29 @@ const STAT_LABEL_KEY: Record<StatId, MessageKey> = {
   context: "hero.statsContext",
 };
 
-@customElement("docs-hero")
-export class HeroElement extends LitElement {
-  @property() docsUrl = "";
-
-  locale = new LocaleController(this);
-
-  override createRenderRoot() {
-    return this;
+export class Hero extends View<{ docsUrl: string }> {
+  protected override init() {
+    this.once("afterRender", () => {
+      const items = Array.from(
+        this.element.querySelectorAll<HTMLElement>("[data-stagger]"),
+      );
+      if (prefersReducedMotion()) {
+        for (const el of items) el.style.opacity = "1";
+        return;
+      }
+      animate(
+        items,
+        { opacity: [0, 1], y: [24, 0] },
+        {
+          duration: 0.7,
+          delay: stagger(0.08, { startDelay: 0.05 }),
+          ease: EASE,
+        },
+      );
+    });
   }
 
-  override firstUpdated() {
-    const items = Array.from(
-      this.querySelectorAll<HTMLElement>("[data-stagger]"),
-    );
-    if (prefersReducedMotion()) {
-      for (const el of items) el.style.opacity = "1";
-      return;
-    }
-    animate(
-      items,
-      { opacity: [0, 1], y: [24, 0] },
-      { duration: 0.7, delay: stagger(0.08, { startDelay: 0.05 }), ease: EASE },
-    );
-  }
-
-  override render() {
+  protected override render() {
     const install = INSTALL_METHODS[0].command;
 
     return (
@@ -93,26 +89,22 @@ export class HeroElement extends LitElement {
         <div className={cn(container, "relative text-center")}>
           <div data-stagger className="flex justify-center opacity-0">
             <a
-              href={this.docsUrl}
-              target="_blank"
-              rel="noreferrer"
+              href={this.props.docsUrl}
               className={cn(
                 "group border-brand-500/20 bg-brand-500/[0.07] text-brand-700 hover:border-brand-500/40 hover:bg-brand-500/12 dark:border-brand-300/20 dark:bg-brand-400/9 dark:text-brand-200 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium backdrop-blur transition-colors sm:text-[13px]",
                 focusRing,
               )}
             >
-              {unsafeHTML(icon(icons.sparkles, "h-3.5 w-3.5"))}
+              {icon(icons.sparkles, "h-3.5 w-3.5")}
               <span className="font-semibold">
                 {t("hero.badge", { version: VERSION })}
               </span>
               <span className="opacity-80">{t("hero.badgeNote")}</span>
               <span className="inline-flex items-center gap-1 font-semibold">
                 {t("common.readDocs")}
-                {unsafeHTML(
-                  icon(
-                    icons.arrowRight,
-                    "h-3 w-3 transition-transform group-hover:translate-x-0.5",
-                  ),
+                {icon(
+                  icons.arrowRight,
+                  "h-3 w-3 transition-transform group-hover:translate-x-0.5",
                 )}
               </span>
             </a>
@@ -153,7 +145,7 @@ export class HeroElement extends LitElement {
               className={cn(primaryButton, "w-full sm:w-auto", focusRing)}
             >
               {t("common.getStarted")}
-              {unsafeHTML(icon(icons.arrowRight, "h-4 w-4"))}
+              {icon(icons.arrowRight, "h-4 w-4")}
             </a>
             <a
               href={REPO_URL}
@@ -163,7 +155,7 @@ export class HeroElement extends LitElement {
             >
               <GithubIcon className="h-4 w-4" />
               {t("common.starOnGithub")}
-              {unsafeHTML(icon(icons.star, "h-3.5 w-3.5 text-amber-400"))}
+              {icon(icons.star, "h-3.5 w-3.5 text-amber-400")}
             </a>
           </div>
 
@@ -213,11 +205,5 @@ export class HeroElement extends LitElement {
         </div>
       </section>
     );
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "docs-hero": HeroElement;
   }
 }

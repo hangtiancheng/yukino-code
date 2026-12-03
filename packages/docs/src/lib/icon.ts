@@ -1,7 +1,15 @@
-export function icon(svg: string, className?: string): string {
-  let out = svg.replace(/<!--[^>]*-->\s*/g, "");
-  if (className) {
-    out = out.replace(/class="lucide[^"]*"/, `class="lucide ${className}"`);
+const templates = new Map<string, SVGElement>();
+
+export function icon(source: string, className?: string): SVGElement {
+  let template = templates.get(source);
+  if (!template) {
+    const document = new DOMParser().parseFromString(source, "image/svg+xml");
+    template = document.documentElement as unknown as SVGElement;
+    templates.set(source, template);
   }
-  return out;
+
+  const element = document.importNode(template, true);
+  if (className) element.setAttribute("class", `lucide ${className}`);
+  element.setAttribute("aria-hidden", "true");
+  return element;
 }

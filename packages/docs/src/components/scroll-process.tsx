@@ -1,54 +1,50 @@
-import { LitElement, customElement, state } from "@yukino.js/lit-jsx";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { View, signal } from "@yukino.js/backbone";
 import { scrollInfo, springValue } from "motion";
 import { cn } from "@/lib/cn";
-import { LocaleController, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
 import { animateIn, animateOut } from "@/lib/motion";
 import { focusRing } from "@/lib/styles";
 
-@customElement("docs-scroll-progress")
-export class ScrollProgressElement extends LitElement {
-  @state() private button: "hidden" | "entering" | "shown" | "leaving" =
-    "hidden";
+export class ScrollProgress extends View {
+  private readonly button = signal<"hidden" | "entering" | "shown" | "leaving">(
+    "hidden",
+  );
 
-  private stopScroll?: () => void;
-
-  locale = new LocaleController(this);
-
-  override createRenderRoot() {
-    return this;
-  }
-
-  override connectedCallback() {
-    super.connectedCallback();
+  protected override init() {
     const progress = springValue<number>(0, {
       stiffness: 140,
       damping: 24,
       mass: 0.3,
     });
-    progress.on("change", (value) => {
-      const bar = this.querySelector<HTMLElement>("[data-progress-bar]");
+    const stopProgress = progress.on("change", (value) => {
+      const bar = this.element.querySelector<HTMLElement>(
+        "[data-progress-bar]",
+      );
       if (bar) bar.style.scale = `${value} 1`;
     });
-    this.stopScroll = scrollInfo(({ y }) => {
+    const stopScroll = scrollInfo(({ y }) => {
       progress.set(y.progress);
       const shouldShow = window.scrollY > 800;
-      if (shouldShow && this.button === "hidden") void this.showButton();
-      if (!shouldShow && this.button === "shown") void this.hideButton();
+      if (shouldShow && this.button.value === "hidden") void this.showButton();
+      if (!shouldShow && this.button.value === "shown") void this.hideButton();
     });
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    this.stopScroll?.();
+    this.signal.addEventListener(
+      "abort",
+      () => {
+        stopScroll();
+        stopProgress();
+      },
+      { once: true },
+    );
   }
 
   private async showButton() {
-    this.button = "entering";
-    await this.updateComplete;
-    const el = this.querySelector<HTMLElement>("[data-back-top]");
+    this.button.value = "entering";
+    await this.owner.whenReady();
+    if (this.signal.aborted) return;
+    const el = this.element.querySelector<HTMLElement>("[data-back-top]");
     if (el) {
       animateIn(
         el,
@@ -56,12 +52,12 @@ export class ScrollProgressElement extends LitElement {
         { duration: 0.22 },
       );
     }
-    this.button = "shown";
+    this.button.value = "shown";
   }
 
   private async hideButton() {
-    this.button = "leaving";
-    const el = this.querySelector<HTMLElement>("[data-back-top]");
+    this.button.value = "leaving";
+    const el = this.element.querySelector<HTMLElement>("[data-back-top]");
     if (el) {
       await animateOut(
         el,
@@ -69,10 +65,10 @@ export class ScrollProgressElement extends LitElement {
         { duration: 0.22 },
       );
     }
-    if (this.button === "leaving") this.button = "hidden";
+    if (this.button.value === "leaving") this.button.value = "hidden";
   }
 
-  override render() {
+  protected override render() {
     return (
       <>
         <div
@@ -80,7 +76,7 @@ export class ScrollProgressElement extends LitElement {
           className="fixed inset-x-0 top-0 z-60 h-0.5 origin-left scale-x-0 bg-linear-to-r from-[#4285f4] via-[#9b72cb] to-[#d96570]"
           aria-hidden="true"
         />
-        {this.button !== "hidden" ? (
+        {this.button.value !== "hidden" ? (
           <button
             data-back-top
             type="button"
@@ -91,16 +87,10 @@ export class ScrollProgressElement extends LitElement {
               focusRing,
             )}
           >
-            {unsafeHTML(icon(icons.arrowUp, "h-4 w-4"))}
+            {icon(icons.arrowUp, "h-4 w-4")}
           </button>
         ) : null}
       </>
     );
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "docs-scroll-progress": ScrollProgressElement;
   }
 }

@@ -2,25 +2,6 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-docs-reveal {
-  @apply block;
-}
-
-docs-copy-button {
-  @apply inline-flex;
-}
-
-docs-navbar,
-docs-hero,
-docs-scroll-progress,
-docs-terminal-showcase,
-docs-safety,
-docs-agents,
-docs-install,
-docs-faq {
-  @apply block;
-}
-
 @theme {
   --font-sans:
     "Yukino", "Maple Mono", Menlo, "Cascadia Code", "Sarasa Gothic SC",
@@ -154,4 +135,81 @@ docs-faq {
   ::after {
     @apply scroll-auto! [transition-duration:0.01ms]! [animation-duration:0.01ms]! [animation-iteration-count:1]!;
   }
+}
+
+.reference-content article {
+  @apply border-b border-zinc-200 pb-10 dark:border-white/10;
+}
+
+.reference-content article + article {
+  @apply pt-10;
+}
+
+.reference-content h3,
+.reference-content h4,
+.reference-content h5,
+.reference-content h6 {
+  @apply font-semibold text-zinc-950 dark:text-zinc-100;
+}
+
+.reference-content h3 {
+  @apply mb-4 text-2xl tracking-tight sm:text-3xl;
+}
+
+.reference-content h4 {
+  @apply mt-8 mb-3 text-xl tracking-tight;
+}
+
+.reference-content h5,
+.reference-content h6 {
+  @apply mt-6 mb-3 text-base;
+}
+
+.reference-content :is(p, ul, ol, pre, table) {
+  @apply my-3 text-sm leading-relaxed sm:text-[15px];
+}
+
+.reference-content :is(p, li, td, h4) {
+  overflow-wrap: anywhere;
+}
+
+.reference-content ul {
+  @apply list-disc pl-5;
+}
+
+.reference-content ol {
+  @apply list-decimal pl-5;
+}
+
+.reference-content li + li {
+  @apply mt-1;
+}
+
+.reference-content a {
+  @apply text-brand-700 dark:text-brand-300 underline underline-offset-2;
+}
+
+.reference-content :not(pre) > code {
+  @apply rounded bg-zinc-100 px-1 py-0.5 text-[0.88em] dark:bg-white/8;
+}
+
+.reference-content pre {
+  @apply overflow-x-auto rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-xs sm:text-sm dark:border-white/10 dark:bg-black/15;
+  tab-size: 2;
+}
+
+.reference-content table {
+  @apply block max-w-full overflow-x-auto text-left text-sm;
+}
+
+.reference-content :is(th, td) {
+  @apply min-w-24 border border-zinc-200 px-3 py-2 align-top dark:border-white/10;
+}
+
+.reference-content th {
+  @apply bg-zinc-100 font-semibold dark:bg-white/5;
+}
+
+.reference-content :target {
+  @apply text-brand-700 dark:text-brand-300;
 }

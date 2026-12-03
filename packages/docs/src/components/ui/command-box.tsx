@@ -1,84 +1,64 @@
-import { LitElement, customElement, property, state } from "@yukino.js/lit-jsx";
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import { computed, signal } from "@yukino.js/backbone";
 import { cn } from "@/lib/cn";
-import { LocaleController, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
 import { focusRing } from "@/lib/styles";
 
-@customElement("docs-copy-button")
-export class CopyButtonElement extends LitElement {
-  @property() value = "";
-  @property() label = "";
-  @property() buttonClass?: string;
-  @state() private copied = false;
+export function CopyButton({
+  value,
+  label,
+  buttonClass,
+}: {
+  value: string;
+  label?: string;
+  buttonClass?: string;
+}) {
+  const copied = signal(false);
+  let timer: number | undefined;
+  let mounted = false;
 
-  private timer: number | null = null;
-
-  locale = new LocaleController(this);
-
-  override createRenderRoot() {
-    return this;
-  }
-
-  override disconnectedCallback() {
-    super.disconnectedCallback();
-    if (this.timer !== null) window.clearTimeout(this.timer);
-  }
-
-  private async copy() {
+  async function copy() {
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(this.value);
-      } else {
-        const el = document.createElement("textarea");
-        el.value = this.value;
-        el.style.position = "fixed";
-        el.style.opacity = "0";
-        document.body.appendChild(el);
-        el.select();
-        document.execCommand("copy");
-        document.body.removeChild(el);
-      }
-      this.copied = true;
-      if (this.timer !== null) window.clearTimeout(this.timer);
-      this.timer = window.setTimeout(() => {
-        this.copied = false;
+      await navigator.clipboard.writeText(value);
+      if (!mounted) return;
+      copied.value = true;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        copied.value = false;
       }, 1900);
-    } catch {}
+    } catch {
+      copied.value = false;
+    }
   }
 
-  override render() {
-    return (
-      <button
-        type="button"
-        onClick={() => void this.copy()}
-        aria-label={
-          this.copied ? t("common.copied") : this.label || t("common.copy")
-        }
-        className={cn(
-          "group hover:bg-brand-500/10 hover:text-brand-950 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white",
-          focusRing,
-          this.buttonClass,
-        )}
-      >
-        {this.copied
-          ? unsafeHTML(icon(icons.check, "h-4 w-4 text-accent-600"))
-          : unsafeHTML(
-              icon(
-                icons.copy,
-                "h-4 w-4 transition-transform group-hover:scale-105",
-              ),
-            )}
-      </button>
-    );
-  }
-}
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "docs-copy-button": CopyButtonElement;
-  }
+  return (
+    <button
+      type="button"
+      ref={(element) => {
+        mounted = element !== null;
+        if (!mounted) window.clearTimeout(timer);
+      }}
+      onClick={() => void copy()}
+      aria-label={computed(() =>
+        copied.value ? t("common.copied") : label || t("common.copy"),
+      )}
+      className={cn(
+        "group hover:bg-brand-500/10 hover:text-brand-950 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white",
+        focusRing,
+        buttonClass,
+      )}
+    >
+      {computed(() =>
+        copied.value
+          ? icon(icons.check, "h-4 w-4 text-accent-600")
+          : icon(
+              icons.copy,
+              "h-4 w-4 transition-transform group-hover:scale-105",
+            ),
+      )}
+    </button>
+  );
 }
 
 export function CommandBar({
@@ -105,7 +85,7 @@ export function CommandBar({
       <code className="flex-1 truncate px-1 font-mono text-[13px] text-zinc-700 dark:text-zinc-300">
         {command}
       </code>
-      <docs-copy-button value={command} />
+      <CopyButton value={command} />
     </div>
   );
 }

@@ -1,10 +1,4 @@
-import type {
-  ReactiveController,
-  ReactiveControllerHost,
-} from "@yukino.js/lit-jsx";
 import en from "../locales/en.json";
-
-export type Locale = "en";
 
 export type Messages = typeof en;
 
@@ -53,31 +47,3 @@ function applyDocumentMeta(): void {
 }
 
 applyDocumentMeta();
-
-const listeners = new Set<() => void>();
-
-export function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export class LocaleController implements ReactiveController {
-  private readonly host: ReactiveControllerHost;
-  private unsubscribe?: () => void;
-
-  constructor(host: ReactiveControllerHost) {
-    this.host = host;
-    host.addController(this);
-  }
-
-  hostConnected(): void {
-    this.unsubscribe = subscribe(() => this.host.requestUpdate());
-  }
-
-  hostDisconnected(): void {
-    this.unsubscribe?.();
-    this.unsubscribe = undefined;
-  }
-}

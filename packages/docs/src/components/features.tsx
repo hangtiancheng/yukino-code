@@ -1,4 +1,5 @@
-import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import type { Child } from "@yukino.js/backbone";
+import { Reveal } from "./ui/reveal";
 import { cn } from "@/lib/cn";
 import {
   agentCards,
@@ -28,7 +29,7 @@ function SpotlightCard({
   children,
   className,
 }: {
-  children?: unknown;
+  children?: Child;
   className?: string;
 }) {
   const onMove = (event: MouseEvent) => {
@@ -92,7 +93,7 @@ function Decor({ kind }: { kind: NonNullable<Feature["decor"]> }) {
       <div className="mt-6 flex flex-wrap gap-2">
         {tools.slice(0, 6).map((tool) => (
           <span className={chip}>
-            {unsafeHTML(icon(tool.icon, "text-brand-500 h-3 w-3"))}
+            {icon(tool.icon, "text-brand-500 h-3 w-3")}
             {tool.name}
           </span>
         ))}
@@ -106,7 +107,7 @@ function Decor({ kind }: { kind: NonNullable<Feature["decor"]> }) {
       <div className="mt-6 flex flex-wrap gap-2">
         {permissionModes.map((mode) => (
           <span className={chip}>
-            {unsafeHTML(icon(icons.shieldCheck, "text-brand-500 h-3 w-3"))}
+            {icon(icons.shieldCheck, "text-brand-500 h-3 w-3")}
             {mode.mode}
           </span>
         ))}
@@ -138,12 +139,12 @@ function Decor({ kind }: { kind: NonNullable<Feature["decor"]> }) {
     <div className="mt-6 flex flex-wrap gap-2">
       {agentCards.map((agent) => (
         <span className="border-brand-950/8 inline-flex items-center gap-1.5 rounded-full border bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 dark:border-white/8 dark:bg-white/3 dark:text-zinc-300">
-          {unsafeHTML(icon(agent.icon, "text-brand-500 h-3 w-3"))}
+          {icon(agent.icon, "text-brand-500 h-3 w-3")}
           {agent.name}
         </span>
       ))}
       <span className="border-brand-950/8 inline-flex items-center gap-1.5 rounded-full border bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 dark:border-white/8 dark:bg-white/3 dark:text-zinc-300">
-        {unsafeHTML(icon(icons.bot, "text-accent-500 h-3 w-3"))}
+        {icon(icons.bot, "text-accent-500 h-3 w-3")}
         {t("features.teammates")}
       </span>
     </div>
@@ -171,7 +172,7 @@ export function Features() {
         )}
       >
         {features.map((feature, index) => (
-          <docs-reveal
+          <Reveal
             delay={(index % 3) * 0.06}
             className={cn(feature.span === "wide" && "lg:col-span-2")}
           >
@@ -183,14 +184,12 @@ export function Features() {
                     ACCENT_TILE[feature.accent ?? "brand"],
                   )}
                 >
-                  {unsafeHTML(icon(feature.icon, "h-5 w-5"))}
+                  {icon(feature.icon, "h-5 w-5")}
                 </span>
                 <span className="opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                  {unsafeHTML(
-                    icon(
-                      icons.sparkle,
-                      "h-4 w-4 text-brand-400/60 dark:text-zinc-600",
-                    ),
+                  {icon(
+                    icons.sparkle,
+                    "h-4 w-4 text-brand-400/60 dark:text-zinc-600",
                   )}
                 </span>
               </div>
@@ -207,11 +206,11 @@ export function Features() {
               </p>
               {feature.decor ? <Decor kind={feature.decor} /> : null}
             </SpotlightCard>
-          </docs-reveal>
+          </Reveal>
         ))}
       </div>
 
-      <docs-reveal delay={0.1} className={cn(container, "mt-4")}>
+      <Reveal delay={0.1} className={cn(container, "mt-4")}>
         <div
           className={cn(
             "bg-brand-50/60 flex flex-col items-start justify-between gap-4 rounded-2xl border px-6 py-5 sm:flex-row sm:items-center dark:bg-white/2",
@@ -220,7 +219,7 @@ export function Features() {
         >
           <div className="flex items-center gap-3">
             <span className="bg-brand-700 dark:bg-brand-300 dark:text-brand-950 grid h-9 w-9 place-items-center rounded-lg text-white">
-              {unsafeHTML(icon(icons.sparkle, "h-4 w-4"))}
+              {icon(icons.sparkle, "h-4 w-4")}
             </span>
             <p className={cn("text-sm", muted)}>{t("features.footnote")}</p>
           </div>
@@ -231,7 +230,7 @@ export function Features() {
             {t("features.exploreTools")}
           </a>
         </div>
-      </docs-reveal>
+      </Reveal>
     </Section>
   );
 }
