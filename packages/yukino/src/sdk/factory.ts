@@ -196,6 +196,7 @@ export async function buildSessionEnvironment(
       sessionId: manager.id,
       persist: manager.persistent,
       cleanupArtifacts: false,
+      restoreConversation: true,
       trackFileChanges: options.trackFileChanges ?? false,
       onBeforeFileEdit: options.onBeforeFileEdit,
       authorizeMcpSource: (source) =>

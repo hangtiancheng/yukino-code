@@ -1,5 +1,7 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, lstatSync } from "node:fs";
 import { join } from "node:path";
+
+import { LRUCache } from "lru-cache";
 
 import {
   listProjects,
@@ -12,6 +14,7 @@ import {
   FIRST_MESSAGE_PREVIEW_CHARS,
   INPUT_SESSION_MISMATCH,
   SESSION_FILE_EXTENSION,
+  SESSION_LIST_CACHE_ENTRIES,
 } from "@/session/constants.js";
 import {
   appendTranscriptMessage,
@@ -24,7 +27,7 @@ import {
   type SessionMessage,
   type SessionMetadata,
 } from "@/session/records.js";
-import { getSessionsDir } from "@/storage/index.js";
+import { getSessionsDir, projectKey } from "@/storage/index.js";
 import { withFileSyncLock } from "@/teams/file-lock.js";
 import { contentToText } from "@/utils/index.js";
 import { canonicalPath } from "@/utils/paths.js";
@@ -61,6 +64,12 @@ export interface ProjectSessionInfo extends SessionInfo {
   projectKey: string;
 }
 const log = createChildLogger({ module: "session" });
+const sessionListCache = new LRUCache<
+  string,
+  { signature: string; info: SessionInfo }
+>({
+  max: SESSION_LIST_CACHE_ENTRIES,
+});
 
 export function saveMessage(
   cwd: string,
@@ -170,53 +179,56 @@ export function listSessions(cwd: string): SessionInfo[] {
     const id = file.slice(0, -SESSION_FILE_EXTENSION.length);
     try {
       const info = withFileSyncLock(path, (): SessionInfo | null => {
-        if (!existsSync(path)) {
+        const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+        if (!stat) {
           return null;
         }
-        const stat = statSync(path);
-        const base = { id, size: stat.size, modTime: stat.mtime };
+        const base = { id, size: Number(stat.size), modTime: stat.mtime };
+        const signature = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+        const cached = sessionListCache.get(path);
+        if (stat.isFile() && cached?.signature === signature) {
+          return structuredClone(cached.info);
+        }
         try {
           const document = readSessionDocument(path);
           if (!document) {
             return null;
           }
-          if (document.header.sessionId !== id) {
-            throw new Error(
-              "Session header identity does not match its filename.",
-            );
+          let firstMessage: string | undefined;
+          let messageCount = 0;
+          let lastInput: number | undefined;
+          for (const { message } of getEntryPath(document)) {
+            if (message.type) {
+              continue;
+            }
+            messageCount++;
+            if (message.role !== "user" || message.tool_results?.length) {
+              continue;
+            }
+            if (firstMessage === undefined && message.content.length) {
+              firstMessage = contentToText(message.content).slice(
+                0,
+                FIRST_MESSAGE_PREVIEW_CHARS,
+              );
+            }
+            if (
+              message.user_input &&
+              (lastInput === undefined ||
+                message.user_input.timestamp > lastInput)
+            ) {
+              lastInput = message.user_input.timestamp;
+            }
           }
-          const messages = getEntryPath(document).map((entry) => entry.message);
-          const ordinary = messages.filter((message) => !message.type);
-          const first = ordinary.find(
-            (message) =>
-              message.role === "user" &&
-              !message.tool_results?.length &&
-              message.content.length,
-          );
-          const timestamps = ordinary
-            .filter(
-              (message) =>
-                message.role === "user" &&
-                !message.tool_results?.length &&
-                message.user_input,
-            )
-            .flatMap((message) =>
-              message.user_input ? [message.user_input.timestamp] : [],
-            );
-          return {
+          const info = {
             ...base,
-            firstMessage: first
-              ? contentToText(first.content).slice(
-                  0,
-                  FIRST_MESSAGE_PREVIEW_CHARS,
-                )
-              : "",
-            messageCount: ordinary.length,
-            lastUserMessageTime: timestamps.length
-              ? new Date(Math.max(...timestamps))
-              : null,
-            metadata: structuredClone(document.metadata),
+            firstMessage: firstMessage ?? "",
+            messageCount,
+            lastUserMessageTime:
+              lastInput === undefined ? null : new Date(lastInput),
+            metadata: document.metadata,
           };
+          sessionListCache.set(path, { signature, info });
+          return structuredClone(info);
         } catch (error) {
           log.error(
             { err: error, filePath: path },
@@ -246,6 +258,15 @@ function compareSessions(a: SessionInfo, b: SessionInfo): number {
     (b.lastUserMessageTime?.getTime() ?? -1) -
       (a.lastUserMessageTime?.getTime() ?? -1) || a.id.localeCompare(b.id)
   );
+}
+export function listProjectSessions(cwd: string): ProjectSessionInfo[] {
+  cwd = canonicalPath(cwd);
+  const key = projectKey(cwd);
+  return listSessions(cwd).map((session) => ({
+    ...session,
+    cwd,
+    projectKey: key,
+  }));
 }
 export function listAllSessions(): ProjectSessionInfo[] {
   const sessions = listProjects().flatMap((project) =>

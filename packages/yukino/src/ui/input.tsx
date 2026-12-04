@@ -47,7 +47,7 @@ import {
   useAvailableRows,
   useTerminalDimensions,
 } from "@/ui/use-terminal-layout.js";
-import { scanCwdFiles } from "@/utils/file-scan.js";
+import { filterFileMatches, scanCwdFiles } from "@/utils/file-scan.js";
 
 const log = createChildLogger({ module: "input" });
 
@@ -378,30 +378,32 @@ export function InputBox(props: InputBoxProps) {
       setCwdFiles(cache.files);
       return;
     }
-    const handle = setImmediate(() => {
-      const files = scanCwdFiles(cwd);
-      fileCacheRef.current = { key, files, scannedAt: Date.now() };
-      setCwdFiles(files);
-    });
+    const controller = new AbortController();
+    setCwdFiles([]);
+    void scanCwdFiles(cwd, undefined, controller.signal)
+      .then((files) => {
+        if (!controller.signal.aborted) {
+          fileCacheRef.current = { key, files, scannedAt: Date.now() };
+          setCwdFiles(files);
+        }
+      })
+      .catch(() => undefined);
     return () => {
-      clearImmediate(handle);
+      controller.abort();
     };
   }, [atCompletionActive, fileFactsVersion, cwd]);
 
-  const filteredFiles = useMemo(() => {
-    if (atQuery === null) {
-      return [];
-    }
-    const q = atQuery.toLowerCase();
-    if (!q) {
-      return cwdFiles.slice(0, display.autocomplete_max_visible);
-    }
-    const pre = cwdFiles.filter((f) => f.toLowerCase().startsWith(q));
-    const sub = cwdFiles.filter(
-      (f) => !f.toLowerCase().startsWith(q) && f.toLowerCase().includes(q),
-    );
-    return [...pre, ...sub].slice(0, display.autocomplete_max_visible);
-  }, [atQuery, cwdFiles, display.autocomplete_max_visible]);
+  const filteredFiles = useMemo(
+    () =>
+      atQuery === null
+        ? []
+        : filterFileMatches(
+            cwdFiles,
+            atQuery,
+            display.autocomplete_max_visible,
+          ),
+    [atQuery, cwdFiles, display.autocomplete_max_visible],
+  );
 
   const showAtDropdown =
     !disabled &&

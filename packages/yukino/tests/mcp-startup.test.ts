@@ -87,20 +87,18 @@ function fixture() {
       }
     });
   vi.spyOn(MCPClient.prototype, "listTools").mockResolvedValue([]);
-  vi.spyOn(MCPClient.prototype, "disconnect").mockResolvedValue(undefined);
-  return { home, config, client, connect };
+  const disconnect = vi
+    .spyOn(MCPClient.prototype, "disconnect")
+    .mockResolvedValue(undefined);
+  return { home, config, client, connect, disconnect };
 }
 
 describe("authorized MCP startup degradation", () => {
   it.each(["runtime", "sdk"])(
     "cancels %s initialization while an MCP connection is pending",
     async (host) => {
-      const { home, config, client, connect } = fixture();
+      const { home, config, client, connect, disconnect } = fixture();
       const controller = new AbortController();
-      let entered!: () => void;
-      const connecting = new Promise<void>((resolve) => {
-        entered = resolve;
-      });
       connect.mockImplementation(async function (
         this: MCPClient,
         options: MCPRequestOptions = {},
@@ -119,7 +117,6 @@ describe("authorized MCP startup degradation", () => {
             },
             { once: true },
           );
-          entered();
         });
       });
       const creation =
@@ -141,10 +138,15 @@ describe("authorized MCP startup degradation", () => {
       const rejected = expect(creation).rejects.toMatchObject({
         name: "AbortError",
       });
-      await connecting;
-      controller.abort();
-      await rejected;
-      expect(connect).toHaveBeenCalledOnce();
+      try {
+        await vi.waitFor(() => {
+          expect(connect).toHaveBeenCalledTimes(2);
+        });
+      } finally {
+        controller.abort();
+        await rejected;
+      }
+      expect(disconnect).toHaveBeenCalledTimes(2);
     },
   );
 

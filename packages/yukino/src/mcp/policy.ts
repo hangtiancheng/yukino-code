@@ -17,14 +17,14 @@ export interface ToolAuthorization {
   role?: string;
 }
 
-export function matchesToolPattern(pattern: string, name: string): boolean {
+function toolPattern(pattern: string): RegExp {
   return new RegExp(
     `^${pattern
       .split("*")
       .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join(".*")}$`,
     "u",
-  ).test(name);
+  );
 }
 
 /** Exact names win; otherwise the first matching wildcard wins, then the server default. */
@@ -36,17 +36,33 @@ export function resolveMCPExposure(
   return (
     rules.find((rule) => rule.tool === name)?.exposure ??
     rules.find(
-      (rule) => rule.tool.includes("*") && matchesToolPattern(rule.tool, name),
+      (rule) => rule.tool.includes("*") && toolPattern(rule.tool).test(name),
     )?.exposure ??
     config.exposure ??
     "deferred"
   );
 }
 
-export function policyAllows(policy: RegistryPolicy, name: string): boolean {
-  return (
-    !policy.denylist?.some((pattern) => matchesToolPattern(pattern, name)) &&
-    (!policy.allowlist ||
-      policy.allowlist.some((pattern) => matchesToolPattern(pattern, name)))
-  );
+function compileToolPatterns(
+  patterns: readonly string[],
+): (name: string) => boolean {
+  const names = new Set<string>();
+  const wildcards: RegExp[] = [];
+  for (const pattern of patterns) {
+    if (pattern.includes("*")) {
+      wildcards.push(toolPattern(pattern));
+    } else {
+      names.add(pattern);
+    }
+  }
+  return (name) =>
+    names.has(name) || wildcards.some((pattern) => pattern.test(name));
+}
+
+export function compileToolPolicy(
+  policy: RegistryPolicy,
+): (name: string) => boolean {
+  const denies = policy.denylist && compileToolPatterns(policy.denylist);
+  const allows = policy.allowlist && compileToolPatterns(policy.allowlist);
+  return (name) => !denies?.(name) && (!allows || allows(name));
 }

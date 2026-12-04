@@ -1486,7 +1486,11 @@ describe("remote terminal-UI parity", () => {
       sent.push(message);
     });
     try {
-      invokePrivate(server, "sendFileCompletions", [null, "req-1", "alp"]);
+      await invokePrivateAsync(server, "sendFileCompletions", [
+        null,
+        "req-1",
+        "alp",
+      ]);
       const response = z
         .object({ requestId: z.string(), matches: z.array(z.string()) })
         .parse(sent[0]?.data);

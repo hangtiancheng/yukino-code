@@ -4,7 +4,7 @@ import { MCPClient } from "@/mcp/client.js";
 import type { MCPTool } from "@/mcp/client.js";
 import { formatMCPStatus } from "@/mcp/commands.js";
 import { MCPConnectionError } from "@/mcp/errors.js";
-import { MCPManager, connectRegisteredMCPServers } from "@/mcp/manager.js";
+import { MCPManager } from "@/mcp/manager.js";
 import { ToolRegistry } from "@/tools/registry.js";
 
 const schema = { type: "object" as const, properties: {} };
@@ -99,6 +99,31 @@ describe("controlled MCP lifecycle", () => {
     expect(connect).toHaveBeenCalledTimes(3);
   });
 
+  it("starts distinct connections concurrently and publishes tools in registration order", async () => {
+    const { connect } = mocks();
+    const first = Promise.withResolvers<undefined>();
+    connect.mockImplementationOnce(() => first.promise);
+    const registry = new ToolRegistry();
+    const manager = new MCPManager({ registry });
+    const owner = manager.createSource("global", "host");
+    await manager.registerServer({ name: "first", command: "mock" }, owner);
+    await manager.registerServer({ name: "second", command: "mock" }, owner);
+    const pending = manager.connectRegistered(["first", "second"]);
+    try {
+      await vi.waitFor(() => {
+        expect(connect).toHaveBeenCalledTimes(2);
+      });
+      expect(registry.listTools()).toEqual([]);
+    } finally {
+      first.resolve(undefined);
+      await pending;
+    }
+    expect(registry.listTools().map((tool) => tool.name)).toEqual([
+      "mcp__first__read",
+      "mcp__second__read",
+    ]);
+  });
+
   it("startup helper only connects registered servers and catches typed unavailable failures", async () => {
     const { connect, disconnect } = mocks();
     const manager = new MCPManager();
@@ -108,7 +133,7 @@ describe("controlled MCP lifecycle", () => {
       code: "ENOENT",
     });
     connect.mockRejectedValueOnce(original);
-    const diagnostics = await connectRegisteredMCPServers(manager, ["failed"]);
+    const diagnostics = await manager.connectRegistered(["failed"]);
     expect(diagnostics).toMatchObject([
       { serverName: "failed", phase: "connect", code: "ENOENT" },
     ]);
@@ -116,12 +141,13 @@ describe("controlled MCP lifecycle", () => {
     const unknown = new Error("unknown-secret");
     connect.mockRejectedValueOnce(unknown);
     disconnect.mockRejectedValueOnce(new Error("cleanup-secret"));
-    await expect(
-      connectRegisteredMCPServers(manager, ["failed"]),
-    ).rejects.toMatchObject({ cause: unknown, optionalUnavailable: false });
-    await expect(
-      connectRegisteredMCPServers(manager, ["unregistered"]),
-    ).rejects.toThrow("Unknown MCP server");
+    await expect(manager.connectRegistered(["failed"])).rejects.toMatchObject({
+      cause: unknown,
+      optionalUnavailable: false,
+    });
+    await expect(manager.connectRegistered(["unregistered"])).rejects.toThrow(
+      "Unknown MCP server",
+    );
     await manager.connect("failed");
     expect(manager.connectedServers()).toEqual(["failed"]);
   });
@@ -159,9 +185,7 @@ describe("controlled MCP lifecycle", () => {
       throw original;
     });
     disconnect.mockRejectedValueOnce(new Error("cleanup-secret"));
-    await expect(
-      connectRegisteredMCPServers(manager, ["server"]),
-    ).rejects.toMatchObject({
+    await expect(manager.connectRegistered(["server"])).rejects.toMatchObject({
       cause: original,
       diagnostic: {
         phase: "publication",
@@ -172,6 +196,7 @@ describe("controlled MCP lifecycle", () => {
     expect(registry.listTools()).toEqual([]);
     expect(manager.getClient("server")).toBeUndefined();
     expect(JSON.stringify(manager.state("server"))).not.toContain("secret");
+    expect(disconnect).toHaveBeenCalledOnce();
   });
 
   it("never swallows cancellation, authorization, owner conflicts, or invalid configuration", async () => {
@@ -193,7 +218,7 @@ describe("controlled MCP lifecycle", () => {
           );
         }),
     );
-    const pending = connectRegisteredMCPServers(manager, ["server"], {
+    const pending = manager.connectRegistered(["server"], {
       signal: controller.signal,
     });
     await vi.waitFor(() => {
@@ -220,9 +245,9 @@ describe("controlled MCP lifecycle", () => {
       { name: "invalid", command: "$MISSING", inherit_env: false },
       invalidSource,
     );
-    await expect(
-      connectRegisteredMCPServers(invalid, ["invalid"]),
-    ).rejects.toThrow("unset environment");
+    await expect(invalid.connectRegistered(["invalid"])).rejects.toThrow(
+      "unset environment",
+    );
   });
 
   it("rejects unknown batch errors while retaining successful servers", async () => {

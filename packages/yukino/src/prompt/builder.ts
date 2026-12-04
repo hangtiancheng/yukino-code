@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { platform, arch } from "node:os";
 import { dirname, join } from "node:path";
 
-import { execaSync } from "execa";
+import { execa } from "execa";
 
 import { createChildLogger } from "@/logger/index.js";
 import {
@@ -37,10 +37,10 @@ export class PromptBuilder {
   }
 }
 
-export function detectEnvironment(
+export async function detectEnvironment(
   cwd: string,
   options: { skipGit?: boolean } = {},
-): EnvironmentContext {
+): Promise<EnvironmentContext> {
   const env: EnvironmentContext = {
     cwd,
     os: platform(),
@@ -67,9 +67,11 @@ export function detectEnvironment(
     }
     return env;
   }
-  if (gitProbe(["rev-parse", "--is-inside-work-tree"], cwd) === "true") {
+  if (
+    (await gitProbe(["rev-parse", "--is-inside-work-tree"], cwd)) === "true"
+  ) {
     env.isGitRepo = true;
-    const branch = gitProbe(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
+    const branch = await gitProbe(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
     if (branch) {
       env.gitBranch = branch.slice(0, GIT_BRANCH_MAX_LENGTH);
     }
@@ -78,13 +80,17 @@ export function detectEnvironment(
   return env;
 }
 
-function gitProbe(args: string[], cwd: string): string | undefined {
+async function gitProbe(
+  args: string[],
+  cwd: string,
+): Promise<string | undefined> {
   try {
-    return execaSync("git", args, {
+    const { stdout } = await execa("git", args, {
       cwd,
       stdio: ["ignore", "pipe", "ignore"],
       timeout: GIT_PROBE_TIMEOUT_MS,
-    }).stdout.trim();
+    });
+    return stdout.trim();
   } catch (err) {
     log.debug({ err }, "optional Git environment probe unavailable");
     return undefined;

@@ -97,6 +97,7 @@ export interface CreateRuntimeOptions {
   enableCoordinatorMode: boolean;
   memoryEnabled?: boolean;
   loadProjectResources?: boolean;
+  restoreConversation?: boolean;
   askUser?: Asker;
   checker?: PermissionChecker;
   onSubagentEvent?: (event: RuntimeSubagentEvent) => void;

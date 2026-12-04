@@ -1,11 +1,6 @@
 import type { MCPRequestOptions } from "@/mcp/client.js";
 import type { MCPServerConfig } from "@/mcp/config.js";
-import {
-  connectRegisteredMCPServers,
-  type ConnectResult,
-  type MCPManager,
-  type MCPSource,
-} from "@/mcp/manager.js";
+import type { ConnectResult, MCPManager, MCPSource } from "@/mcp/manager.js";
 import type { ProjectContext, ProjectResourceHooks } from "@/project/types.js";
 
 export async function initializeMCPServers(
@@ -61,11 +56,7 @@ export async function initializeMCPServers(
     }
     await project.loadExtensions(resources);
     options.signal?.throwIfAborted();
-    const diagnostics = await connectRegisteredMCPServers(
-      manager,
-      [...pending],
-      options,
-    );
+    const diagnostics = await manager.connectRegistered([...pending], options);
     return diagnostics.map((diagnostic) => ({
       serverName: diagnostic.serverName,
       error: `${diagnostic.message} (${diagnostic.transport}/${diagnostic.phase}${diagnostic.code ? ` ${diagnostic.code}` : diagnostic.httpStatus ? ` HTTP ${String(diagnostic.httpStatus)}` : ""})`,

@@ -124,10 +124,14 @@ export function openPrivateFileSync(
     PRIVATE_FILE_MODE,
   );
   try {
-    if (!fstatSync(fd).isFile()) {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) {
       throw new Error(PRIVATE_STATE_NOT_FILE_ERROR);
     }
-    if (process.platform !== "win32") {
+    if (
+      process.platform !== "win32" &&
+      (stat.mode & 0o7777) !== PRIVATE_FILE_MODE
+    ) {
       fchmodSync(fd, PRIVATE_FILE_MODE);
     }
     if (flags & constants.O_TRUNC) {

@@ -30,10 +30,10 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-function detectQuietly(cwd: string) {
+async function detectQuietly(cwd: string) {
   const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
   const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
-  const environment = detectEnvironment(cwd);
+  const environment = await detectEnvironment(cwd);
   closeLogger();
   expect(readFileSync(logPath, "utf-8")).toBe("");
   expect(stdout).not.toHaveBeenCalled();
@@ -49,20 +49,20 @@ function git(...args: string[]) {
 }
 
 describe("environment Git detection", () => {
-  it("accepts a non-Git working directory without remote error output", () => {
-    expect(detectQuietly(directory)).toMatchObject({
+  it("accepts a non-Git working directory without remote error output", async () => {
+    expect(await detectQuietly(directory)).toMatchObject({
       cwd: directory,
       isGitRepo: false,
       gitBranch: "",
     });
   });
 
-  it("accepts a new repository before its first commit without error output", () => {
+  it("accepts a new repository before its first commit without error output", async () => {
     git("init", "-q", "-b", "environment-test");
-    expect(detectQuietly(directory).isGitRepo).toBe(true);
+    expect((await detectQuietly(directory)).isGitRepo).toBe(true);
   });
 
-  it("still detects the branch from a nested working directory", () => {
+  it("still detects the branch from a nested working directory", async () => {
     git("init", "-q", "-b", "environment-test");
     git(
       "-c",
@@ -81,7 +81,7 @@ describe("environment Git detection", () => {
     );
     const cwd = join(directory, "nested workspace");
     mkdirSync(cwd);
-    expect(detectQuietly(cwd)).toMatchObject({
+    expect(await detectQuietly(cwd)).toMatchObject({
       cwd,
       isGitRepo: true,
       gitBranch: "environment-test",

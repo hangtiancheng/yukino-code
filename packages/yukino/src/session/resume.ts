@@ -116,10 +116,14 @@ export async function requestSessionRestoration(
   if (destination === undefined) {
     return null;
   }
-  const inspected = await inspectSessionRestoration(source, {
-    destination,
-    signal,
-  });
+  const implicitSameProject =
+    source.cwd === currentCwd &&
+    options.destination === undefined &&
+    !copy &&
+    !first.sourceMissing;
+  const inspected = implicitSameProject
+    ? first
+    : await inspectSessionRestoration(source, { destination, signal });
   if (
     inspected.sourceRevision !== first.sourceRevision ||
     inspected.sourceLeafId !== first.sourceLeafId
@@ -147,7 +151,7 @@ export async function requestSessionRestoration(
     }
   }
   const prepared = await prepareSessionRestoration(source, currentCwd, {
-    destination,
+    destination: implicitSameProject ? undefined : destination,
     copy: copy ? inspected.copyConfirmation : false,
     signal,
   });

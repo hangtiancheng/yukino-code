@@ -187,6 +187,7 @@ async function submit(text: string) {
 async function mount(
   mcpServers: MCPServerConfig[] = [],
   permissionMode?: string,
+  resume?: string,
 ) {
   await act(async () => {
     instance = render(
@@ -201,6 +202,7 @@ async function mount(
         ],
         mcpServers,
         permissionMode,
+        resume,
         hooks: [],
         memoryEnabled: false,
         invocationOptions: { noProjectResources: true },
@@ -426,6 +428,26 @@ describe("App steering delivery", () => {
     expect(terminal.bufferLines().join("\n")).toContain(
       "Rewind failed: rewind storage unavailable",
     );
+  });
+
+  it("initializes the requested startup session without opening an empty runtime first", async () => {
+    const target = SessionManager.create(process.cwd());
+    target.append({ role: "user", content: "STARTUP_RESUME_TARGET" });
+    await mount([], undefined, target.id);
+    await vi.waitFor(async () => {
+      await act(async () => {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        await flush();
+      });
+      expect(terminal.bufferLines().join("\n")).toContain(
+        "STARTUP_RESUME_TARGET",
+      );
+    });
+    expect(createClientMock).toHaveBeenCalledOnce();
+    await submit("AFTER_STARTUP_RESUME");
+    await waitForRequests(1);
+    expect(client.requests[0].users).toContain("STARTUP_RESUME_TARGET");
+    await finishRequest(0);
   });
 
   it("keeps the original session and queued input if resume cannot load and renew its transcript", async () => {

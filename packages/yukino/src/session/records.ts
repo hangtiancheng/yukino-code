@@ -7,9 +7,11 @@ import {
   ftruncateSync,
   readSync,
   rmSync,
+  type BigIntStats,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+import { LRUCache } from "lru-cache";
 import { z } from "zod";
 
 import {
@@ -54,6 +56,8 @@ import {
   MAX_SESSION_RUNTIME_IDENTIFIER_CHARS,
   MAX_SESSION_RUNTIME_TOOLS,
   SESSION_RUNTIME_STATE,
+  SESSION_SNAPSHOT_CACHE_BYTES,
+  SESSION_SNAPSHOT_CACHE_ENTRIES,
   SESSION_RUNTIME_IDENTIFIER_RE,
   SESSION_RUNTIME_CREDENTIAL_RE,
   MIME_TYPE_RE,
@@ -598,12 +602,12 @@ export function makeArtifact(
 
 interface ToolPathState {
   pending: Set<string>;
-  seen: Set<string>;
   depth: number;
 }
 function advanceTools(
   message: KeptMessage & { type?: string },
   previous: ToolPathState,
+  addToolId: (id: string) => boolean,
 ): ToolPathState {
   const uses = message.tool_uses ?? [];
   const results = message.tool_results ?? [];
@@ -614,7 +618,6 @@ function advanceTools(
       message.type === CODE_MODE_RECOVERY_RECORD
         ? new Set(previous.pending)
         : previous.pending,
-    seen: uses.length ? new Set(previous.seen) : previous.seen,
     depth: previous.depth + 1,
   };
   if (state.depth > MAX_SESSION_DEPTH) {
@@ -649,9 +652,10 @@ function advanceTools(
       );
     }
     const payload = compactPayload(message);
-    let kept: ToolPathState = { pending: new Set(), seen: new Set(), depth: 0 };
+    let kept: ToolPathState = { pending: new Set(), depth: 0 };
+    const addKeptToolId = trackToolIds();
     for (const record of payload.keep) {
-      kept = advanceTools(record, kept);
+      kept = advanceTools(record, kept, addKeptToolId);
     }
     if (kept.pending.size) {
       throw new Error(
@@ -678,10 +682,9 @@ function advanceTools(
       throw new Error(`${INVALID_SESSION_RECORD}: overlapping tool batches.`);
     }
     for (const use of uses) {
-      if (state.seen.has(use.tool_use_id)) {
+      if (state.pending.has(use.tool_use_id) || !addToolId(use.tool_use_id)) {
         throw new Error(`${INVALID_SESSION_RECORD}: duplicate tool call.`);
       }
-      state.seen.add(use.tool_use_id);
       state.pending.add(use.tool_use_id);
     }
   } else if (results.length > 0) {
@@ -731,41 +734,91 @@ function recoveryPayload(message: KeptMessage) {
   return RecoveryPayloadSchema.parse(raw);
 }
 
+function trackToolIds(): (id: string) => boolean {
+  const seen = new Set<string>();
+  return (id) => {
+    if (seen.has(id)) {
+      return false;
+    }
+    seen.add(id);
+    return true;
+  };
+}
+
+interface DocumentValidation {
+  entries: Map<string, SessionEntry>;
+  states: Map<string, ToolPathState>;
+  toolIds: Set<string>;
+  artifactBytes: number;
+  referenceBudget: { bytes: number; references: number };
+  bytes: number;
+  hasActiveLeaf: boolean;
+}
+
+const documentValidation = new WeakMap<SessionDocument, DocumentValidation>();
+
 export function validateDocument(
   header: SessionHeader,
   records: SessionRecord[],
   options: { completeTools?: boolean } = {},
 ): SessionDocument {
-  if (records.length + 1 > MAX_SESSION_RECORDS) {
+  assertBoundedJson(header);
+  return validateRecords(SessionHeaderSchema.parse(header), records, options);
+}
+
+function validateRecords(
+  header: SessionHeader,
+  records: SessionRecord[],
+  options: {
+    completeTools?: boolean;
+    parsed?: boolean;
+    previous?: SessionDocument;
+  },
+): SessionDocument {
+  const { previous, parsed, completeTools } = options;
+  if (
+    records.length + (previous?.records.length ?? 0) + 1 >
+    MAX_SESSION_RECORDS
+  ) {
     throw new Error(`${INVALID_SESSION_RECORD}: record limit exceeded.`);
   }
-  assertBoundedJson(header);
+  const prior = previous ? documentValidation.get(previous) : undefined;
+  if (previous && !prior) {
+    throw new Error(INVALID_SESSION_RECORD);
+  }
   const document: SessionDocument = {
-    header: SessionHeaderSchema.parse(header),
-    records: [],
-    entries: [],
-    leafId: null,
-    revision: 0,
-    metadata: {},
-    labels: new Map(),
-    artifacts: new Map(),
+    header,
+    records: previous ? [...previous.records] : [],
+    entries: previous ? [...previous.entries] : [],
+    leafId: previous?.leafId ?? null,
+    revision: previous?.revision ?? 0,
+    metadata: previous?.metadata ?? {},
+    labels: new Map(previous?.labels),
+    artifacts: new Map(previous?.artifacts),
   };
-  const states = new Map<string, ToolPathState>();
-  const children = new Set<string>();
-  const empty: ToolPathState = {
-    pending: new Set(),
-    seen: new Set(),
-    depth: 0,
-  };
-  let artifactBytes = 0;
+  const entries = new Map(prior?.entries);
+  const states = new Map(prior?.states);
+  const toolIds = new Set(prior?.toolIds);
+  const empty: ToolPathState = { pending: new Set(), depth: 0 };
+  let artifactBytes = prior?.artifactBytes ?? 0;
+  let bytes = prior?.bytes ?? sessionRecordByteLength(header);
+  let hasActiveLeaf = prior?.hasActiveLeaf ?? false;
   for (const raw of records) {
-    assertBoundedJson(raw);
-    const record = SessionRecordSchema.parse(raw);
+    if (!parsed) {
+      assertBoundedJson(raw);
+    }
+    const record = parsed
+      ? raw
+      : SessionRecordSchema.parse(previous ? structuredClone(raw) : raw);
     if (record.revision !== document.revision + 1) {
       throw new Error(`${INVALID_SESSION_RECORD}: non-contiguous revision.`);
     }
     document.revision = record.revision;
     document.records.push(record);
+    bytes += sessionRecordByteLength(record);
+    if (bytes > MAX_SESSION_STREAM_BYTES) {
+      throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
+    }
     switch (record.type) {
       case "message": {
         if (states.has(record.entryId)) {
@@ -780,15 +833,30 @@ export function validateDocument(
           record.parentId === null
             ? empty
             : requireReference(states, record.parentId);
-        states.set(record.entryId, advanceTools(record.message, previous));
-        if (record.parentId !== null) {
-          children.add(record.parentId);
-        }
+        states.set(
+          record.entryId,
+          advanceTools(record.message, previous, (id) => {
+            if (toolIds.has(id)) {
+              // Reused IDs are legal on independent branches only.
+              for (let parent = record.parentId; parent !== null;) {
+                const entry = requireReference(entries, parent);
+                if (
+                  entry.message.tool_uses?.some((use) => use.tool_use_id === id)
+                ) {
+                  return false;
+                }
+                parent = entry.parentId;
+              }
+            }
+            toolIds.add(id);
+            return true;
+          }),
+        );
         validateRichContent(record.message);
         if (record.message.type === BRANCH_SUMMARY) {
           const payload = branchSummaryPayload(record.message);
           if (payload.sourceSessionId === document.header.sessionId) {
-            const target = getEntryPath(document, payload.targetLeafId);
+            const target = entryPath(entries, payload.targetLeafId);
             if (
               record.parentId !== payload.targetLeafId ||
               JSON.stringify(payload.targetPathEntryIds) !==
@@ -805,11 +873,9 @@ export function validateDocument(
             // Active-path exports intentionally omit the abandoned branch while retaining its provenance.
             if (
               payload.fromEntryId === null ||
-              document.entries.some(
-                (entry) => entry.entryId === payload.fromEntryId,
-              )
+              entries.has(payload.fromEntryId)
             ) {
-              const source = getEntryPath(document, payload.fromEntryId);
+              const source = entryPath(entries, payload.fromEntryId);
               let common = 0;
               while (
                 common < source.length &&
@@ -834,6 +900,7 @@ export function validateDocument(
           }
         }
         document.entries.push(record);
+        entries.set(record.entryId, record);
         break;
       }
       case "active_leaf": {
@@ -851,6 +918,7 @@ export function validateDocument(
           );
         }
         document.leafId = record.leafId;
+        hasActiveLeaf = true;
         break;
       }
       case "metadata":
@@ -870,7 +938,9 @@ export function validateDocument(
         if (document.artifacts.has(record.artifactId)) {
           throw new Error(`${INVALID_SESSION_RECORD}: duplicate artifact ID.`);
         }
-        decodeArtifact(record);
+        if (!parsed) {
+          decodeArtifact(record);
+        }
         artifactBytes += record.length;
         if (
           artifactBytes > MAX_ARTIFACT_TOTAL_BYTES ||
@@ -884,34 +954,45 @@ export function validateDocument(
         break;
     }
   }
-  if (
-    document.entries.length > 0 &&
-    !document.records.some((record) => record.type === "active_leaf")
-  ) {
+  if (document.entries.length > 0 && !hasActiveLeaf) {
     throw new Error(`${INVALID_SESSION_RECORD}: missing active leaf control.`);
   }
-  const referenceBudget = { bytes: 0, references: 0 };
-  for (const entry of document.entries) {
-    validateArtifactReferences(
-      entry.message,
-      document.artifacts,
-      referenceBudget,
-    );
-    validateRichContent(hydrateMessage(entry.message, document.artifacts));
+  const referenceBudget = {
+    bytes: 0,
+    references: 0,
+    ...prior?.referenceBudget,
+  };
+  for (
+    let i = previous?.entries.length ?? 0;
+    i < document.entries.length;
+    i++
+  ) {
+    const { message } = document.entries[i];
+    validateArtifactReferences(message, document.artifacts, referenceBudget);
+    validateRichContent(hydrateMessage(message, document.artifacts));
   }
-  if (options.completeTools) {
+  if (completeTools) {
+    const parents = new Set(document.entries.map((entry) => entry.parentId));
     for (const [id, state] of states) {
-      if ((!children.has(id) || id === document.leafId) && state.pending.size) {
+      if ((!parents.has(id) || id === document.leafId) && state.pending.size) {
         throw new Error(`${INVALID_SESSION_RECORD}: incomplete tool batch.`);
       }
     }
   }
-  countSessionDocumentBytes(document);
+  documentValidation.set(document, {
+    entries,
+    states,
+    toolIds,
+    artifactBytes,
+    referenceBudget,
+    bytes,
+    hasActiveLeaf,
+  });
   return document;
 }
 function validateRichContent(message: SessionMessage): void {
   const payload = readStructuredPayload(message);
-  visitJson(payload ? [message, payload.value] : message, (value) => {
+  forEachJson(payload ? [message, payload.value] : message, (value) => {
     if (
       value &&
       typeof value === "object" &&
@@ -968,7 +1049,6 @@ function validateRichContent(message: SessionMessage): void {
         );
       }
     }
-    return value;
   });
   for (const result of message.tool_results ?? []) {
     for (const block of result.content_blocks ?? []) {
@@ -1036,6 +1116,14 @@ export function visitJson(
   }
   return visitor(value);
 }
+function forEachJson(value: unknown, visitor: (value: unknown) => void): void {
+  if (value && typeof value === "object") {
+    for (const child of Array.isArray(value) ? value : Object.values(value)) {
+      forEachJson(child, visitor);
+    }
+  }
+  visitor(value);
+}
 export function validateArtifactReferences(
   value: unknown,
   artifacts: Map<string, SessionArtifact>,
@@ -1063,7 +1151,7 @@ export function validateArtifactReferences(
     payload && value && typeof value === "object"
       ? { ...value, content: "" }
       : value;
-  visitJson(base, (item) => {
+  forEachJson(base, (item) => {
     if (++budget.references > MAX_JSON_REFERENCES) {
       throw new Error(`${INVALID_SESSION_RECORD}: reference budget exceeded.`);
     }
@@ -1131,7 +1219,6 @@ export function validateArtifactReferences(
         `${INVALID_SESSION_RECORD}: artifact expansion budget exceeded.`,
       );
     }
-    return item;
   });
   if (payload) {
     validateArtifactReferences(payload.value, artifacts, budget, active);
@@ -1358,6 +1445,19 @@ export function* sessionJsonlChunks(
   }
 }
 
+function sessionRecordByteLength(
+  record: SessionHeader | SessionRecord,
+): number {
+  let bytes = 1;
+  for (const part of sessionJsonParts(record)) {
+    bytes += Buffer.byteLength(part);
+    if (bytes > MAX_SESSION_RECORD_BYTES) {
+      throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
+    }
+  }
+  return bytes;
+}
+
 export function countSessionDocumentBytes(
   document: Pick<SessionDocument, "header" | "records">,
 ): number {
@@ -1391,6 +1491,10 @@ export class SessionJsonlParser {
   private lines = 0;
   private header?: SessionHeader;
   private records: SessionRecord[] = [];
+  private readonly decoder = new TextDecoder("utf-8", {
+    fatal: true,
+    ignoreBOM: true,
+  });
   private artifactBytes = 0;
   private artifactCount = 0;
   private finished = false;
@@ -1438,10 +1542,7 @@ export class SessionJsonlParser {
       throw new Error(`${INVALID_SESSION_RECORD}: record limit exceeded.`);
     }
     try {
-      const line = new TextDecoder("utf-8", {
-        fatal: true,
-        ignoreBOM: true,
-      }).decode(this.buffer.subarray(0, this.used));
+      const line = this.decoder.decode(this.buffer.subarray(0, this.used));
       const value: unknown = JSON.parse(line);
       assertBoundedJson(value);
       if (!this.header) {
@@ -1479,7 +1580,10 @@ export class SessionJsonlParser {
     if (this.used || !this.header) {
       throw new Error(`${INVALID_SESSION_RECORD}: incomplete JSONL record.`);
     }
-    return validateDocument(this.header, this.records, options);
+    return validateRecords(this.header, this.records, {
+      ...options,
+      parsed: true,
+    });
   }
 }
 
@@ -1511,14 +1615,41 @@ export function serializeDocument(
 ): string {
   return collectSessionString(sessionJsonlChunks(document));
 }
-export function readSessionDocument(filePath: string): SessionDocument | null {
+const documentFiles = new WeakMap<
+  SessionDocument,
+  { path: string; signature: string; size: number }
+>();
+const appendSnapshots = new LRUCache<string, SessionDocument>({
+  max: SESSION_SNAPSHOT_CACHE_ENTRIES,
+  maxSize: SESSION_SNAPSHOT_CACHE_BYTES,
+  sizeCalculation: (document) => documentFiles.get(document)?.size ?? 1,
+});
+
+function fileSignature(stat: BigIntStats): string {
+  return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+}
+
+export function readSessionDocument(
+  filePath: string,
+  previous?: SessionDocument,
+): SessionDocument | null {
   if (!existsSync(filePath)) {
     return null;
   }
   const fd = openPrivateFileSync(filePath, "r");
   let document: SessionDocument;
   try {
-    if (fstatSync(fd).size > MAX_SESSION_STREAM_BYTES) {
+    const stat = fstatSync(fd, { bigint: true });
+    const signature = fileSignature(stat);
+    const cached = previous && documentFiles.get(previous);
+    if (
+      previous &&
+      cached?.path === filePath &&
+      cached.signature === signature
+    ) {
+      return previous;
+    }
+    if (stat.size > MAX_SESSION_STREAM_BYTES) {
       throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
     }
     const parser = new SessionJsonlParser();
@@ -1528,6 +1659,13 @@ export function readSessionDocument(filePath: string): SessionDocument | null {
       parser.push(buffer.subarray(0, count));
     }
     document = parser.finish();
+    if (fileSignature(fstatSync(fd, { bigint: true })) === signature) {
+      documentFiles.set(document, {
+        path: filePath,
+        signature,
+        size: Number(stat.size),
+      });
+    }
   } finally {
     closeSync(fd);
   }
@@ -1544,19 +1682,26 @@ function writeSessionRecords(
   filePath: string,
   records: readonly (SessionHeader | SessionRecord)[],
   append: boolean,
-): void {
+): BigIntStats {
   const fd = openPrivateFileSync(filePath, append ? "a" : "wx");
   let committed = false;
   try {
     const initialSize = append ? fstatSync(fd).size : 0;
     try {
+      let size = initialSize;
       for (const record of records) {
         for (const bytes of sessionJsonlRecordChunks(record)) {
+          size += bytes.length;
+          if (size > MAX_SESSION_STREAM_BYTES) {
+            throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
+          }
           writeAllSync(fd, bytes);
         }
       }
       fsyncSync(fd);
+      const stat = fstatSync(fd, { bigint: true });
       committed = true;
+      return stat;
     } catch (error) {
       if (append) {
         try {
@@ -1592,7 +1737,16 @@ export function getEntryPath(
   document: SessionDocument,
   leafId = document.leafId,
 ): SessionEntry[] {
-  const byId = new Map(document.entries.map((entry) => [entry.entryId, entry]));
+  return entryPath(
+    new Map(document.entries.map((entry) => [entry.entryId, entry])),
+    leafId,
+  );
+}
+
+function entryPath(
+  byId: ReadonlyMap<string, SessionEntry>,
+  leafId: string | null,
+): SessionEntry[] {
   const path: SessionEntry[] = [];
   let current = leafId;
   while (current !== null) {
@@ -1609,9 +1763,10 @@ export function pendingToolIds(
   document: SessionDocument,
   leafId: string | null,
 ): Set<string> {
-  let state: ToolPathState = { pending: new Set(), seen: new Set(), depth: 0 };
+  let state: ToolPathState = { pending: new Set(), depth: 0 };
+  const addToolId = trackToolIds();
   for (const entry of getEntryPath(document, leafId)) {
-    state = advanceTools(entry.message, state);
+    state = advanceTools(entry.message, state, addToolId);
   }
   return state.pending;
 }
@@ -1665,6 +1820,30 @@ export function appendDocumentRecords(
   );
   return next;
 }
+export function extendValidatedSession(
+  document: SessionDocument,
+  records: SessionRecord[],
+  filePath?: string,
+): SessionDocument {
+  const next = validateRecords(document.header, records, {
+    previous: document,
+  });
+  if (filePath !== undefined) {
+    const existing = existsSync(filePath);
+    const appended = next.records.slice(document.records.length);
+    const stat = writeSessionRecords(
+      filePath,
+      existing ? appended : [document.header, ...appended],
+      existing,
+    );
+    documentFiles.set(next, {
+      path: filePath,
+      signature: fileSignature(stat),
+      size: Number(stat.size),
+    });
+  }
+  return next;
+}
 export function appendTranscriptMessage(
   filePath: string,
   message: SessionMessage,
@@ -1673,7 +1852,7 @@ export function appendTranscriptMessage(
   mkdirPrivateSync(dirname(filePath));
   return withFileSyncLock(filePath, () => {
     const document =
-      readSessionDocument(filePath) ??
+      readSessionDocument(filePath, appendSnapshots.get(filePath)) ??
       validateDocument(
         createSessionHeader(basename(filePath, SESSION_FILE_EXTENSION)),
         [],
@@ -1685,14 +1864,19 @@ export function appendTranscriptMessage(
       throw new SessionConflictError(expectedRevision, document.revision);
     }
     const entry = messageEntry(document, message);
-    appendDocumentRecords(filePath, document, [
-      entry,
-      {
-        type: "active_leaf",
-        leafId: entry.entryId,
-        revision: entry.revision + 1,
-      },
-    ]);
+    const updated = extendValidatedSession(
+      document,
+      [
+        entry,
+        {
+          type: "active_leaf",
+          leafId: entry.entryId,
+          revision: entry.revision + 1,
+        },
+      ],
+      filePath,
+    );
+    appendSnapshots.set(filePath, updated);
     return entry.entryId;
   });
 }
@@ -1851,11 +2035,11 @@ export function rebuildFromSession(
   if (payload) {
     let tools: ToolPathState = {
       pending: new Set(),
-      seen: new Set(),
       depth: 0,
     };
+    const addToolId = trackToolIds();
     for (const kept of payload.keep) {
-      tools = advanceTools(kept, tools);
+      tools = advanceTools(kept, tools, addToolId);
     }
     if (tools.pending.size) {
       throw new Error(

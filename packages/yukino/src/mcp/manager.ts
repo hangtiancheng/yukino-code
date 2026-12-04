@@ -8,7 +8,10 @@ import type {
 } from "@/mcp/client.js";
 import { MCPServerConfigSchema } from "@/mcp/config.js";
 import type { MCPExposure, MCPServerConfig } from "@/mcp/config.js";
-import { MCP_RESOURCE_READ_TOOL } from "@/mcp/constants.js";
+import {
+  MCP_CONNECT_CONCURRENCY,
+  MCP_RESOURCE_READ_TOOL,
+} from "@/mcp/constants.js";
 import {
   MCPConnectionError,
   isOptionalMCPConnectionError,
@@ -506,6 +509,73 @@ export class MCPManager {
       return this.requiredState(name);
     });
   }
+  /** Discover transports concurrently and publish tools in configuration order. */
+  connectRegistered(
+    names: readonly string[],
+    options: MCPRequestOptions = {},
+  ): Promise<MCPConnectionDiagnostic[]> {
+    return this.runExclusive(async () => {
+      const diagnostics: MCPConnectionDiagnostic[] = [];
+      const uniqueNames = [...new Set(names)];
+      for (
+        let offset = 0;
+        offset < uniqueNames.length;
+        offset += MCP_CONNECT_CONCURRENCY
+      ) {
+        options.signal?.throwIfAborted();
+        const records = uniqueNames
+          .slice(offset, offset + MCP_CONNECT_CONCURRENCY)
+          .map((name) => this.record(name));
+        const candidates = await Promise.allSettled(
+          records.map(async (record) => {
+            if (record.client) {
+              await this.authorize(record);
+              return undefined;
+            }
+            return this.candidate(record, undefined, options);
+          }),
+        );
+        const uncommitted = new Set(
+          candidates.flatMap((result) =>
+            result.status === "fulfilled" && result.value
+              ? [result.value.client]
+              : [],
+          ),
+        );
+        try {
+          for (const [index, result] of candidates.entries()) {
+            options.signal?.throwIfAborted();
+            const record = records[index];
+            if (result.status === "rejected") {
+              if (!record.client) {
+                this.failed(record, result.reason);
+              }
+              if (!isOptionalMCPConnectionError(result.reason)) {
+                throw result.reason;
+              }
+              diagnostics.push(result.reason.diagnostic);
+            } else if (result.value) {
+              if (this.revokedSources.has(record.source)) {
+                throw new Error("MCP source authorization revoked");
+              }
+              uncommitted.delete(result.value.client);
+              try {
+                await this.commit(record, result.value);
+              } catch (error) {
+                this.failed(record, error);
+                throw error;
+              }
+            }
+          }
+        } finally {
+          await Promise.allSettled(
+            [...uncommitted].map((client) => client.disconnect()),
+          );
+        }
+      }
+      return diagnostics;
+    });
+  }
   async reload(
     name: string,
     config?: MCPServerConfig,
@@ -855,25 +925,4 @@ export class MCPManager {
       }
     });
   }
-}
-
-export async function connectRegisteredMCPServers(
-  manager: MCPManager,
-  serverNames: readonly string[],
-  options: MCPRequestOptions = {},
-): Promise<MCPConnectionDiagnostic[]> {
-  const diagnostics: MCPConnectionDiagnostic[] = [];
-  for (const name of serverNames) {
-    options.signal?.throwIfAborted();
-    try {
-      await manager.connect(name, undefined, options);
-    } catch (error) {
-      options.signal?.throwIfAborted();
-      if (!isOptionalMCPConnectionError(error)) {
-        throw error;
-      }
-      diagnostics.push(error.diagnostic);
-    }
-  }
-  return diagnostics;
 }

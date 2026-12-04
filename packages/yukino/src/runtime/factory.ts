@@ -163,23 +163,28 @@ export async function createAgentRuntime(
     return handle;
   };
   try {
-    const env = detectEnvironment(cwd, {
-      skipGit: opts.loadProjectResources !== true,
-    });
-    env.model = provider.model;
-    const systemPrompt = opts.systemPrompt ?? buildSystemPrompt(env);
+    let systemPrompt = opts.systemPrompt;
+    if (systemPrompt === undefined && !opts.client) {
+      const env = await detectEnvironment(cwd, {
+        skipGit: opts.loadProjectResources !== true,
+      });
+      env.model = provider.model;
+      systemPrompt = buildSystemPrompt(env);
+    }
     const client = opts.client
       ? measureClient(opts.client, provider)
-      : await createClient(provider, systemPrompt);
+      : await createClient(provider, systemPrompt ?? "");
     if (opts.client && opts.systemPrompt !== undefined) {
-      client.setSystemPrompt(systemPrompt);
+      client.setSystemPrompt(opts.systemPrompt);
     }
     const conv = new ConversationManager();
     const memoryManager = new MemoryManager(cwd);
-    conv.injectLongTermMemory(
-      loadInstructions(cwd),
-      memoryEnabled ? memoryManager.buildSystemReminder() : "",
-    );
+    if (!opts.restoreConversation) {
+      conv.injectLongTermMemory(
+        loadInstructions(cwd),
+        memoryEnabled ? memoryManager.buildSystemReminder() : "",
+      );
+    }
     const hookEngine = new HookEngine(opts.hooks ?? []);
     const catalog = new SkillCatalog();
     catalog.load(cwd, {
@@ -462,10 +467,7 @@ export async function createAgentRuntime(
     handle = new AgentRuntimeImpl(
       {
         client,
-        systemPrompt:
-          opts.client && opts.systemPrompt === undefined
-            ? undefined
-            : systemPrompt,
+        systemPrompt,
         conv,
         registry,
         sessionId,

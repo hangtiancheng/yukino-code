@@ -129,7 +129,7 @@ export async function createRuntimeEnvironment(
       );
     }
     if (invocation.appendSystemPromptFile) {
-      const env = detectEnvironment(manager.cwd);
+      const env = await detectEnvironment(manager.cwd);
       env.model = provider.model;
       systemPrompt =
         (systemPrompt ?? buildSystemPrompt(env)) +
@@ -148,6 +148,7 @@ export async function createRuntimeEnvironment(
       sessionId: manager.id,
       persist: manager.persistent,
       cleanupArtifacts: false,
+      restoreConversation: true,
       checker:
         options.checker?.forCwd(manager.cwd) ??
         new PermissionChecker(
@@ -233,7 +234,7 @@ export async function createRuntimeEnvironment(
     if (invocation.name) {
       manager.setName(invocation.name);
     }
-    const goal = manager.getEntries().length ? runtime.goalManager : undefined;
+    const goal = manager.entryCount ? runtime.goalManager : undefined;
     if (goal?.get()?.status === "active") {
       goal.transition("paused");
       manager.refresh();

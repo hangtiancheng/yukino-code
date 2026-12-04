@@ -22,7 +22,7 @@ import {
   UNSAFE_TOOL_BOUNDARY,
 } from "@/session/constants.js";
 import {
-  appendDocumentRecords,
+  extendValidatedSession,
   createSessionHeader,
   countSessionDocumentBytes,
   sessionJsonlChunks,
@@ -266,11 +266,17 @@ export class SessionManager {
       return;
     }
     const path = getSessionFilePath(this.cwd, this.id);
-    const document = withFileSyncLock(path, () => readSessionDocument(path));
+    const document = withFileSyncLock(path, () =>
+      readSessionDocument(path, this.document),
+    );
     if (document?.header.sessionId !== this.id) {
       throw new Error(SESSION_NOT_FOUND);
     }
     this.document = document;
+  }
+
+  get entryCount(): number {
+    return this.document.entries.length;
   }
 
   getEntries(): SessionEntry[] {
@@ -528,7 +534,7 @@ export class SessionManager {
     if (this.persistent) {
       const path = getSessionFilePath(this.cwd, this.id);
       withFileSyncLock(path, () => {
-        const current = readSessionDocument(path);
+        const current = readSessionDocument(path, this.document);
         if (current?.header.sessionId !== this.id) {
           throw new Error(SESSION_NOT_FOUND);
         }
@@ -544,23 +550,19 @@ export class SessionManager {
 
   private commit(records: SessionRecord[]): void {
     if (!this.persistent) {
-      const next = validateDocument(this.document.header, [
-        ...this.document.records,
-        ...records,
-      ]);
-      this.document = next;
+      this.document = extendValidatedSession(this.document, records);
       return;
     }
     const path = getSessionFilePath(this.cwd, this.id);
     withFileSyncLock(path, () => {
-      const current = readSessionDocument(path);
+      const current = readSessionDocument(path, this.document);
       if (current?.header.sessionId !== this.id) {
         throw new Error(SESSION_NOT_FOUND);
       }
       if (current.revision !== this.revision) {
         throw new SessionConflictError(this.revision, current.revision);
       }
-      this.document = appendDocumentRecords(path, current, records);
+      this.document = extendValidatedSession(current, records, path);
     });
   }
 }

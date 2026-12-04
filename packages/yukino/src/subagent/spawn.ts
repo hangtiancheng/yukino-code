@@ -254,7 +254,7 @@ async function runSubagent(
   // Determine the model: call-level override > definition-level model > parent Agent's model
   const effectiveModel = modelOverride ?? definition.model;
   const resolvedModel = effectiveModel ?? parentProvider.model;
-  const env = detectEnvironment(cwd, { skipGit: true });
+  const env = await detectEnvironment(cwd, { skipGit: true });
   env.model = resolvedModel;
   const systemPrompt =
     definition.systemPromptOverride ?? buildSystemPrompt(env);

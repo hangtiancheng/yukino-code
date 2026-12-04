@@ -6,7 +6,7 @@ import {
 } from "@/code-mode/constants.js";
 import type { MCPExposure } from "@/mcp/config.js";
 import { MCP_TOOL_PREFIX } from "@/mcp/constants.js";
-import { policyAllows } from "@/mcp/policy.js";
+import { compileToolPolicy } from "@/mcp/policy.js";
 import type {
   RegistryPolicy,
   ToolAuthorization,
@@ -43,6 +43,7 @@ export class ToolRegistry {
   private parent?: ToolRegistry;
   private sourceSubscriptions = new Set<ToolRegistry>();
   private policy: RegistryPolicy = {};
+  private allows = compileToolPolicy(this.policy);
   private revision = 0;
   mcpLoadingMode: McpLoadingMode = "eager";
   exposeToolSearch = false;
@@ -76,6 +77,7 @@ export class ToolRegistry {
       allowlist: policy.allowlist && [...policy.allowlist],
       denylist: policy.denylist && [...policy.denylist],
     };
+    this.allows = compileToolPolicy(this.policy);
     this.changed();
   }
   getPolicy(): RegistryPolicy {
@@ -261,8 +263,7 @@ export class ToolRegistry {
   }
   private allowsInherited(name: string): boolean {
     return (
-      policyAllows(this.policy, name) &&
-      (!this.parent || this.parent.allowsInherited(name))
+      this.allows(name) && (!this.parent || this.parent.allowsInherited(name))
     );
   }
   canInvoke(name: string, entry: ToolInvocationEntry): boolean {
@@ -410,10 +411,7 @@ export class ToolRegistry {
     native: boolean,
     filter?: (name: string) => boolean,
   ): boolean {
-    if (
-      filter?.(tool.name) === false ||
-      !policyAllows(this.policy, tool.name)
-    ) {
+    if (filter?.(tool.name) === false || !this.allows(tool.name)) {
       return false;
     }
     if (

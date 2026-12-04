@@ -79,7 +79,7 @@ export async function loadInvocation(options: InvocationOptions = {}) {
     systemPrompt = await readInvocationText(options.systemPromptFile, cwd);
   }
   if (systemPrompt === undefined) {
-    const environment = detectEnvironment(cwd, { skipGit: true });
+    const environment = await detectEnvironment(cwd, { skipGit: true });
     environment.model = provider.model;
     systemPrompt = buildSystemPrompt(environment);
   }

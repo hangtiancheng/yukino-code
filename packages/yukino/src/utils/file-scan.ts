@@ -1,8 +1,8 @@
-import { statSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { relative, sep } from "node:path";
 
 import type { Path as GlobPath } from "glob";
-import { globIterateSync } from "glob";
+import { globIterate } from "glob";
 
 import { SKIP_DIRS } from "@/tools/constants.js";
 import {
@@ -12,10 +12,11 @@ import {
   SCAN_VISITED_BUDGET_MULTIPLIER,
 } from "@/utils/constants.js";
 
-export function scanCwdFiles(
+export async function scanCwdFiles(
   root: string,
   max = DEFAULT_SCAN_MAX_FILES,
-): string[] {
+  signal?: AbortSignal,
+): Promise<string[]> {
   if (max <= 0) {
     return [];
   }
@@ -38,19 +39,20 @@ export function scanCwdFiles(
     return entry.name.startsWith(".") || SKIP_DIRS.has(entry.name);
   };
   const files: string[] = [];
-  for (const entry of globIterateSync("**/*", {
+  for await (const entry of globIterate("**/*", {
     cwd: root,
     nodir: true,
-    stat: true,
     withFileTypes: true,
+    signal,
     ignore: {
       ignored,
       childrenIgnored: (entry) => entry.isSymbolicLink() || ignored(entry),
     },
   })) {
+    signal?.throwIfAborted();
     if (entry.isSymbolicLink()) {
       try {
-        if (!statSync(entry.fullpath()).isFile()) {
+        if (!(await stat(entry.fullpath())).isFile()) {
           continue;
         }
       } catch {
@@ -62,6 +64,7 @@ export function scanCwdFiles(
       break;
     }
   }
+  signal?.throwIfAborted();
   return files.sort();
 }
 
@@ -74,13 +77,27 @@ export function filterFileMatches(
   query: string,
   limit = DEFAULT_FILE_MATCH_LIMIT,
 ): string[] {
+  if (limit <= 0) {
+    return [];
+  }
   const q = query.toLowerCase();
   if (!q) {
     return files.slice(0, limit);
   }
-  const pre = files.filter((f) => f.toLowerCase().startsWith(q));
-  const sub = files.filter(
-    (f) => !f.toLowerCase().startsWith(q) && f.toLowerCase().includes(q),
+  const prefixMatches: string[] = [];
+  const otherMatches: string[] = [];
+  for (const file of files) {
+    const name = file.toLowerCase();
+    if (name.startsWith(q)) {
+      prefixMatches.push(file);
+      if (prefixMatches.length >= limit) {
+        return prefixMatches;
+      }
+    } else if (otherMatches.length < limit && name.includes(q)) {
+      otherMatches.push(file);
+    }
+  }
+  return prefixMatches.concat(
+    otherMatches.slice(0, limit - prefixMatches.length),
   );
-  return [...pre, ...sub].slice(0, limit);
 }

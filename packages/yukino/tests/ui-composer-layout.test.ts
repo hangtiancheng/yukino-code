@@ -78,7 +78,7 @@ vi.mock("ink", async (importOriginal) => {
 
 vi.mock("@/utils/file-scan.js", async (importOriginal) => ({
   ...(await importOriginal<typeof FileScan>()),
-  scanCwdFiles: () => terminal.files,
+  scanCwdFiles: () => Promise.resolve(terminal.files),
 }));
 
 vi.mock("@/images/clipboard.js", () => ({ saveClipboardImage: vi.fn() }));
@@ -215,9 +215,9 @@ function press(text = "", overrides: Partial<Key> = {}) {
   });
 }
 
-function flushCwdScan() {
-  act(() => {
-    vi.runOnlyPendingTimers();
+async function flushCwdScan() {
+  await act(async () => {
+    await vi.runOnlyPendingTimersAsync();
   });
 }
 
@@ -402,11 +402,11 @@ describe("composer status borders", () => {
 });
 
 describe("composer completion rows", () => {
-  it("dismisses @ completion without deleting the draft or moving the caret", () => {
+  it("dismisses @ completion without deleting the draft or moving the caret", async () => {
     const ref = draftRef(["check @one"]);
     const onEscape = vi.fn();
     mount({ draftRef: ref, onEscape });
-    flushCwdScan();
+    await flushCwdScan();
     press("", { escape: true });
     expect(ref.current?.lines).toEqual(["check @one"]);
     expect(ref.current?.cursorCol).toBe(10);
@@ -417,20 +417,20 @@ describe("composer completion rows", () => {
     expect(ref.current?.lines).toEqual(["check @one!"]);
   });
 
-  it("completes the @ token at the caret and preserves the rest of the line", () => {
+  it("completes the @ token at the caret and preserves the rest of the line", async () => {
     const ref = draftRef(["check @one please"], 0, 10);
     mount({ draftRef: ref });
-    flushCwdScan();
+    await flushCwdScan();
     press("", { tab: true });
     expect(ref.current?.lines).toEqual(["check @one.ts please"]);
     expect(ref.current?.cursorCol).toBe(14);
   });
 
-  it("submits a dismissed @ mention unchanged", () => {
+  it("submits a dismissed @ mention unchanged", async () => {
     const ref = draftRef(["@one"]);
     const onSubmit = vi.fn();
     mount({ draftRef: ref, onSubmit });
-    flushCwdScan();
+    await flushCwdScan();
     press("", { escape: true });
     press("", { return: true });
     expect(onSubmit).toHaveBeenCalledWith("@one");
@@ -438,11 +438,11 @@ describe("composer completion rows", () => {
 
   it.each(["!", "!!"])(
     "submits %s shell input literally without @-mention completion",
-    (prefix) => {
+    async (prefix) => {
       const ref = draftRef([`${prefix} printf @one`]);
       const onSubmit = vi.fn();
       mount({ draftRef: ref, onSubmit });
-      flushCwdScan();
+      await flushCwdScan();
       press("", { return: true });
       expect(onSubmit).toHaveBeenCalledExactlyOnceWith(`${prefix} printf @one`);
       expect(ref.current?.lines).toEqual([""]);
@@ -541,7 +541,7 @@ describe("composer completion rows", () => {
     expect(output).toContain("…");
   });
 
-  it("paints a full-width selected @file row and aligns its arrow with slash rows", () => {
+  it("paints a full-width selected @file row and aligns its arrow with slash rows", async () => {
     chalk.level = 3;
     terminal.columns = 30;
     mount(
@@ -551,7 +551,7 @@ describe("composer completion rows", () => {
       },
       true,
     );
-    flushCwdScan();
+    await flushCwdScan();
     const output = lastTerminalFrame();
     const row =
       output.split("\n").find((line) => line.includes("@one.ts")) ?? "";
@@ -564,7 +564,7 @@ describe("composer completion rows", () => {
     expect(row).toContain("\x1b[49m");
   });
 
-  it("clips long @file suggestions to one row", () => {
+  it("clips long @file suggestions to one row", async () => {
     terminal.files = ["とても長いファイルパス/".repeat(8) + "file.ts"];
     terminal.columns = 20;
     mount(
@@ -574,7 +574,7 @@ describe("composer completion rows", () => {
       },
       true,
     );
-    flushCwdScan();
+    await flushCwdScan();
     const output = lastTerminalFrame();
     expect(output.split("\n")).toHaveLength(5);
     expect(output.split("\n").every((line) => visibleWidth(line) <= 20)).toBe(
@@ -614,11 +614,11 @@ describe("composer queue recall and visual navigation", () => {
 
   it.each(["/", "@"])(
     "keeps %s completion navigation ahead of the agents shortcut",
-    (text) => {
+    async (text) => {
       const ref = draftRef([text]);
       const onOpenAgents = vi.fn();
       mount({ draftRef: ref, commands, onOpenAgents, cwd: "/virtual" });
-      flushCwdScan();
+      await flushCwdScan();
       press("", { downArrow: true });
       expect(onOpenAgents).not.toHaveBeenCalled();
       press("", { escape: true });
@@ -818,11 +818,11 @@ describe("composer queue recall and visual navigation", () => {
     expect(onRecallQueuedMessage).not.toHaveBeenCalled();
   });
 
-  it("prioritizes @file completion over movement in multiline input", () => {
+  it("prioritizes @file completion over movement in multiline input", async () => {
     const ref = draftRef(["first", "@"], 1);
     const onRecallQueuedMessage = vi.fn(() => "queued");
     mount({ draftRef: ref, onRecallQueuedMessage });
-    flushCwdScan();
+    await flushCwdScan();
     press("", { upArrow: true });
     expect(ref.current?.cursorLine).toBe(1);
     expect(ref.current?.cursorCol).toBe(1);
@@ -1528,7 +1528,7 @@ describe("persistent composer drafts and input behavior", () => {
     expect(onSubmit).toHaveBeenCalledWith("x".repeat(1001));
   });
 
-  it("keeps Enter-to-complete separate from Enter-to-submit for slash and @file", () => {
+  it("keeps Enter-to-complete separate from Enter-to-submit for slash and @file", async () => {
     const ref = draftRef();
     const onSubmit = vi.fn();
     mount({ draftRef: ref, onSubmit, commands, cwd: "/virtual" });
@@ -1541,7 +1541,7 @@ describe("persistent composer drafts and input behavior", () => {
     expect(onSubmit).toHaveBeenLastCalledWith("/model");
     expect(ref.current).toEqual(draftRef().current);
     press("@");
-    flushCwdScan();
+    await flushCwdScan();
     press("", { return: true });
     expect(ref.current?.lines).toEqual(["@one.ts "]);
     expect(onSubmit).toHaveBeenCalledTimes(1);
@@ -1611,7 +1611,7 @@ describe("persistent composer drafts and input behavior", () => {
     },
   );
 
-  it("dismisses autocomplete before delegating Escape", () => {
+  it("dismisses autocomplete before delegating Escape", async () => {
     const onEscape = vi.fn();
     const ref = draftRef();
     mount({ draftRef: ref, commands, onEscape, cwd: "/virtual" });
@@ -1622,7 +1622,7 @@ describe("persistent composer drafts and input behavior", () => {
     expect(onEscape).toHaveBeenCalledTimes(1);
     unmount();
     mount({ draftRef: draftRef(["text @one"]), onEscape, cwd: "/virtual" });
-    flushCwdScan();
+    await flushCwdScan();
     press("", { escape: true });
     expect(onEscape).toHaveBeenCalledTimes(1);
   });

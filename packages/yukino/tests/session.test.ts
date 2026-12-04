@@ -71,6 +71,54 @@ function runtimeState(model = "model-A"): SessionRuntimeState {
   };
 }
 
+describe("incremental session snapshots", () => {
+  it("keeps tool IDs scoped to their branch and leaves failed writes unchanged", () => {
+    const manager = SessionManager.create(project());
+    const root = manager.append({ role: "user", content: "root" });
+    const args = { nested: { path: "original.ts" } };
+    const use = {
+      role: "assistant" as const,
+      content: "",
+      toolUses: [{ toolUseId: "call", toolName: "Read", arguments: args }],
+    };
+    const reply = {
+      role: "user" as const,
+      content: "",
+      toolResults: [{ toolUseId: "call", content: "done", isError: false }],
+    };
+    manager.append(use);
+    manager.append(reply);
+    const revision = manager.revision;
+    expect(() => manager.append(use)).toThrow("duplicate tool call");
+    expect(manager.revision).toBe(revision);
+    manager.selectActiveLeaf(root);
+    manager.append(use);
+    manager.append(reply);
+    args.nested.path = "mutated.ts";
+    manager.refresh();
+    expect(manager.getMessages()[1]?.toolUses?.[0].arguments).toEqual({
+      nested: { path: "original.ts" },
+    });
+    expect(SessionManager.open(manager.cwd, manager.id).getMessages()).toEqual(
+      manager.getMessages(),
+    );
+  });
+
+  it("invalidates cached snapshots and session summaries on a same-size replacement", () => {
+    const manager = SessionManager.create(project());
+    manager.append({ role: "user", content: "before" });
+    expect(listSessions(manager.cwd)[0]?.firstMessage).toBe("before");
+    const path = getSessionFilePath(manager.cwd, manager.id);
+    const original = readFileSync(path, "utf8");
+    const { atime, mtime } = statSync(path);
+    writeFileSync(path, original.replace("before", "after!"));
+    utimesSync(path, atime, mtime);
+    manager.refresh();
+    expect(manager.getMessages()[0]?.content).toBe("after!");
+    expect(listSessions(manager.cwd)[0]?.firstMessage).toBe("after!");
+  });
+});
+
 describe("immutable path runtime state", () => {
   it("preserves opaque model identifiers and human-readable provider names", () => {
     const manager = SessionManager.create(project(), { persist: false });

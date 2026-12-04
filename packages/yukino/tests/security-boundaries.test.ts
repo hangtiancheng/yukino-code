@@ -227,7 +227,7 @@ describe("team control and notification boundaries", () => {
   });
 });
 
-it("does not descend symlinked completion directories or cycles, retaining file links", () => {
+it("does not descend symlinked completion directories or cycles, retaining file links", async () => {
   const directory = cwd();
   const external = cwd();
   writeFileSync(join(external, "external-secret.txt"), "secret");
@@ -241,8 +241,11 @@ it("does not descend symlinked completion directories or cycles, retaining file 
   );
   mkdirSync(join(directory, "src"));
   writeFileSync(join(directory, "src", "normal.ts"), "normal");
-  expect(scanCwdFiles(directory)).toEqual(["file-link.txt", "src/normal.ts"]);
-  expect(scanCwdFiles(directory, 1)).toEqual(["file-link.txt"]);
+  expect(await scanCwdFiles(directory)).toEqual([
+    "file-link.txt",
+    "src/normal.ts",
+  ]);
+  expect(await scanCwdFiles(directory, 1)).toEqual(["file-link.txt"]);
   expect(readFileSync(join(external, "external-secret.txt"), "utf8")).toBe(
     "secret",
   );

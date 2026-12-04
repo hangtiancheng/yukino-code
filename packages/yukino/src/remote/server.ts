@@ -134,6 +134,7 @@ import {
   saveCompactBoundary,
   listSessions,
   listAllSessions,
+  listProjectSessions,
   getSessionFilePath,
   rebuildFromSession,
 } from "@/session/index.js";
@@ -322,6 +323,7 @@ export class RemoteServer {
     files: string[];
     scannedAt: number;
   } | null = null;
+  private fileScan: { key: string; promise: Promise<string[]> } | undefined;
   /** Last usage snapshot; feeds /status between runs. */
   private lastUsage = { inputTokens: 0, outputTokens: 0 };
 
@@ -668,7 +670,11 @@ export class RemoteServer {
           break;
         }
         case "file_complete_request": {
-          this.sendFileCompletions(ws, msg.data.requestId, msg.data.query);
+          await this.sendFileCompletions(
+            ws,
+            msg.data.requestId,
+            msg.data.query,
+          );
 
           break;
         }
@@ -946,7 +952,7 @@ export class RemoteServer {
         },
       });
       this.broadcast({ type: "clear", data: null });
-      for (const message of manager.getMessages()) {
+      for (const message of candidate.runtime.conv.getMessages()) {
         this.broadcast({
           type: message.role === "user" ? "replay_user" : "replay_assistant",
           data: { content: contentToText(message.content) },
@@ -2327,7 +2333,7 @@ export class RemoteServer {
       model: nextModel,
     });
     try {
-      const environment = detectEnvironment(handle.cwd);
+      const environment = await detectEnvironment(handle.cwd);
       environment.model = updated.model;
       const client = await createClient(
         updated,
@@ -2405,7 +2411,7 @@ export class RemoteServer {
       return;
     }
     try {
-      const environment = detectEnvironment(handle.cwd);
+      const environment = await detectEnvironment(handle.cwd);
       environment.model = provider.model;
       const client = await createClient(
         provider,
@@ -2783,11 +2789,11 @@ export class RemoteServer {
   }
 
   /** @-mention completion for the browser input (terminal dropdown parity). */
-  private sendFileCompletions(
+  private async sendFileCompletions(
     ws: WebSocket,
     requestId: string,
     query: string,
-  ): void {
+  ): Promise<void> {
     const root = this.agentHandle?.cwd ?? cwd();
     const cache = this.fileCache;
     let files: string[];
@@ -2797,12 +2803,37 @@ export class RemoteServer {
     ) {
       files = cache.files;
     } else {
-      files = scanCwdFiles(root);
-      this.fileCache = { key: root, files, scannedAt: Date.now() };
+      if (this.fileScan?.key !== root) {
+        this.fileScan = {
+          key: root,
+          promise: scanCwdFiles(
+            root,
+            undefined,
+            this.initializationController.signal,
+          ),
+        };
+      }
+      const scan = this.fileScan;
+      try {
+        files = await scan.promise;
+        if (this.fileScan === scan) {
+          this.fileCache = { key: root, files, scannedAt: Date.now() };
+        }
+      } finally {
+        if (this.fileScan === scan) {
+          this.fileScan = undefined;
+        }
+      }
     }
     this.send(ws, {
       type: "file_complete_response",
-      data: { requestId, matches: filterFileMatches(files, query) },
+      data: {
+        requestId,
+        matches:
+          root === (this.agentHandle?.cwd ?? cwd())
+            ? filterFileMatches(files, query)
+            : [],
+      },
     });
   }
 
@@ -3345,12 +3376,17 @@ export class RemoteServer {
     const handle = this.agentHandle;
     const command = parseSessionResumeCommand(args);
     if (command.action === "picker") {
-      const sessions = filterSessions(listAllSessions(), {
-        cwd: handle.cwd,
-        allProjects: command.allProjects,
-        includeArchived: command.includeArchived,
-        query: command.query,
-      });
+      const sessions = filterSessions(
+        command.allProjects
+          ? listAllSessions()
+          : listProjectSessions(handle.cwd),
+        {
+          cwd: handle.cwd,
+          allProjects: command.allProjects,
+          includeArchived: command.includeArchived,
+          query: command.query,
+        },
+      );
       if (sessions.length === 0) {
         this.broadcast({
           type: "system",
@@ -3382,11 +3418,12 @@ export class RemoteServer {
     }
 
     const cwd = canonicalPath(command.target.cwd ?? handle.cwd);
-    const sessions = listSessions(cwd);
     let targetId = command.target.id;
-    const idx = /^\d+$/.test(targetId) ? Number(targetId) : NaN;
-    if (!Number.isNaN(idx) && idx >= 1 && idx <= sessions.length) {
-      targetId = sessions[idx - 1].id;
+    if (/^\d+$/u.test(targetId)) {
+      const index = Number(targetId);
+      if (Number.isSafeInteger(index) && index >= 1) {
+        targetId = listSessions(cwd)[index - 1]?.id ?? targetId;
+      }
     }
 
     const controller = new AbortController();
@@ -3428,7 +3465,7 @@ export class RemoteServer {
       this.broadcast({
         type: "system",
         data: {
-          message: `Session ${manager.id} restored (${String(manager.getMessages().length)} messages).`,
+          message: `Session ${manager.id} restored (${String(this.agentHandle?.conv.len() ?? 0)} messages).`,
         },
       });
     } finally {

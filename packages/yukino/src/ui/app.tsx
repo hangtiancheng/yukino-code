@@ -377,8 +377,10 @@ export function App({
         ? getMaxOutputTokens(providers[0])
         : undefined,
   );
-  const conversationRef = useRef(new ConversationManager());
-  const sessionIdRef = useRef(sessionMod.newSessionId());
+  const [initialConversation] = useState(() => new ConversationManager());
+  const [initialSessionId] = useState(sessionMod.newSessionId);
+  const conversationRef = useRef(initialConversation);
+  const sessionIdRef = useRef(initialSessionId);
   const sessionManagerRef = useRef<SessionManager | null>(null);
   const environmentRef = useRef<RuntimeEnvironment | null>(null);
   const [treeOpen, setTreeOpen] = useState(false);
@@ -401,10 +403,14 @@ export function App({
   });
   const activeToolIdsRef = useRef(new Set<string>());
   const activeToolBatchStartedAtRef = useRef<number | null>(null);
-  const teamManagerRef = useRef(
-    new TeamManager(cwd, enableCoordinatorMode ?? false),
+  const [initialTeamManager] = useState(
+    () => new TeamManager(cwd, enableCoordinatorMode ?? false),
   );
-  const taskListRef = useRef(new TaskList(new TaskStore(sessionIdRef.current)));
+  const [initialTaskList] = useState(
+    () => new TaskList(new TaskStore(initialSessionId)),
+  );
+  const teamManagerRef = useRef(initialTeamManager);
+  const taskListRef = useRef(initialTaskList);
   const { tasks: todos, boardId } = useTaskProgress(
     taskListRef.current,
     teamManagerRef.current,
@@ -417,19 +423,18 @@ export function App({
     }),
   );
   const registryRef = useRef(toolRegistry);
-  const cmdRegistryRef = useRef(
-    (() => {
-      const registry = createCommandRegistry();
-      registry.register({
-        name: "provider",
-        type: "local_ui",
-        description: "Switch the active provider",
-        handler: () => "provider",
-      });
-      return registry;
-    })(),
-  );
-  const usageTrackerRef = useRef(new CommandUsageTracker());
+  const [initialCommands] = useState(() => {
+    const registry = createCommandRegistry();
+    registry.register({
+      name: "provider",
+      type: "local_ui",
+      description: "Switch the active provider",
+      handler: () => "provider",
+    });
+    return registry;
+  });
+  const cmdRegistryRef = useRef(initialCommands);
+  const [usageTracker] = useState(() => new CommandUsageTracker());
   const mcpManagerRef = useRef<MCPManager | null>(null);
   const hookEngineRef = useRef<HookEngine | null>(null);
   const skillCatalogRef = useRef<SkillCatalog | null>(null);
@@ -610,6 +615,14 @@ export function App({
   });
   const [resumeDialogActive, setResumeDialogActive] = useState(false);
   const initialResumeHandledRef = useRef(false);
+  const resumeBeforeInitialization = useRef(
+    typeof resume === "string" &&
+      invocationOptions.provider === undefined &&
+      invocationOptions.model === undefined &&
+      invocationOptions.thinking === undefined &&
+      !invocationOptions.trustProject &&
+      !invocationOptions.name,
+  );
   const [permissionRequest, setPermissionRequest] =
     useState<PermissionRequest | null>(null);
   const [askRequest, setAskRequest] = useState<Question[] | null>(null);
@@ -1227,6 +1240,7 @@ export function App({
   useEffect(() => {
     if (
       appState === "chat" &&
+      !resumeBeforeInitialization.current &&
       !clientRef.current &&
       !clientInitializationRef.current &&
       !(
@@ -1279,7 +1293,7 @@ export function App({
     const previousProvider = selectedProviderRef.current;
     void (async () => {
       try {
-        const environment = detectEnvironment(cwd, {
+        const environment = await detectEnvironment(cwd, {
           skipGit: environmentRef.current?.project.trusted !== true,
         });
         environment.model = provider.model;
@@ -1349,7 +1363,7 @@ export function App({
     });
     setProviderSwitching(true);
     try {
-      const environment = detectEnvironment(cwd, {
+      const environment = await detectEnvironment(cwd, {
         skipGit: environmentRef.current?.project.trusted !== true,
       });
       environment.model = updated.model;
@@ -2043,7 +2057,7 @@ export function App({
             followUpResetRef.current();
             setPlanApprovalActive(false);
             await initClient(selectedProviderRef.current, manager);
-            const restored = manager.getMessages();
+            const restored = conversationRef.current.getMessages();
             resetSubagents();
             setResumeDialogActive(false);
             setResumeSessions([]);
@@ -2771,7 +2785,9 @@ export function App({
         throw new Error("Failed to rebuild session environment.");
       }
       resetSubagents();
-      setMessages(transcriptFromRestored(manager.getMessages()));
+      setMessages(
+        transcriptFromRestored(conversationRef.current.getMessages()),
+      );
       setTranscriptRevision((revision) => revision + 1);
       if (result.input) {
         insertInputTextRef.current?.(result.input);
@@ -3062,11 +3078,21 @@ export function App({
       return;
     }
     initialResumeHandledRef.current = true;
-    void handleSlashCommand(resume === true ? "/resume" : `/resume ${resume}`);
+    void handleSlashCommand(
+      resume === true ? "/resume" : `/resume ${resume}`,
+    ).then(() => {
+      if (!resumeBeforeInitialization.current) {
+        return;
+      }
+      resumeBeforeInitialization.current = false;
+      if (!clientRef.current && !exitingRef.current) {
+        void initClient(selectedProviderRef.current).catch(() => undefined);
+      }
+    });
   }, [appState, resume]);
 
   const handleLogin = async (input: ProviderConfig): Promise<void> => {
-    const environment = detectEnvironment(cwd, {
+    const environment = await detectEnvironment(cwd, {
       skipGit: environmentRef.current?.project.trusted !== true,
     });
     environment.model = input.model;
@@ -3272,7 +3298,7 @@ export function App({
                       );
                       const provider =
                         available[(index + 1) % available.length];
-                      const env = detectEnvironment(cwd, {
+                      const env = await detectEnvironment(cwd, {
                         skipGit: !environment.project.trusted,
                       });
                       env.model = provider.model;
@@ -3571,7 +3597,7 @@ export function App({
                       setAgentsDialogOpen(true);
                     }
                   : undefined,
-              usageTracker: usageTrackerRef.current,
+              usageTracker,
               inputState: error
                 ? "error"
                 : isStreaming ||

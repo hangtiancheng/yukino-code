@@ -159,3 +159,5 @@ export const MCP_COMMAND_HELP = [
 ].join("\n");
 export const MCP_BASE64_PATTERN =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u;
+
+export const MCP_CONNECT_CONCURRENCY = 4;
