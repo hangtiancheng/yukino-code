@@ -1703,18 +1703,48 @@ test("terminal height can be resized by pointer and keyboard", async ({
   await expect.poll(height).toBeLessThan(remembered + 6);
 });
 
-test("Streamdown keeps fenced code controls aligned and long lines inside the chat", async ({
+test("Streamdown keeps compact typography and scrollable code during and after streaming", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 640, height: 760 });
   await bootstrap(page);
   const command = `printf '%s\\n' "${"long-command-".repeat(12)}"`;
+  const reply = [
+    "# Project setup",
+    "Run this command from the `project` directory.",
+    "## Before running",
+    "- Check your current directory.",
+    "- Review the output.",
+    "| Check | Result |\n| --- | --- |\n| Directory | Ready |",
+    `\`\`\`bash\n${command}\n\`\`\``,
+  ].join("\n\n");
   await page.evaluate((text) => {
     window.__emit({ type: "run_state", data: { streaming: true } });
     window.__emit({ type: "stream_text", data: { text } });
+  }, reply);
+
+  const heading = page.getByRole("heading", { name: "Project setup" });
+  const paragraph = page.getByText("Run this command from the", {
+    exact: false,
+  });
+  await expect(heading).toHaveCSS("font-size", "18px");
+  await expect(paragraph).toHaveCSS("font-size", "14px");
+
+  await page.evaluate(() => {
     window.__emit({ type: "turn_complete" });
     window.__emit({ type: "run_state", data: { streaming: false } });
-  }, `Run this command:\n\n\`\`\`bash\n${command}\n\`\`\``);
+  });
+  await expect(page.getByRole("button", { name: "Copy reply" })).toBeVisible();
+  await expect(heading).toHaveCSS("font-size", "18px");
+  await expect(paragraph).toHaveCSS("font-size", "14px");
+  await expect(page.getByRole("heading", { name: "Before running" })).toHaveCSS(
+    "font-size",
+    "16px",
+  );
+  await expect(page.getByRole("cell", { name: "Directory" })).toHaveCSS(
+    "font-size",
+    "13px",
+  );
 
   const block = page.locator('[data-streamdown="code-block"]');
   const header = block.locator('[data-streamdown="code-block-header"]');
@@ -1722,6 +1752,7 @@ test("Streamdown keeps fenced code controls aligned and long lines inside the ch
   const actions = block.locator('[data-streamdown="code-block-actions"]');
   await expect(header.getByText("bash", { exact: true })).toBeVisible();
   await expect(block).toHaveCSS("padding-left", "8px");
+  await expect(body).toHaveCSS("font-size", "13px");
   await expect(body).toContainText(command);
   await expect(body.locator('span[style*="--sdm-c"]').first()).toBeVisible();
   await expect(

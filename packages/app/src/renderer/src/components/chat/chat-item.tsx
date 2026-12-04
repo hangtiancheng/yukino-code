@@ -13,11 +13,7 @@ import {
   MarkerIcon,
   MarkerContent,
 } from "@renderer/components/ui/marker";
-import {
-  Message,
-  MessageAvatar,
-  MessageContent,
-} from "@renderer/components/ui/message";
+import { Message, MessageContent } from "@renderer/components/ui/message";
 import { Spinner } from "@renderer/components/ui/spinner";
 import {
   Trace,
@@ -30,13 +26,7 @@ import {
 import type { ChatItem } from "@renderer/lib/chat-state";
 import { usePreferences } from "@renderer/lib/preferences";
 import type { PermissionResponse } from "@shared/ipc-types";
-import {
-  AlertTriangleIcon,
-  SnowflakeIcon,
-  CopyIcon,
-  InfoIcon,
-  UserIcon,
-} from "lucide-react";
+import { AlertTriangleIcon, CopyIcon, InfoIcon } from "lucide-react";
 import { memo } from "react";
 import { toast } from "sonner";
 
@@ -54,11 +44,8 @@ function AssistantRow({
   const thinkingActive = streaming && !text;
   const { display } = usePreferences();
   return (
-    <Message>
-      <MessageAvatar className="bg-accent text-accent-foreground self-start rounded-lg">
-        <SnowflakeIcon className="size-4" />
-      </MessageAvatar>
-      <MessageContent className="min-w-0 gap-2">
+    <Message role="group" aria-label="Yukino">
+      <MessageContent className="gap-1.5">
         {thinking && display.show_thinking ? (
           <Trace>
             <TraceCollapsible>
@@ -78,13 +65,7 @@ function AssistantRow({
             </TraceCollapsible>
           </Trace>
         ) : null}
-        {text ? (
-          <Bubble variant="ghost">
-            <BubbleContent className="w-full">
-              <Markdown text={text} streaming={streaming} />
-            </BubbleContent>
-          </Bubble>
-        ) : null}
+        {text ? <Markdown text={text} streaming={streaming} /> : null}
         {streaming && !text && !thinking ? (
           <span className="text-muted-foreground flex items-center gap-2 text-sm">
             <Spinner />
@@ -92,7 +73,7 @@ function AssistantRow({
         ) : null}
         {text && !streaming ? (
           <Button
-            className="text-muted-foreground hover:text-accent-foreground focus-visible:text-accent-foreground self-start opacity-55 hover:opacity-100 focus-visible:opacity-100"
+            className="text-muted-foreground hover:text-accent-foreground self-start"
             size="icon-sm"
             variant="ghost"
             aria-label="Copy reply"
@@ -117,20 +98,11 @@ function AssistantRow({
 }
 
 function UserRow({ text }: { text: string }): React.JSX.Element {
-  // align="end" flips the row (flex-row-reverse), so the first DOM child sits
-  // at the far right — avatar goes first to land on the right edge.
   return (
-    <Message align="end">
-      <MessageAvatar className="bg-muted text-muted-foreground rounded-lg">
-        <UserIcon className="size-4" />
-      </MessageAvatar>
+    <Message align="end" role="group" aria-label="You">
       <MessageContent>
-        <Bubble
-          variant="secondary"
-          align="end"
-          className="*:data-[slot=bubble-content]:bg-accent"
-        >
-          <BubbleContent className="rounded-br-sm whitespace-pre-wrap">
+        <Bubble variant="muted" align="end">
+          <BubbleContent className="rounded-2xl px-3.5 leading-[1.55] wrap-anywhere whitespace-pre-wrap">
             {text}
           </BubbleContent>
         </Bubble>
@@ -162,8 +134,6 @@ export const ChatItemRow = memo(function ChatItemRow({
       );
 
     case "tool":
-      // No avatar for tool calls; ChatArea indents the row under the
-      // assistant content column and keeps consecutive calls tight.
       return <ToolCard item={item} />;
 
     case "system":

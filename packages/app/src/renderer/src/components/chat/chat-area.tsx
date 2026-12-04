@@ -1,6 +1,5 @@
 // Virtualized chat surface built on @tanstack/react-virtual. The scroll
-// viewport spans the full width of the chat column so the scrollbar sits at
-// the app's right edge; rows are centered in a max-w-4xl column inside.
+// viewport spans the chat pane while rows share the composer's reading width.
 // Auto-scroll sticks to the bottom while the user hasn't scrolled away, so
 // streaming output keeps the view pinned without fighting the user.
 
@@ -23,15 +22,14 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 /** Distance from the bottom (px) that still counts as "following". */
 const STICK_THRESHOLD = 32;
 
-/** Vertical rhythm per row; consecutive tool calls stay visually tight. */
 function rowSpacing(item: ChatItem, prev: ChatItem | null): string {
   if (item.kind === "tool") {
-    return prev?.kind === "tool" ? "pb-0.5" : "pt-2 pb-0.5";
+    return prev?.kind === "tool" ? "pb-0.5" : "pt-1.5 pb-0.5";
   }
-  if (prev?.kind === "tool") {
-    return "pt-2 pb-1";
+  if (item.kind === "user") {
+    return "pt-4 pb-2";
   }
-  return "py-1";
+  return item.kind === "assistant" ? "py-2" : "py-1";
 }
 
 function StreamingIndicator({
@@ -40,7 +38,7 @@ function StreamingIndicator({
   subagents: number;
 }): React.JSX.Element {
   return (
-    <div className="text-muted-foreground flex items-center gap-2 px-5 py-2 text-xs">
+    <div className="text-muted-foreground flex items-center gap-2 py-2 text-xs">
       <Spinner />
       {subagents > 0 ? `${subagents} agents running` : "Running…"}
     </div>
@@ -122,7 +120,7 @@ export function ChatArea({
         aria-label="Conversation messages"
         className="min-h-0 flex-1 scrollbar-thin overflow-y-auto overscroll-contain"
       >
-        <div className="relative w-full" style={{ height: totalSize + 32 }}>
+        <div className="relative w-full" style={{ height: totalSize + 12 }}>
           {virtualizer.getVirtualItems().map((vrow) => {
             const isIndicator = showIndicator && vrow.index === items.length;
             const item = isIndicator ? null : items[vrow.index];
@@ -137,21 +135,13 @@ export function ChatArea({
                 style={{ transform: `translateY(${vrow.start}px)` }}
               >
                 <div
-                  className="mx-auto w-full max-w-4xl"
+                  className="conversation-column"
                   style={{ paddingBlock: display.output_padding * 4 }}
                 >
                   {isIndicator ? (
                     <StreamingIndicator subagents={activeSubagents} />
                   ) : item ? (
-                    <div
-                      className={cn(
-                        "px-5",
-                        // Tool rows have no avatar; indent them under the
-                        // assistant content column (avatar 32px + gap 8px).
-                        item.kind === "tool" ? "pl-15" : "",
-                        rowSpacing(item, prev),
-                      )}
-                    >
+                    <div className={rowSpacing(item, prev)}>
                       <ChatItemRow
                         item={item}
                         onRespondPermission={onRespondPermission}

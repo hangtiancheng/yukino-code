@@ -107,25 +107,20 @@ export function CommandPalette({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex max-h-[calc(100dvh-64px)] w-[min(600px,calc(100vw-32px))] flex-col gap-0 overflow-hidden p-0 shadow-[var(--dialog-shadow)] sm:max-w-xl"
+        className="flex max-h-[calc(100dvh-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
         showCloseButton={false}
       >
         <DialogTitle className="sr-only">Command center</DialogTitle>
         <DialogDescription className="sr-only">
           Search actions, commands, and skills
         </DialogDescription>
-        <Command
-          label="Command center"
-          loop
-          vimBindings={false}
-          className="[&_[cmdk-item][data-selected=true]]:bg-accent [&_[cmdk-item][data-selected=true]]:text-accent-foreground [&_[cmdk-item]_kbd]:text-muted-foreground **:data-[slot=command-input-wrapper]:border-border h-auto max-h-[calc(100dvh-64px)] min-h-0 min-w-0 p-1.5 **:data-[slot=command-input-wrapper]:shrink-0 **:data-[slot=command-input-wrapper]:border-b **:data-[slot=command-input-wrapper]:px-2 **:data-[slot=command-input-wrapper]:pt-2 **:data-[slot=command-input-wrapper]:pb-3 **:data-[slot=input-group]:h-10! **:data-[slot=input-group]:min-h-10 **:data-[slot=input-group]:flex-nowrap [&_[cmdk-item]_kbd]:ml-auto [&_[cmdk-item]_kbd]:text-[10px] [&_[cmdk-item]>svg]:shrink-0 **:[[cmdk-input]]:block **:[[cmdk-input]]:h-full **:[[cmdk-input]]:w-full **:[[cmdk-input]]:min-w-0 **:[[cmdk-input]]:flex-1 **:[[cmdk-input]]:bg-transparent **:[[cmdk-input]]:pr-3 **:[[cmdk-input]]:text-sm **:[[cmdk-input]]:outline-none **:[[cmdk-item]]:min-h-10 **:[[cmdk-item]]:px-3 **:[[cmdk-item]]:py-2.5"
-        >
+        <Command label="Command center" loop vimBindings={false}>
           <CommandInput
             placeholder="Search actions, commands, and skills…"
             autoFocus
             aria-label="Search actions, commands, and skills"
           />
-          <CommandList className="max-h-[min(440px,55dvh)] min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5">
+          <CommandList className="max-h-[min(440px,55dvh)]">
             <CommandEmpty>
               {connected && commands.isPending
                 ? "Loading…"
@@ -148,7 +143,9 @@ export function CommandPalette({
                     <Icon />
                     <span className="min-w-0 flex-1 truncate">{name}</span>
                     {keys ? (
-                      <Kbd aria-hidden="true">{shortcutLabel(id)}</Kbd>
+                      <Kbd aria-hidden="true" className="text-[11px]">
+                        {shortcutLabel(id)}
+                      </Kbd>
                     ) : (
                       <ArrowUpRightIcon className="ml-auto" />
                     )}
@@ -202,7 +199,7 @@ export function CommandPalette({
                       <TerminalIcon />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.75">
                         <span className="truncate">/{command.name}</span>
-                        <small className="text-muted-foreground block truncate text-[10px]">
+                        <small className="text-muted-foreground block truncate text-[11px]">
                           {command.description}
                         </small>
                       </span>
@@ -212,10 +209,16 @@ export function CommandPalette({
               </CommandGroup>
             ))}
           </CommandList>
-          <div className="border-border bg-background text-muted-foreground flex shrink-0 gap-4 border-t px-5 py-2.75 text-[10px]">
-            <span>↑ ↓ to select</span>
-            <span>↵ to open</span>
-            <span className="ml-auto">esc to close</span>
+          <div className="border-border/70 bg-surface text-muted-foreground flex shrink-0 items-center gap-3 border-t px-4 py-2 text-[11px]">
+            <span>
+              <Kbd>↑ ↓</Kbd> Select
+            </span>
+            <span>
+              <Kbd>↵</Kbd> Open
+            </span>
+            <span className="ml-auto">
+              <Kbd>Esc</Kbd> Close
+            </span>
           </div>
         </Command>
       </DialogContent>

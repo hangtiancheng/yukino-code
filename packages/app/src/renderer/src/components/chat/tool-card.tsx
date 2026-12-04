@@ -79,7 +79,7 @@ export function ToolCard({ item }: { item: ToolItem }): React.JSX.Element {
   return (
     <div>
       <TraceCollapsible open={open} onOpenChange={setExpanded}>
-        <TraceCollapsibleTrigger className="border-border bg-muted/40 hover:bg-muted w-full max-w-full rounded-lg border px-2.5 py-2">
+        <TraceCollapsibleTrigger className="border-border/70 bg-surface hover:bg-accent/65 w-full max-w-full rounded-lg border px-2.5 py-1.5">
           <TraceLine status={status} className="w-full">
             <TraceIcon>
               {item.running ? (
@@ -107,16 +107,16 @@ export function ToolCard({ item }: { item: ToolItem }): React.JSX.Element {
         <TraceCollapsibleContent className="font-mono text-xs leading-relaxed">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1">
-              <span className="text-muted-foreground flex items-center gap-1.5 font-sans text-[11px] font-medium tracking-wide uppercase">
+              <span className="text-muted-foreground flex items-center gap-1.5 font-sans text-xs font-medium">
                 <FileTextIcon className="size-3" /> Arguments
               </span>
-              <pre className="bg-muted/60 max-h-52 overflow-auto rounded-md p-3 wrap-break-word whitespace-pre-wrap">
+              <pre className="bg-surface max-h-52 overflow-auto rounded-lg p-3 wrap-break-word whitespace-pre-wrap">
                 {formattedArgs}
               </pre>
             </div>
             {item.output !== null ? (
               <div className="flex flex-col gap-1">
-                <span className="text-muted-foreground flex items-center gap-1.5 font-sans text-[11px] font-medium tracking-wide uppercase">
+                <span className="text-muted-foreground flex items-center gap-1.5 font-sans text-xs font-medium">
                   {item.isError ? (
                     <XIcon className="text-destructive size-3" />
                   ) : (
@@ -131,7 +131,7 @@ export function ToolCard({ item }: { item: ToolItem }): React.JSX.Element {
                 </span>
                 <pre
                   className={cn(
-                    "bg-muted/60 max-h-64 overflow-auto rounded-md p-3 wrap-break-word whitespace-pre-wrap",
+                    "bg-surface max-h-64 overflow-auto rounded-lg p-3 wrap-break-word whitespace-pre-wrap",
                     item.isError && "text-destructive",
                   )}
                 >

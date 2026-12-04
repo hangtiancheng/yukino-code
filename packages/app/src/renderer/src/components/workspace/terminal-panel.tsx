@@ -168,7 +168,7 @@ function TerminalSession({
       aria-label="Terminal"
       className="bg-muted flex h-full min-h-0 flex-col"
     >
-      <div className="border-border/60 flex h-8 shrink-0 items-center gap-2 border-b px-2.5">
+      <div className="border-border/70 bg-surface flex h-8 shrink-0 items-center gap-2 border-b px-3">
         <TerminalIcon className="text-accent-foreground size-3.5 shrink-0" />
         <h3 className="text-xs font-medium">Terminal</h3>
         {status ? (

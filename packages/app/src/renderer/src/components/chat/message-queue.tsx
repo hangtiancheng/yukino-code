@@ -29,7 +29,10 @@ export const MessageQueue = memo(function MessageQueue({
     }
   };
   return (
-    <details className="bg-muted/45 mb-2.5 rounded-xl border" open>
+    <details
+      className="border-border/75 bg-surface mb-2.5 rounded-xl border"
+      open
+    >
       <summary className="text-muted-foreground flex cursor-pointer items-center gap-2 px-3 py-2 text-xs select-none">
         <ListOrderedIcon className="text-accent-foreground size-3.5" />
         {entries.length} queued {entries.length === 1 ? "message" : "messages"}

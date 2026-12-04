@@ -193,7 +193,7 @@ export const Composer = memo(function Composer({
           ))}
         </div>
       ) : null}
-      <div className="flex items-end gap-2 px-3 pt-3">
+      <div className="flex items-end gap-2 px-3 pt-2.5">
         {query !== null && matches.length > 0 ? (
           <div
             role="listbox"
@@ -252,7 +252,7 @@ export const Composer = memo(function Composer({
                 : "Describe a task, or use / for skills…"
           }
           disabled={disabled}
-          className="max-h-52 min-h-14 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 text-[13px] leading-[1.8] shadow-none focus-visible:ring-0 md:text-[13px] dark:bg-transparent"
+          className="max-h-52 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 text-sm leading-5.5 shadow-none focus-visible:ring-0 md:text-sm dark:bg-transparent"
           onChange={(event) => {
             const textarea = event.currentTarget;
             textarea.style.height = "auto";
@@ -336,7 +336,7 @@ export const Composer = memo(function Composer({
           }}
         />
       </div>
-      <div className="flex items-center gap-0.75 px-2.5 pt-1.25 pb-2.5">
+      <div className="flex items-center gap-1 px-2.5 py-1.5">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -352,7 +352,6 @@ export const Composer = memo(function Composer({
         >
           <PaperclipIcon />
         </Button>
-        <span className="bg-border mx-1.25 h-3.5 w-px" />
         {streaming && (hasText || attachments.length > 0) ? (
           <ChoiceSelect
             label="Message delivery"
@@ -367,7 +366,7 @@ export const Composer = memo(function Composer({
           />
         ) : (
           <button
-            className="text-muted-foreground hover:bg-muted hover:text-accent-foreground flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1.25 text-[11px]"
+            className="text-muted-foreground hover:bg-muted hover:text-accent-foreground mr-auto flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-xs"
             onClick={onOpenSettings}
             disabled={streaming}
             title={model}
@@ -381,6 +380,7 @@ export const Composer = memo(function Composer({
           <Button
             size="icon-sm"
             variant="secondary"
+            className="rounded-full"
             onClick={onAbort}
             title="Stop task"
             aria-label="Stop task"
@@ -394,13 +394,13 @@ export const Composer = memo(function Composer({
           disabled={
             disabled || pastingImage || (!hasText && !attachments.length)
           }
-          className="h-7.25 rounded-[8px] text-[11px]"
+          className="h-7 rounded-full px-2.5 text-xs"
         >
           {streaming ? (delivery === "steer" ? "Steer" : "Follow up") : "Send"}
           <ArrowUpIcon className="size-3.5" />
         </Button>
       </div>
-      <div className="border-border bg-muted/50 text-muted-foreground flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-b-[13px] border-t px-3 py-1.5 text-[11px]">
+      <div className="border-border/65 text-muted-foreground mx-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t px-0.5 py-1 text-[11px]">
         <ChoiceSelect
           label="Agent permission mode"
           value={

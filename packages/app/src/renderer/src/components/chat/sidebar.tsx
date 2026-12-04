@@ -148,8 +148,8 @@ export const Sidebar = memo(function Sidebar({
       aria-hidden={!open}
       inert={!open}
     >
-      <div className="flex min-h-14 items-center gap-2 border-b px-3.5">
-        <h2 className="text-sm font-semibold">Sessions</h2>
+      <div className="flex h-12 shrink-0 items-center gap-2 px-3.5">
+        <h2 className="text-sm font-semibold tracking-tight">Sessions</h2>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -162,9 +162,9 @@ export const Sidebar = memo(function Sidebar({
           <PanelLeftIcon />
         </Button>
       </div>
-      <div className="px-3.5 pt-4 pb-4">
+      <div className="px-3.5 pt-1 pb-4">
         <Button
-          className="h-9 w-full justify-start rounded-lg"
+          className="h-8.5 w-full justify-start rounded-xl px-3"
           disabled={!canStartNewSession}
           onClick={onNewSession}
           aria-keyshortcuts={shortcutKeys("newSession")}
@@ -193,10 +193,10 @@ export const Sidebar = memo(function Sidebar({
           ]}
         />
       </div>
-      <div className="text-muted-foreground bg-card mx-3.5 mt-2 mb-2 flex items-center gap-1.5 rounded-lg border px-2">
+      <div className="border-border/75 text-muted-foreground bg-surface focus-within:border-ring/60 mx-3.5 mt-2 mb-2 flex items-center gap-1.5 rounded-xl border px-2.5">
         <SearchIcon className="size-3.25 shrink-0" />
         <Input
-          className="placeholder:text-muted-foreground h-6.75 min-w-0 rounded-[5px] border-0 bg-transparent p-1 text-[11px] shadow-none focus-visible:shadow-[0_0_0_2px_var(--ring)] focus-visible:ring-0 focus-visible:outline-none md:text-[11px] dark:bg-transparent"
+          className="placeholder:text-muted-foreground h-7.5 min-w-0 border-0 bg-transparent px-1 py-0 text-xs shadow-none focus-visible:ring-0 focus-visible:outline-none md:text-xs"
           aria-label="Search sessions"
           placeholder="Search sessions…"
           value={search}
@@ -240,11 +240,7 @@ export const Sidebar = memo(function Sidebar({
                       <li key={`${session.projectKey}/${session.id}`}>
                         <button
                           type="button"
-                          className={cn(
-                            "session-row",
-                            active &&
-                              "bg-accent text-accent-foreground hover:bg-accent",
-                          )}
+                          className="session-row"
                           aria-current={active ? "page" : undefined}
                           disabled={disabled}
                           onClick={() => {
@@ -261,7 +257,7 @@ export const Sidebar = memo(function Sidebar({
                             )}
                           />
                           <span className="min-w-0 flex-1">
-                            <strong className="block truncate text-xs font-medium">
+                            <strong className="block truncate text-[13px] font-medium">
                               {session.firstMessage || "New session"}
                             </strong>
                             <small className="text-muted-foreground block truncate pt-1 text-[11px]">

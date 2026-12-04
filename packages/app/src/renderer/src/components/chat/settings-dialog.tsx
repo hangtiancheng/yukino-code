@@ -25,6 +25,9 @@ import {
   SunIcon,
   MoonIcon,
   MonitorIcon,
+  Settings2Icon,
+  FileCogIcon,
+  ScrollTextIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -41,7 +44,7 @@ function Section({
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-xs font-semibold">{title}</h3>
+        <h3 className="text-sm font-semibold">{title}</h3>
         {action}
       </div>
       {children}
@@ -172,74 +175,55 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(800px,calc(100dvh-48px))] flex-col gap-5 overflow-hidden p-6 sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[min(800px,calc(100dvh-48px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
+        <DialogHeader className="border-border/70 flex-row items-center gap-3 border-b px-4 py-3 sm:px-6">
+          <span
+            className="bg-accent text-accent-foreground grid size-8 shrink-0 place-items-center rounded-lg"
+            aria-hidden="true"
+          >
+            <Settings2Icon className="size-4" />
+          </span>
           <DialogTitle>Settings</DialogTitle>
-          <DialogDescription className="text-xs">
-            Catppuccin appearance, models, tools and agent preferences.
+          <DialogDescription className="sr-only">
+            Manage appearance, agent preferences and model providers.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pr-1 pb-1">
+        <div className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
           <Section title="Appearance">
-            <div className="border-border bg-muted/60 flex min-w-0 items-center gap-3 rounded-xl border p-3">
-              <span className="bg-accent text-accent-foreground grid size-10 shrink-0 place-items-center rounded-lg">
+            <div className="border-border/75 bg-surface flex min-w-0 flex-wrap items-center gap-3 rounded-xl border p-3">
+              <span
+                className="bg-accent text-accent-foreground grid size-8 shrink-0 place-items-center rounded-lg"
+                aria-hidden="true"
+              >
                 {themeMode === "system" ? (
-                  <MonitorIcon className="size-5" />
+                  <MonitorIcon className="size-4" />
                 ) : themeMode === "dark" ? (
-                  <MoonIcon className="size-5" />
+                  <MoonIcon className="size-4" />
                 ) : (
-                  <SunIcon className="size-5" />
+                  <SunIcon className="size-4" />
                 )}
               </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium">
-                  {themeMode === "system"
-                    ? "Follow system"
-                    : themeMode === "dark"
-                      ? "Catppuccin Mocha"
-                      : "Catppuccin Latte"}
-                </p>
-                <p className="text-muted-foreground mt-1 text-[11px]">
-                  Soft colors. A focused workspace.
+              <div className="min-w-24 flex-1">
+                <p className="text-[13px] font-medium">Theme</p>
+                <p className="text-muted-foreground text-xs">
+                  Catppuccin Latte and Mocha
                 </p>
               </div>
-              <div aria-hidden="true" className="flex shrink-0 -space-x-1">
-                {[
-                  "bg-ctp-mauve",
-                  "bg-ctp-pink",
-                  "bg-ctp-blue",
-                  "bg-ctp-teal",
-                  "bg-ctp-peach",
-                ].map((color) => (
-                  <span
-                    key={color}
-                    className={`border-muted size-3.5 rounded-full border-2 ${color}`}
-                  />
-                ))}
-              </div>
+              <ChoiceSelect
+                label="Theme"
+                disabled={streaming || busy}
+                value={themeMode}
+                onValueChange={onThemeMode}
+                options={[
+                  { value: "system", label: "System" },
+                  { value: "light", label: "Latte · Light" },
+                  { value: "dark", label: "Mocha · Dark" },
+                ]}
+                className="bg-card min-w-28"
+              />
             </div>
-            <ChoiceSelect
-              label="Theme"
-              disabled={streaming || busy}
-              value={themeMode}
-              onValueChange={onThemeMode}
-              options={[
-                { value: "system", label: "System" },
-                { value: "light", label: "Latte · Light" },
-                { value: "dark", label: "Mocha · Dark" },
-              ]}
-              className="w-full"
-            />
           </Section>
-          <Separator />
-          {settings ? (
-            <AgentPreferences
-              settings={settings}
-              disabled={streaming || busy}
-              onChange={setSettings}
-            />
-          ) : null}
           {error ? (
             <p role="alert" className="text-destructive py-6 text-sm">
               {error}
@@ -302,8 +286,8 @@ export function SettingsDialog({
                         className={cn(
                           "border-border flex min-w-0 items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-sm transition-colors",
                           active
-                            ? "border-ring/40 bg-secondary disabled:opacity-100"
-                            : "hover:bg-accent/50 disabled:opacity-60",
+                            ? "border-ring/30 bg-accent/60 disabled:opacity-100"
+                            : "bg-surface hover:bg-accent/50 disabled:opacity-60",
                         )}
                       >
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -336,6 +320,7 @@ export function SettingsDialog({
                   <Section title="Model">
                     <div className="flex gap-2">
                       <Input
+                        aria-label="Model ID"
                         value={modelDraft}
                         disabled={busy}
                         onChange={(event) => {
@@ -350,7 +335,6 @@ export function SettingsDialog({
                         className="flex-1 font-mono text-xs"
                       />
                       <Button
-                        size="sm"
                         variant="secondary"
                         disabled={
                           busy ||
@@ -465,8 +449,15 @@ export function SettingsDialog({
               ) : null}
             </fieldset>
           )}
+          {settings ? (
+            <AgentPreferences
+              settings={settings}
+              disabled={streaming || busy}
+              onChange={setSettings}
+            />
+          ) : null}
         </div>
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t pt-4">
+        <div className="border-border/70 bg-surface flex shrink-0 items-center justify-between gap-2 border-t px-4 py-3 sm:px-6">
           <Button
             variant="outline"
             size="sm"
@@ -476,7 +467,7 @@ export function SettingsDialog({
               });
             }}
           >
-            Open config
+            <FileCogIcon /> Open config
           </Button>
           <Button
             variant="ghost"
@@ -487,7 +478,7 @@ export function SettingsDialog({
               });
             }}
           >
-            Open logs
+            <ScrollTextIcon /> Open logs
           </Button>
         </div>
       </DialogContent>

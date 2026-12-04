@@ -18,6 +18,14 @@ import {
 } from "lucide-react";
 import { memo } from "react";
 
+const sessionStatuses = {
+  ready: { label: "Ready", dot: "bg-success" },
+  opening: { label: "Opening…", dot: "animate-status-pulse bg-primary" },
+  working: { label: "Working…", dot: "animate-status-pulse bg-primary" },
+  awaiting: { label: "Awaiting your response", dot: "bg-warning" },
+  disconnected: { label: "Not connected", dot: "bg-warning" },
+};
+
 export const Header = memo(function Header({
   init,
   sidebarOpen,
@@ -31,6 +39,7 @@ export const Header = memo(function Header({
   onOpenRuntime,
   onOpenCommands,
   sessionTitle,
+  sessionStatus,
 }: {
   init: InitState | null;
   sidebarOpen: boolean;
@@ -44,10 +53,12 @@ export const Header = memo(function Header({
   onOpenRuntime: () => void;
   onOpenCommands: () => void;
   sessionTitle: string;
+  sessionStatus: keyof typeof sessionStatuses;
 }): React.JSX.Element {
   const cwd = init?.cwd;
+  const { label, dot } = sessionStatuses[sessionStatus];
   return (
-    <header className="workspace-toolbar flex h-14 min-w-0 shrink-0 items-center gap-2.5 border-b px-4">
+    <header className="border-border/70 bg-card flex h-12 min-w-0 shrink-0 items-center gap-2 border-b px-2.5 sm:px-4">
       {!sidebarOpen ? (
         <Button
           size="icon-sm"
@@ -75,13 +86,24 @@ export const Header = memo(function Header({
       </button>
       <ChevronRightIcon className="text-input size-3 shrink-0" />
       <span
-        className="text-muted-foreground min-w-0 flex-1 truncate text-xs"
+        className="text-muted-foreground min-w-0 flex-1 truncate text-[13px]"
         title={sessionTitle}
       >
         {sessionTitle}
       </span>
+      <span
+        role="status"
+        title={label}
+        className="text-muted-foreground inline-flex shrink-0 items-center gap-1.5 px-1 text-[11px]"
+      >
+        <span
+          aria-hidden="true"
+          className={`size-1.5 shrink-0 rounded-full ${dot}`}
+        />
+        <span className="max-[800px]:sr-only">{label}</span>
+      </span>
 
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -120,6 +142,7 @@ export const Header = memo(function Header({
             <Button
               variant={editorOpen ? "secondary" : "ghost"}
               size="sm"
+              className="rounded-full"
               onClick={onOpenWorkspace}
               aria-label={workspaceMode === "git" ? "Code" : "View files"}
               aria-pressed={editorOpen}

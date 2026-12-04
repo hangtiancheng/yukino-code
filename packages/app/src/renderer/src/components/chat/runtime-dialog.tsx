@@ -87,9 +87,12 @@ export function RuntimeDialog({
         className="flex h-[min(720px,calc(100dvh-48px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[960px]"
         showCloseButton={false}
       >
-        <div className="workspace-toolbar flex min-h-16 shrink-0 items-center gap-3 border-b px-5 max-[700px]:px-4">
-          <span className="bg-accent text-accent-foreground border-primary/15 grid size-9 shrink-0 place-items-center rounded-xl border">
-            <BoxesIcon className="size-[18px]" />
+        <div className="border-border/70 flex min-h-14 shrink-0 items-center gap-3 border-b px-5 max-[700px]:px-4">
+          <span
+            className="bg-accent text-accent-foreground grid size-8 shrink-0 place-items-center rounded-lg"
+            aria-hidden="true"
+          >
+            <BoxesIcon className="size-4" />
           </span>
           <DialogTitle className="min-w-0 truncate pr-0">
             Agent workbench
@@ -123,7 +126,7 @@ export function RuntimeDialog({
           orientation="vertical"
           className="flex min-h-0 min-w-0 flex-1 flex-row gap-0"
         >
-          <div className="border-border bg-sidebar flex w-48 shrink-0 flex-col gap-1 overflow-y-auto border-r px-3 py-4 max-[700px]:w-14 max-[700px]:px-2">
+          <div className="border-border/70 bg-surface flex w-48 shrink-0 flex-col overflow-y-auto border-r px-2.5 py-3 max-[700px]:w-14 max-[700px]:px-2">
             <TabsList
               aria-label="Agent capabilities"
               className="flex h-auto w-full flex-col items-stretch gap-1 bg-transparent p-0"
@@ -134,7 +137,7 @@ export function RuntimeDialog({
                   value={item.id}
                   aria-label={item.label}
                   title={item.label}
-                  className="text-muted-foreground hover:bg-card data-active:bg-accent data-active:text-accent-foreground h-9 min-w-0 flex-none justify-start gap-2.5 px-3 text-left text-xs after:hidden data-active:shadow-none! max-[700px]:justify-center! max-[700px]:px-0"
+                  className="text-muted-foreground hover:bg-card data-active:bg-accent data-active:text-accent-foreground dark:data-active:bg-accent dark:data-active:text-accent-foreground h-9 min-w-0 flex-none justify-start gap-2.5 rounded-lg px-3 text-left text-[13px] after:hidden data-active:shadow-none! max-[700px]:justify-center! max-[700px]:px-0 dark:data-active:border-transparent"
                 >
                   <item.icon />
                   <span className="truncate max-[700px]:hidden">
@@ -147,7 +150,7 @@ export function RuntimeDialog({
           <TabsContent
             key={page}
             value={page}
-            className="bg-card @container/workbench min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-6 wrap-anywhere max-[700px]:p-4"
+            className="@container/workbench min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-6 wrap-anywhere max-[700px]:p-4"
           >
             <h2 className="mb-5 text-xl font-semibold tracking-tight">
               {currentPage.label}

@@ -44,13 +44,13 @@ export function PermissionCard({
   return (
     <Card
       className={cn(
-        "border-warning/30 bg-warning/5 w-full max-w-2xl gap-0 py-0",
+        "bg-surface ring-warning/30 w-full max-w-2xl gap-0 rounded-2xl py-0",
         resolved && "opacity-70",
       )}
     >
       <CardContent className="flex flex-col gap-3 p-4">
         <div className="flex items-start gap-3">
-          <span className="bg-warning/15 text-warning mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md">
+          <span className="bg-warning/12 text-warning flex size-8 shrink-0 items-center justify-center rounded-lg">
             <ShieldAlertIcon className="size-4" />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-1">

@@ -45,12 +45,9 @@ import {
   AlertTriangleIcon,
   ArrowRightIcon,
   FolderOpenIcon,
-  BoxesIcon,
   SnowflakeIcon,
   TargetIcon,
   ListChecksIcon,
-  MessageSquareIcon,
-  SearchIcon,
 } from "lucide-react";
 import {
   lazy,
@@ -531,6 +528,17 @@ function App(): React.JSX.Element {
                 onOpenRuntime={openRuntime}
                 onOpenCommands={openCommands}
                 sessionTitle={sessionTitle}
+                sessionStatus={
+                  pending.length
+                    ? "awaiting"
+                    : state.streaming
+                      ? "working"
+                      : state.initializing
+                        ? "opening"
+                        : failed
+                          ? "disconnected"
+                          : "ready"
+                }
               />
               <Group
                 groupRef={group}
@@ -552,78 +560,56 @@ function App(): React.JSX.Element {
                   defaultSize="52%"
                   minSize={fullEditor ? "0%" : "30%"}
                   maxSize={fullEditor ? "0%" : "100%"}
-                  className={`workspace-conversation flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${fullEditor ? "hidden" : ""}`}
+                  className={`workspace-conversation flex min-h-0 min-w-0 flex-1 flex-col ${fullEditor ? "hidden" : ""}`}
+                  aria-label="Conversation"
                   role="main"
                 >
-                  <div className="conversation-heading">
-                    <span className="flex min-w-0 items-center gap-2 font-semibold">
-                      <MessageSquareIcon className="text-accent-foreground size-3.5 shrink-0" />{" "}
-                      Conversation
-                    </span>
-                    <span
-                      role="status"
-                      className="text-muted-foreground inline-flex shrink-0 items-center gap-1.5 text-[11px]"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={
-                          failed || pending.length
-                            ? "bg-warning inline-block size-1.5 shrink-0 rounded-full"
-                            : state.streaming || state.initializing
-                              ? "animate-status-pulse bg-primary inline-block size-1.5 shrink-0 rounded-full shadow-[0_0_0_3px_color-mix(in_srgb,var(--primary)_12%,transparent)]"
-                              : "bg-success inline-block size-1.5 shrink-0 rounded-full"
-                        }
-                      />
-                      {pending.length
-                        ? "Awaiting your response"
-                        : state.streaming
-                          ? "Working…"
-                          : state.initializing
-                            ? "Opening…"
-                            : failed
-                              ? "Not connected"
-                              : "Ready"}
-                    </span>
-                  </div>
                   {overview?.goal || overview?.taskCount ? (
-                    <button
-                      className="workbench-tile mx-5.5 mb-2.5 flex items-center gap-2.25 rounded-[9px] border px-3 py-2.5 text-left text-[11px]"
-                      onClick={() => {
-                        openRuntime("tasks");
-                      }}
-                    >
-                      {overview.goal ? (
-                        <TargetIcon className="text-accent-foreground size-3.5 shrink-0" />
-                      ) : (
-                        <ListChecksIcon className="text-accent-foreground size-3.5 shrink-0" />
-                      )}
-                      <span className="min-w-0 flex-1 truncate">
-                        {overview.goal?.objective ??
-                          overview.currentTask ??
-                          "Task list"}
-                      </span>
-                      {overview.taskCount ? (
-                        <small className="text-muted-foreground shrink-0 text-[10px] tabular-nums">
-                          {overview.completedTasks}/{overview.taskCount}
-                        </small>
-                      ) : overview.goal ? (
-                        <RuntimeStatus status={overview.goal.status} />
-                      ) : null}
-                      <ArrowRightIcon className="text-accent-foreground size-3.5 shrink-0" />
-                    </button>
+                    <div className="conversation-column shrink-0 pt-3 pb-2.5">
+                      <button
+                        className="workbench-tile flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-[11px]"
+                        onClick={() => {
+                          openRuntime("tasks");
+                        }}
+                      >
+                        {overview.goal ? (
+                          <TargetIcon className="text-accent-foreground size-3.5 shrink-0" />
+                        ) : (
+                          <ListChecksIcon className="text-accent-foreground size-3.5 shrink-0" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">
+                          {overview.goal?.objective ??
+                            overview.currentTask ??
+                            "Task list"}
+                        </span>
+                        {overview.taskCount ? (
+                          <small className="text-muted-foreground shrink-0 text-[10px] tabular-nums">
+                            {overview.completedTasks}/{overview.taskCount}
+                          </small>
+                        ) : overview.goal ? (
+                          <RuntimeStatus status={overview.goal.status} />
+                        ) : null}
+                        <ArrowRightIcon className="text-accent-foreground size-3.5 shrink-0" />
+                      </button>
+                    </div>
                   ) : null}
                   {failed ? (
                     <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-                      <div className="border-border bg-card flex w-[min(100%,390px)] min-w-0 flex-col items-start gap-4 rounded-[14px] border p-6.5">
-                        <AlertTriangleIcon className="text-warning size-7" />
-                        <h2 className="text-[22px] font-semibold">
+                      <div className="border-border/75 bg-surface flex w-[min(100%,390px)] min-w-0 flex-col items-start gap-3 rounded-2xl border p-5 sm:p-6">
+                        <span
+                          className="bg-warning/12 text-warning grid size-9 place-items-center rounded-lg"
+                          aria-hidden="true"
+                        >
+                          <AlertTriangleIcon className="size-5" />
+                        </span>
+                        <h2 className="text-xl leading-tight font-semibold tracking-tight">
                           {init.kind === "project"
                             ? "Unable to open project"
                             : init.kind === "config"
                               ? "Configure a provider"
                               : "Connection failed"}
                         </h2>
-                        <p className="text-muted-foreground max-w-full text-xs leading-[1.8] wrap-anywhere">
+                        <p className="text-muted-foreground max-w-full text-[13px] leading-relaxed wrap-anywhere">
                           {init.error}
                         </p>
                         {init.details || init.configPath ? (
@@ -673,52 +659,28 @@ function App(): React.JSX.Element {
                       onRespondAsk={chat.respondAsk}
                     />
                   ) : (
-                    <div className="conversation-start">
-                      <section
-                        className="conversation-welcome"
-                        aria-labelledby="conversation-title"
+                    <section
+                      className="conversation-column conversation-start"
+                      aria-labelledby="conversation-title"
+                    >
+                      <SnowflakeIcon
+                        aria-hidden="true"
+                        className="text-primary size-8"
+                        strokeWidth={1.5}
+                      />
+                      <h1
+                        id="conversation-title"
+                        className="text-2xl leading-tight font-semibold tracking-tight text-balance"
                       >
-                        <span className="welcome-mark" aria-hidden="true">
-                          <SnowflakeIcon
-                            className="text-primary size-10"
-                            strokeWidth={1.5}
-                          />
-                        </span>
-                        <h1
-                          id="conversation-title"
-                          className="text-[clamp(1.65rem,3.3vw,2.8rem)] leading-[1.1] font-semibold tracking-[-0.045em] text-balance"
-                        >
-                          What are we building?
-                        </h1>
-                        <p className="text-muted-foreground mt-3 max-w-76 text-sm leading-relaxed text-pretty">
-                          Ask a question about your project or describe a change
-                          for Yukino to make.
-                        </p>
-                        <div className="mt-6 flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setCommandsOpen(true);
-                            }}
-                          >
-                            <SearchIcon /> Browse commands
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              openRuntime();
-                            }}
-                          >
-                            <BoxesIcon /> Open workbench
-                          </Button>
-                        </div>
-                      </section>
-                    </div>
+                        What are we building?
+                      </h1>
+                    </section>
                   )}
                   {!failed && !booting ? (
-                    <footer className="mx-auto w-full max-w-212.5 shrink-0 px-5.5 pt-3.5 pb-3.25 max-[1200px]:px-4">
+                    <footer
+                      className="conversation-column shrink-0 pt-2 pb-4 data-[empty]:mb-auto data-[empty]:pb-8"
+                      data-empty={!hasItems || undefined}
+                    >
                       <MessageQueue
                         key={`queue-${state.activeSessionId}`}
                         entries={state.queue}

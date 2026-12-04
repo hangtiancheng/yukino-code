@@ -27,6 +27,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-surface: var(--surface);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
@@ -125,8 +126,7 @@
   --chart-3: var(--catppuccin-color-teal);
   --chart-4: var(--catppuccin-color-peach);
   --chart-5: var(--catppuccin-color-pink);
-  --chrome: var(--catppuccin-color-mantle);
-  --explorer: color-mix(in srgb, var(--card) 32%, var(--catppuccin-color-base));
+  --surface: color-mix(in srgb, var(--card) 55%, var(--muted));
   --workspace-shadow: 0 5px 16px
     color-mix(in srgb, var(--foreground) 8%, transparent);
   --dialog-shadow: 0 24px 80px color-mix(in srgb, var(--scrim) 24%, transparent);
@@ -134,8 +134,7 @@
 .dark {
   @apply scheme-dark;
   --card: var(--catppuccin-color-base);
-  --popover: var(--catppuccin-color-mantle);
-  --explorer: color-mix(in srgb, var(--card) 42%, var(--chrome));
+  --popover: color-mix(in srgb, var(--secondary) 24%, var(--card));
   --accent-foreground: var(--catppuccin-color-mauve);
   --destructive: var(--catppuccin-color-red);
   --warning: var(--catppuccin-color-yellow);
@@ -146,11 +145,11 @@
 }
 
 .window-frame[data-window-mode="normal"]::after {
-  @apply pointer-events-none fixed inset-0 z-60 rounded-[10px] border border-[color-mix(in_srgb,var(--primary)_26%,var(--border))] content-[''];
+  @apply border-border/80 pointer-events-none fixed inset-0 z-60 rounded-[10px] border content-[''];
 }
 
 .window-titlebar {
-  @apply flex h-9 shrink-0 items-center justify-between gap-3 border-b border-b-[color-mix(in_srgb,var(--primary)_12%,var(--border))] bg-[color-mix(in_srgb,var(--chrome)_75%,var(--card))] px-2 select-none [-webkit-app-region:drag];
+  @apply border-border/70 bg-surface flex h-9 shrink-0 items-center justify-between gap-3 border-b px-2.5 select-none [-webkit-app-region:drag];
 }
 
 .window-brand {
@@ -181,10 +180,6 @@
   @apply bg-destructive/14 text-destructive;
 }
 
-.workspace-toolbar {
-  @apply bg-(--chrome);
-}
-
 .workspace-conversation,
 .editor-workspace {
   @apply bg-card;
@@ -195,48 +190,106 @@
 }
 
 .session-row {
-  @apply hover:bg-accent/60 my-0.5 flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left shadow-[inset_0_0_0_1px_transparent] transition-colors;
+  @apply hover:bg-accent/60 my-0.5 flex w-full items-start gap-2 rounded-lg px-2.5 py-1.75 text-left transition-colors;
 }
 
 .session-row[aria-current] {
-  @apply bg-accent text-accent-foreground shadow-[inset_2px_0_var(--primary)];
+  @apply bg-accent text-accent-foreground;
 }
 
-.conversation-heading,
 .editor-heading {
-  @apply flex h-12 min-w-0 shrink-0 items-center gap-2 border-b bg-[color-mix(in_srgb,var(--card)_70%,var(--chrome))] px-4 text-xs;
+  @apply border-border/70 bg-surface flex h-10 min-w-0 shrink-0 items-center gap-2 border-b px-3 text-xs;
 }
 
-.conversation-heading {
-  @apply justify-between;
+.conversation-column {
+  @apply mx-auto w-full max-w-192;
+  padding-inline: clamp(0.875rem, 4%, 1.75rem);
 }
 
 .conversation-start {
-  @apply relative grid min-h-0 flex-1 place-items-center overflow-y-auto px-5 py-6 sm:px-7;
+  @apply mt-auto flex shrink-0 flex-col items-center gap-3 pt-8 pb-4 text-center;
 }
 
-.conversation-start::before {
-  @apply pointer-events-none absolute inset-0 bg-[radial-gradient(circle,color-mix(in_srgb,var(--muted-foreground)_27%,transparent)_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_70%_at_50%_32%,black,transparent_82%)] bg-size-[21px_21px] content-[''];
+.chat-markdown {
+  @apply min-w-0 text-sm leading-[1.55] wrap-anywhere;
 }
 
-.conversation-welcome {
-  @apply relative flex w-full max-w-100 flex-col items-start rounded-2xl bg-[color-mix(in_srgb,var(--card)_91%,transparent)] px-4 py-7 sm:px-7;
+.chat-markdown > * {
+  margin-block: 0;
 }
 
-.welcome-mark {
-  @apply bg-accent mb-6 grid size-18 place-items-center rounded-2xl border border-[color-mix(in_srgb,var(--primary)_24%,var(--border))] shadow-[inset_0_0_0_5px_color-mix(in_srgb,var(--card)_60%,transparent)];
+.chat-markdown > * + * {
+  margin-block-start: 0.625rem;
+}
+
+.chat-markdown :is(h1, h2, h3, h4, h5, h6) {
+  @apply text-sm leading-snug font-semibold;
+}
+
+.chat-markdown h1 {
+  font-size: 1.125rem;
+}
+
+.chat-markdown h2 {
+  font-size: 1rem;
+}
+
+.chat-markdown h3 {
+  font-size: 0.9375rem;
+}
+
+.chat-markdown > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-block-start: 0.875rem;
+}
+
+.chat-markdown > :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-block-start: 0.375rem;
+}
+
+.chat-markdown :is(ul, ol) {
+  @apply list-outside;
+  padding-inline-start: 1.25rem;
+}
+
+.chat-markdown li {
+  padding-block: 0.0625rem;
+}
+
+.chat-markdown blockquote {
+  @apply border-primary/35 border-s-2 ps-3 not-italic;
+}
+
+.chat-markdown [data-streamdown="inline-code"] {
+  @apply bg-accent/70 px-1 py-px text-[0.9em];
+}
+
+.chat-markdown [data-streamdown="link"] {
+  @apply text-accent-foreground underline-offset-2;
+}
+
+.chat-markdown
+  :is([data-streamdown="code-block"], [data-streamdown="table-wrapper"]) {
+  @apply border-border/75 bg-surface gap-1.5 rounded-xl;
+}
+
+.chat-markdown [data-streamdown="code-block-body"] {
+  @apply px-2.5 py-2 text-[13px] leading-5;
+}
+
+.chat-markdown :is(th, td) {
+  @apply px-2.5 py-1.5 text-[13px] leading-5;
 }
 
 .composer-frame {
-  @apply bg-card relative min-w-0 rounded-[14px] border border-[color-mix(in_srgb,var(--primary)_18%,var(--border))] shadow-(--workspace-shadow) transition-[border-color,box-shadow];
+  @apply relative min-w-0 rounded-2xl border border-[color-mix(in_srgb,var(--primary)_8%,var(--border))] bg-[color-mix(in_srgb,var(--card)_94%,var(--muted))] shadow-(--workspace-shadow) transition-[border-color,box-shadow];
 }
 
 .composer-frame:focus-within {
-  @apply border-ring shadow-[0_0_0_3px_color-mix(in_srgb,var(--ring)_10%,transparent)];
+  @apply border-ring/60 shadow-[0_0_0_2px_color-mix(in_srgb,var(--ring)_10%,transparent)];
 }
 
 .workbench-tile {
-  @apply bg-(--explorer) transition-[border-color,background-color] duration-150;
+  @apply border-border/75 bg-surface transition-[border-color,background-color] duration-150;
 }
 
 .workbench-tile:hover {
@@ -244,7 +297,7 @@
 }
 
 .workspace-divider {
-  @apply bg-border z-5 w-px shrink-0 touch-none outline-none;
+  @apply bg-border/75 z-5 w-px shrink-0 touch-none outline-none;
 }
 
 .workspace-divider:is(
@@ -269,7 +322,7 @@
 }
 
 .file-explorer {
-  @apply flex h-full min-w-0 flex-col bg-(--explorer);
+  @apply bg-surface flex h-full min-w-0 flex-col;
 }
 
 .explorer-project {
@@ -277,11 +330,11 @@
 }
 
 .explorer-views {
-  @apply mx-2 mb-1.5 flex shrink-0 gap-0.5 rounded-md border bg-[color-mix(in_srgb,var(--chrome)_80%,var(--explorer))] p-0.5;
+  @apply bg-muted mx-2 mb-2 flex shrink-0 gap-0.5 rounded-lg p-0.5;
 }
 
 .explorer-views button {
-  @apply text-muted-foreground flex min-w-0 flex-1 items-center justify-center gap-1 rounded-sm px-1 py-[3px] text-[11px] leading-4 font-medium outline-offset-0;
+  @apply text-muted-foreground flex min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1 py-[3px] text-[11px] leading-4 font-medium outline-offset-0;
 }
 
 .explorer-views button:is(:hover, [aria-pressed="true"]) {
@@ -301,11 +354,11 @@
 }
 
 .file-row {
-  @apply hover:bg-accent/60 flex h-5.75 w-full min-w-0 items-center gap-1.5 rounded-[5px] px-2 text-left text-[12px] -outline-offset-2;
+  @apply hover:bg-accent/60 flex h-5.75 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-xs -outline-offset-2;
 }
 
 .file-row[aria-current] {
-  @apply bg-accent text-accent-foreground shadow-[inset_2px_0_var(--primary)];
+  @apply bg-accent text-accent-foreground;
 }
 
 .file-icon {
@@ -331,7 +384,7 @@
 
 .explorer-footer,
 .editor-status {
-  @apply text-muted-foreground flex h-7 min-w-0 shrink-0 items-center gap-2 border-t bg-(--explorer) px-2 text-[11px];
+  @apply border-border/70 bg-surface text-muted-foreground flex h-7 min-w-0 shrink-0 items-center gap-2 border-t px-2.5 text-[11px];
 }
 
 .explorer-follow,
@@ -348,15 +401,15 @@
 }
 
 .editor-tabs {
-  @apply flex h-9 shrink-0 overflow-x-auto overflow-y-hidden border-b bg-(--explorer);
+  @apply border-border/70 bg-surface flex h-9 shrink-0 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden border-b px-1.5 pt-1;
 }
 
 .editor-tab {
-  @apply text-muted-foreground flex shrink-0 items-center gap-1 border-r px-2;
+  @apply text-muted-foreground hover:bg-card/75 flex shrink-0 items-center gap-1 rounded-t-lg border border-b-0 border-transparent px-2;
 }
 
 .editor-tab[data-active="true"] {
-  @apply bg-card text-foreground shadow-[inset_0_2px_var(--primary)];
+  @apply border-border/70 bg-card text-foreground;
 }
 
 .editor-tab-label {
@@ -368,7 +421,7 @@
 }
 
 .editor-actions {
-  @apply flex h-9 shrink-0 items-center gap-0.5 border-b px-2;
+  @apply border-border/70 flex h-9 shrink-0 items-center gap-0.5 border-b px-2;
 }
 
 .editor-path {
@@ -384,7 +437,7 @@
 }
 
 .editor-empty-icon {
-  @apply text-accent-foreground bg-accent grid size-12 place-items-center rounded-xl border border-[color-mix(in_srgb,var(--primary)_20%,var(--border))];
+  @apply text-accent-foreground bg-accent grid size-11 place-items-center rounded-xl;
 }
 
 @layer base {

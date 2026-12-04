@@ -23,7 +23,7 @@ export default function Markdown({
       plugins={plugins}
       lineNumbers={false}
       codeBlockMaxHeight={320}
-      className="text-[15px] leading-7"
+      className="chat-markdown"
     >
       {text}
     </Streamdown>

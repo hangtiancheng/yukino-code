@@ -34,9 +34,9 @@ export function AgentPreferences({
   };
   const locked = disabled || busy;
   return (
-    <section className="bg-muted/40 space-y-4 rounded-xl border p-4">
+    <section className="border-border/75 bg-surface space-y-4 rounded-xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold">Agent preferences</h3>
+        <h3 className="text-sm font-semibold">Agent preferences</h3>
         <ChoiceSelect
           label="Save preferences to"
           value={persist ? "global" : "session"}
@@ -140,8 +140,8 @@ export function AgentPreferences({
           ]}
         />
       ))}
-      <div className="space-y-3 border-t pt-3">
-        <h4 className="text-xs font-semibold">Display</h4>
+      <div className="border-border/70 space-y-3 border-t pt-4">
+        <h4 className="text-[13px] font-semibold">Display</h4>
         {(
           [
             ["show_thinking", "Show thinking traces"],

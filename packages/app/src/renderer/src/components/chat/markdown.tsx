@@ -10,7 +10,9 @@ export function Markdown({
   streaming?: boolean;
 }) {
   return (
-    <Suspense fallback={<div className="whitespace-pre-wrap">{text}</div>}>
+    <Suspense
+      fallback={<div className="chat-markdown whitespace-pre-wrap">{text}</div>}
+    >
       <MarkdownOutput text={text} streaming={streaming} />
     </Suspense>
   );

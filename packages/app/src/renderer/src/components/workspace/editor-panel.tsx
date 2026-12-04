@@ -795,7 +795,7 @@ export const EditorPanel = memo(function EditorPanel({
       <FileIconDefinitions />
       <div className="editor-heading">
         <FilesIcon className="text-accent-foreground size-4 shrink-0" />
-        <h2 className="text-xs font-semibold">Files</h2>
+        <h2 className="text-[13px] font-semibold">Files</h2>
         <div className="ml-auto flex items-center gap-0.5">
           {!git ? (
             <Button
@@ -1189,7 +1189,9 @@ export const EditorPanel = memo(function EditorPanel({
                   <span className="editor-empty-icon" aria-hidden="true">
                     <FileCode2Icon className="size-6" />
                   </span>
-                  <p className="text-sm font-medium">No file open</p>
+                  <p className="text-foreground text-sm font-medium">
+                    No file open
+                  </p>
                   {git ? (
                     <Button
                       size="sm"

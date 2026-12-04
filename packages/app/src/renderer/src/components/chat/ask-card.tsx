@@ -74,10 +74,10 @@ export function AskCard({
   };
 
   return (
-    <Card className="w-full max-w-2xl gap-0 py-0">
+    <Card className="bg-surface ring-border/75 w-full max-w-2xl gap-0 rounded-2xl py-0">
       <CardContent className="flex flex-col gap-4 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-md">
+          <span className="bg-accent text-accent-foreground flex size-8 shrink-0 items-center justify-center rounded-lg">
             <CircleHelpIcon className="size-4" />
           </span>
           <span className="text-sm font-medium">Question</span>
