@@ -20,6 +20,8 @@ export default {
     download: { checksums: electronChecksums },
     extraResource: [
       "resources/catppuccin-icons.LICENSE.txt",
+      "resources/dock-dark.png",
+      "resources/dock-light.png",
       "resources/lucide-icons.LICENSE.txt",
       "resources/icon.png",
     ],

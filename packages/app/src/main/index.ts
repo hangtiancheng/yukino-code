@@ -20,9 +20,10 @@ import {
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
 const isDevelopment = !app.isPackaged;
-const appIcon = app.isPackaged
-  ? join(process.resourcesPath, "icon.png")
-  : join(__dirname, "../../resources/icon.png");
+const resourcesDirectory = app.isPackaged
+  ? process.resourcesPath
+  : join(__dirname, "../../resources");
+const appIcon = join(resourcesDirectory, "icon.png");
 const logDirectory = join(app.getPath("userData"), "logs");
 const logging = createAppLogger({
   directory: logDirectory,
@@ -36,6 +37,21 @@ if (logging.filePath) {
 const log = logging.logger.child({ component: "main" });
 let bridge: Promise<YukinoBridge> | undefined;
 let shuttingDown = false;
+
+function registerDockIcon(): void {
+  const { dock } = app;
+  if (!dock) {
+    return;
+  }
+  const updateIcon = (): void => {
+    const icon = nativeTheme.shouldUseDarkColors
+      ? "dock-dark.png"
+      : "dock-light.png";
+    dock.setIcon(join(resourcesDirectory, icon));
+  };
+  updateIcon();
+  nativeTheme.on("updated", updateIcon);
+}
 
 function openExternal(url: string): void {
   void shell.openExternal(url).catch((err: unknown) => {
@@ -304,9 +320,7 @@ void app
   .whenReady()
   .then(() => {
     log.info("Application ready");
-    if (isDevelopment) {
-      app.dock?.setIcon(appIcon);
-    }
+    registerDockIcon();
     if (process.platform === "win32") {
       app.setAppUserModelId(
         isDevelopment ? process.execPath : "com.yukino.app",
