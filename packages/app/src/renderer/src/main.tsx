@@ -13,10 +13,6 @@ const queryClient = new QueryClient({
   },
 });
 
-document.documentElement.dataset.platform = navigator.userAgent.includes("Mac")
-  ? "mac"
-  : "other";
-
 applyTheme(window.matchMedia("(prefers-color-scheme: dark)").matches);
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={queryClient}>

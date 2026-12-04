@@ -4,6 +4,10 @@ import type {
   AgentState,
 } from "@shared/agent-types";
 import type {
+  ApplicationAction,
+  ApplicationActionAvailability,
+} from "@shared/application-actions";
+import type {
   FileEntry,
   FileSnapshot,
   WorkspaceSnapshot,
@@ -271,6 +275,13 @@ export type TerminalEvent =
 
 /** The API surface exposed to the renderer as `window.electronApi`. */
 export interface YukinoApi {
+  openApplicationMenu(cssX: number, cssY: number): void;
+  setApplicationActionAvailability(
+    availability: ApplicationActionAvailability,
+  ): void;
+  onApplicationAction(
+    callback: (action: ApplicationAction) => void,
+  ): () => void;
   controlWindow(action: WindowAction): void;
   onWindowMode(callback: (mode: WindowMode) => void): () => void;
   onWindowUnloadRequest(

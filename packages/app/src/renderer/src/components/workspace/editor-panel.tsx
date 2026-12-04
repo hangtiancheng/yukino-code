@@ -6,6 +6,10 @@ import {
   DialogTitle,
 } from "@renderer/components/ui/dialog";
 import { Spinner } from "@renderer/components/ui/spinner";
+import {
+  shortcutKeys,
+  shortcutLabel,
+} from "@renderer/lib/application-shortcuts";
 import { subscribeBridgeEvents } from "@renderer/lib/bridge-events";
 import { folderName } from "@renderer/lib/utils";
 import type {
@@ -38,10 +42,12 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useLayoutEffect,
   useRef,
   useState,
+  type Ref,
 } from "react";
 import { Group, Panel, Separator, type Layout } from "react-resizable-panels";
 import { toast } from "sonner";
@@ -287,7 +293,18 @@ const ExplorerList = memo(function ExplorerList({
   );
 });
 
+export interface EditorPanelHandle {
+  save: () => void;
+}
+
+export interface EditorPanelStatus {
+  dirty: boolean;
+  canSave: boolean;
+  closePromptOpen: boolean;
+}
+
 export const EditorPanel = memo(function EditorPanel({
+  ref,
   cwd,
   git,
   visible,
@@ -296,8 +313,9 @@ export const EditorPanel = memo(function EditorPanel({
   canExpand,
   onExpand,
   onClose,
-  onDirtyChange,
+  onStatusChange,
 }: {
+  ref: Ref<EditorPanelHandle>;
   cwd: string;
   git: boolean;
   visible: boolean;
@@ -306,7 +324,7 @@ export const EditorPanel = memo(function EditorPanel({
   canExpand: boolean;
   onExpand: () => void;
   onClose: () => void;
-  onDirtyChange: (dirty: boolean) => void;
+  onStatusChange: (status: EditorPanelStatus) => void;
 }): React.JSX.Element {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [directories, setDirectories] = useState(
@@ -671,10 +689,18 @@ export const EditorPanel = memo(function EditorPanel({
     return off;
   }, [visible, git, follow, dirty, cwd, open]);
 
-  useEffect(() => {
-    onDirtyChange(dirty);
-  }, [dirty, onDirtyChange]);
   const tab = tabs.find((item) => item.file.path === active);
+  const canSave = Boolean(
+    tab &&
+    !saving &&
+    tab.value !== tab.file.content &&
+    !tab.conflict &&
+    !tab.file.deleted,
+  );
+  const closePromptOpen = closing !== null;
+  useLayoutEffect(() => {
+    onStatusChange({ dirty, canSave, closePromptOpen });
+  }, [dirty, canSave, closePromptOpen, onStatusChange]);
   useEffect(() => {
     tabList.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({
       block: "nearest",
@@ -721,6 +747,7 @@ export const EditorPanel = memo(function EditorPanel({
   const saveActive = useCallback(() => {
     void save();
   }, [save]);
+  useImperativeHandle(ref, () => ({ save: saveActive }), [saveActive]);
 
   const closeTab = (path: string): void => {
     if (saveRequest.current === path) {
@@ -1038,16 +1065,10 @@ export const EditorPanel = memo(function EditorPanel({
                 variant="ghost"
                 size="sm"
                 aria-label="Save"
-                title="Save (Ctrl or ⌘ S)"
-                disabled={
-                  Boolean(saving) ||
-                  tab.value === tab.file.content ||
-                  tab.conflict ||
-                  tab.file.deleted
-                }
-                onClick={() => {
-                  void save();
-                }}
+                aria-keyshortcuts={shortcutKeys("saveFile")}
+                title={`Save · ${shortcutLabel("saveFile")}`}
+                disabled={!canSave}
+                onClick={saveActive}
               >
                 <SaveIcon />
                 <span className="@max-[340px]/editor:hidden">
@@ -1216,7 +1237,7 @@ export const EditorPanel = memo(function EditorPanel({
         </Panel>
       </Group>
       <Dialog
-        open={closing !== null}
+        open={closePromptOpen}
         onOpenChange={(value) => {
           if (!value) {
             setClosing(null);

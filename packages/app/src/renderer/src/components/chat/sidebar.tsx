@@ -1,6 +1,10 @@
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
 import { ChoiceSelect } from "@renderer/components/ui/select";
+import {
+  shortcutKeys,
+  shortcutLabel,
+} from "@renderer/lib/application-shortcuts";
 import { folderName } from "@renderer/lib/utils";
 import type { SessionSummary } from "@shared/ipc-types";
 import { cn } from "cn";
@@ -47,6 +51,7 @@ export const Sidebar = memo(function Sidebar({
   onClose,
   onNewSession,
   disabled,
+  canStartNewSession,
 }: {
   open: boolean;
   sessions: SessionSummary[] | null;
@@ -56,6 +61,7 @@ export const Sidebar = memo(function Sidebar({
   onClose: () => void;
   onNewSession: () => void;
   disabled: boolean;
+  canStartNewSession: boolean;
 }): React.JSX.Element {
   const [search, setSearch] = useState("");
   const [scope, setScope] = useState<"all" | "project" | "archived">("all");
@@ -150,7 +156,8 @@ export const Sidebar = memo(function Sidebar({
           className="ml-auto"
           onClick={onClose}
           aria-label="Collapse sessions"
-          title="Collapse sessions · ⌘ / Ctrl B"
+          aria-keyshortcuts={shortcutKeys("toggleSidebar")}
+          title={`Collapse sessions · ${shortcutLabel("toggleSidebar")}`}
         >
           <PanelLeftIcon />
         </Button>
@@ -158,14 +165,17 @@ export const Sidebar = memo(function Sidebar({
       <div className="px-3.5 pt-4 pb-4">
         <Button
           className="h-9 w-full justify-start rounded-lg"
-          disabled={disabled}
+          disabled={!canStartNewSession}
           onClick={onNewSession}
+          aria-keyshortcuts={shortcutKeys("newSession")}
         >
           <PlusIcon />
           New session
-          <kbd className="ml-auto shrink-0 rounded border border-current/10 px-1.5 py-0.5 text-[10px] font-normal opacity-70">
-            <span className="mac:hidden">Ctrl N</span>
-            <span className="mac:inline hidden">⌘ N</span>
+          <kbd
+            aria-hidden="true"
+            className="ml-auto shrink-0 rounded border border-current/10 px-1.5 py-0.5 text-[10px] font-normal opacity-70"
+          >
+            {shortcutLabel("newSession")}
           </kbd>
         </Button>
       </div>

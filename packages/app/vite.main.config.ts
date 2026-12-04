@@ -1,14 +1,20 @@
 import { builtinModules } from "node:module";
+import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vite";
 
 import manifest from "./package.json" with { type: "json" };
-import { alias } from "./vite.shared.config.ts";
+import { sharedAlias } from "./vite.shared.config.ts";
 
 export default defineConfig(({ command }) => ({
   define:
     command === "build" ? { MAIN_WINDOW_VITE_DEV_SERVER_URL: "undefined" } : {},
-  resolve: { alias },
+  resolve: {
+    alias: {
+      ...sharedAlias,
+      "@main": fileURLToPath(new URL("src/main", import.meta.url)),
+    },
+  },
   build: {
     target: "node24",
     sourcemap: command === "serve",

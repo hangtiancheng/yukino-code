@@ -7,33 +7,17 @@ import {
   DialogTitle,
 } from "@renderer/components/ui/dialog";
 import { Textarea } from "@renderer/components/ui/textarea";
-import { subscribeBridgeEvents } from "@renderer/lib/bridge-events";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
-export function PlanDialog(): React.JSX.Element {
-  const [plan, setPlan] = useState<{
-    id: string;
-    content: string;
-    path: string;
-  } | null>(null);
+export function PlanDialog({
+  plan,
+}: {
+  plan: { id: string; content: string };
+}): React.JSX.Element {
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(
-    () =>
-      subscribeBridgeEvents((event) => {
-        if (event.type === "plan_approval") {
-          setPlan(event.data);
-          setFeedback("");
-          setBusy(false);
-        }
-      }),
-    [],
-  );
   const respond = (choice: "approve" | "feedback"): void => {
-    if (!plan) {
-      return;
-    }
     setBusy(true);
     void window.electronApi
       .respondPlan(plan.id, choice, feedback)
@@ -43,7 +27,7 @@ export function PlanDialog(): React.JSX.Element {
       });
   };
   return (
-    <Dialog open={plan !== null}>
+    <Dialog open>
       <DialogContent
         className="flex max-h-[85vh] flex-col sm:max-w-2xl"
         showCloseButton={false}
@@ -53,7 +37,7 @@ export function PlanDialog(): React.JSX.Element {
           Tool permissions are still required during execution.
         </DialogDescription>
         <div className="min-h-0 overflow-auto rounded-lg border p-4">
-          {plan ? <Markdown text={plan.content} /> : null}
+          <Markdown text={plan.content} />
         </div>
         <Textarea
           value={feedback}

@@ -113,6 +113,9 @@ async function bootstrap(
     };
 
     window.electronApi = {
+      openApplicationMenu: () => undefined,
+      setApplicationActionAvailability: () => undefined,
+      onApplicationAction: () => () => undefined,
       controlWindow: () => undefined,
       onWindowMode: () => () => undefined,
       onWindowUnloadRequest: () => () => undefined,
@@ -1019,9 +1022,28 @@ test("command center supports keyboard search and inserts commands without sendi
   page,
 }) => {
   await bootstrap(page);
-  await page.keyboard.press("ControlOrMeta+k");
+  const primary = process.platform === "darwin" ? "Meta" : "Control";
   const dialog = page.getByRole("dialog", { name: "Command center" });
+  await page.keyboard.press(`${primary}+Shift+k`);
+  await expect(dialog).toBeHidden();
+  await page.keyboard.down(primary);
+  await page.keyboard.down("k");
   await expect(dialog).toBeVisible();
+  await page.keyboard.down("k");
+  await page.keyboard.up("k");
+  await page.keyboard.up(primary);
+  await expect(dialog).toBeVisible();
+  const search = dialog.getByRole("combobox");
+  await expect(search).toBeFocused();
+  const newSession = dialog.getByRole("option", { name: "New session" });
+  const openProject = dialog.getByRole("option", { name: "Open project…" });
+  await expect(openProject).toHaveAttribute(
+    "aria-keyshortcuts",
+    `${primary}+O`,
+  );
+  await expect(newSession).toHaveAttribute("aria-selected", "true");
+  await search.press("ArrowDown");
+  await expect(openProject).toHaveAttribute("aria-selected", "true");
   await dialog.getByRole("combobox").fill("review");
   await expect(dialog.getByRole("option", { name: /review/ })).toBeVisible();
   await page.screenshot({

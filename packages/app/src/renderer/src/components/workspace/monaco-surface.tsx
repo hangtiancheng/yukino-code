@@ -202,9 +202,7 @@ export default function MonacoSurface({
         id: "yukino.save",
         label: "Save File",
         precondition: "!editorReadonly",
-        keybindingContext: "editorTextFocus",
         contextMenuGroupId: "11_file",
-        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
         run: () => {
           latest.current.onSave();
         },

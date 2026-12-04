@@ -1,9 +1,21 @@
 import { join } from "path";
 
+import {
+  createApplicationMenu,
+  registerApplicationMenu,
+} from "@main/application-menu";
 import { createAppLogger, redactLogText } from "@main/logger";
 import type { YukinoBridge } from "@main/yukino-bridge";
+import { getApplicationShortcut } from "@shared/application-actions";
 import type { WindowMode, WindowUnloadAction } from "@shared/ipc-types";
-import { app, ipcMain, shell, BrowserWindow, nativeTheme } from "electron";
+import {
+  app,
+  ipcMain,
+  shell,
+  BrowserWindow,
+  Menu,
+  nativeTheme,
+} from "electron";
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 
@@ -24,6 +36,12 @@ if (logging.filePath) {
 const log = logging.logger.child({ component: "main" });
 let bridge: Promise<YukinoBridge> | undefined;
 let shuttingDown = false;
+
+function openExternal(url: string): void {
+  void shell.openExternal(url).catch((err: unknown) => {
+    log.warn({ err }, "Could not open an external link");
+  });
+}
 
 log.info(
   { logFile: logging.filePath, electron: process.versions.electron },
@@ -161,7 +179,7 @@ function registerWindowUnloadConfirmation(window: BrowserWindow): void {
   );
 }
 
-function createWindow(): void {
+function createWindow(menu: Electron.Menu): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 1480,
@@ -183,30 +201,24 @@ function createWindow(): void {
 
   registerWindowControls(mainWindow);
   registerWindowUnloadConfirmation(mainWindow);
+  registerApplicationMenu(mainWindow, menu);
   const { webContents } = mainWindow;
   webContents.on("before-input-event", (event, input) => {
+    // Let the renderer route workspace shortcuts according to focus and modal state.
+    webContents.setIgnoreMenuShortcuts(
+      Boolean(
+        getApplicationShortcut(input.key, input, process.platform === "darwin"),
+      ),
+    );
     if (input.type !== "keyDown") {
       return;
     }
 
-    const commandOrControl = input.meta || input.control;
-    const zoomShortcut =
-      commandOrControl &&
-      (input.code === "Minus" || (input.code === "Equal" && input.shift));
-    const reloadShortcut = commandOrControl && input.code === "KeyR";
-    const devToolsShortcut =
-      input.code === "KeyI" &&
-      ((input.meta && input.alt) || (input.control && input.shift));
-
-    if (
-      zoomShortcut ||
-      (!isDevelopment && (reloadShortcut || devToolsShortcut))
-    ) {
-      event.preventDefault();
-    }
-
     if (isDevelopment && input.code === "F12") {
       event.preventDefault();
+      if (input.isAutoRepeat) {
+        return;
+      }
       if (webContents.isDevToolsOpened()) {
         webContents.closeDevTools();
       } else {
@@ -265,9 +277,7 @@ function createWindow(): void {
   });
   webContents.setWindowOpenHandler((details) => {
     if (/^https?:\/\//u.test(details.url)) {
-      void shell.openExternal(details.url).catch((err: unknown) => {
-        log.warn({ err }, "Could not open an external link");
-      });
+      openExternal(details.url);
     }
     return { action: "deny" };
   });
@@ -306,7 +316,9 @@ void app
     ipcMain.handle("yukino:ready", async () => {
       await bridge;
     });
-    createWindow();
+    const menu = createApplicationMenu(isDevelopment, openExternal);
+    Menu.setApplicationMenu(menu);
+    createWindow(menu);
     bridge = import("@main/yukino-bridge").then(({ YukinoBridge }) => {
       const instance = new YukinoBridge(logging.logger);
       instance.applyTheme();
@@ -318,7 +330,7 @@ void app
       // On macOS it's common to re-create a window in the app when the
       // dock icon is clicked and there are no other windows open.
       if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
-        createWindow();
+        createWindow(menu);
       }
     });
     return bridge;

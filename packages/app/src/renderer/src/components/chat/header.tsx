@@ -1,4 +1,8 @@
 import { Button } from "@renderer/components/ui/button";
+import {
+  shortcutKeys,
+  shortcutLabel,
+} from "@renderer/lib/application-shortcuts";
 import { folderName } from "@renderer/lib/utils";
 import type { InitState } from "@shared/ipc-types";
 import {
@@ -49,7 +53,8 @@ export const Header = memo(function Header({
           size="icon-sm"
           variant="ghost"
           aria-label="Show sessions"
-          title="Show sessions · ⌘ B"
+          aria-keyshortcuts={shortcutKeys("toggleSidebar")}
+          title={`Show sessions · ${shortcutLabel("toggleSidebar")}`}
           onClick={onToggleSidebar}
         >
           <PanelLeftIcon />
@@ -57,7 +62,8 @@ export const Header = memo(function Header({
       ) : null}
       <button
         className="project-picker"
-        title={cwd ?? "Choose project"}
+        aria-keyshortcuts={shortcutKeys("openProject")}
+        title={`${cwd ?? "Open project"} · ${shortcutLabel("openProject")}`}
         disabled={streaming}
         onClick={onChooseFolder}
       >
@@ -81,7 +87,8 @@ export const Header = memo(function Header({
           size="icon-sm"
           onClick={onOpenCommands}
           aria-label="Command center"
-          title="Command center · ⌘ / Ctrl K"
+          aria-keyshortcuts={shortcutKeys("commandCenter")}
+          title={`Command center · ${shortcutLabel("commandCenter")}`}
         >
           <SearchIcon />
         </Button>
@@ -102,7 +109,8 @@ export const Header = memo(function Header({
           size="icon-sm"
           onClick={onOpenSettings}
           aria-label="Settings"
-          title="Settings · ⌘ ,"
+          aria-keyshortcuts={shortcutKeys("settings")}
+          title={`Settings · ${shortcutLabel("settings")}`}
         >
           <Settings2Icon />
         </Button>
@@ -115,11 +123,8 @@ export const Header = memo(function Header({
               onClick={onOpenWorkspace}
               aria-label={workspaceMode === "git" ? "Code" : "View files"}
               aria-pressed={editorOpen}
-              title={
-                workspaceMode === "git"
-                  ? "Toggle code workspace · ⌘ / Ctrl J"
-                  : "View files · ⌘ / Ctrl J"
-              }
+              aria-keyshortcuts={shortcutKeys("toggleWorkspace")}
+              title={`${workspaceMode === "git" ? "Toggle code workspace" : "View files"} · ${shortcutLabel("toggleWorkspace")}`}
             >
               {workspaceMode === "git" ? <Code2Icon /> : <FilesIcon />}
               <span className="hidden sm:inline">

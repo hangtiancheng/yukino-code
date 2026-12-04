@@ -9,7 +9,6 @@
 @source "../../../../../../node_modules/@streamdown/code/dist/*.js";
 
 @custom-variant dark (&:is(.dark *));
-@custom-variant mac (&:where(html[data-platform="mac"] *));
 
 @theme inline {
   --color-success: var(--success);
@@ -151,15 +150,19 @@
 }
 
 .window-titlebar {
-  @apply flex h-9 shrink-0 items-center justify-between gap-3 border-b border-b-[color-mix(in_srgb,var(--primary)_12%,var(--border))] bg-[color-mix(in_srgb,var(--chrome)_75%,var(--card))] pr-2 pl-3.5 select-none [-webkit-app-region:drag];
+  @apply flex h-9 shrink-0 items-center justify-between gap-3 border-b border-b-[color-mix(in_srgb,var(--primary)_12%,var(--border))] bg-[color-mix(in_srgb,var(--chrome)_75%,var(--card))] px-2 select-none [-webkit-app-region:drag];
 }
 
 .window-brand {
-  @apply flex items-center gap-1.5 text-xs font-semibold;
+  @apply hover:bg-accent flex h-6 items-center gap-1.5 rounded-md px-1.5 text-xs font-semibold [-webkit-app-region:no-drag];
 }
 
-.window-brand > svg {
+.window-brand > svg:first-child {
   @apply text-primary size-4;
+}
+
+.window-menu-chevron {
+  @apply text-muted-foreground size-3;
 }
 
 .window-controls {

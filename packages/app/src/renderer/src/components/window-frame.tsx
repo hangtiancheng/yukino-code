@@ -1,5 +1,6 @@
 import type { WindowMode } from "@shared/ipc-types";
 import {
+  ChevronDownIcon,
   CopyIcon,
   MinusIcon,
   SnowflakeIcon,
@@ -29,10 +30,22 @@ export function WindowFrame({
       data-window-mode={mode}
     >
       <div className="window-titlebar">
-        <span className="window-brand">
+        <button
+          type="button"
+          className="window-brand"
+          aria-label="Application menu"
+          aria-haspopup="menu"
+          title="Application menu"
+          onClick={(event) => {
+            const { left, bottom } =
+              event.currentTarget.getBoundingClientRect();
+            window.electronApi.openApplicationMenu(left, bottom);
+          }}
+        >
           <SnowflakeIcon aria-hidden="true" strokeWidth={1.75} />
           Yukino
-        </span>
+          <ChevronDownIcon aria-hidden="true" className="window-menu-chevron" />
+        </button>
         <div
           className="window-controls"
           role="group"

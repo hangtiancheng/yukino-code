@@ -12,7 +12,17 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
+import { Kbd } from "@renderer/components/ui/kbd";
+import {
+  shortcutKeys,
+  shortcutLabel,
+} from "@renderer/lib/application-shortcuts";
 import { workbenchPages } from "@renderer/lib/workbench-pages";
+import {
+  applicationActions,
+  type ApplicationAction,
+  type ApplicationActionAvailability,
+} from "@shared/application-actions";
 import type { CommandSummary } from "@shared/ipc-types";
 import type { WorkbenchPage } from "@shared/workspace-types";
 import { useQuery } from "@tanstack/react-query";
@@ -20,10 +30,14 @@ import {
   ArrowUpRightIcon,
   BoxesIcon,
   Code2Icon,
+  FilesIcon,
   FolderOpenIcon,
+  PanelLeftIcon,
   PlusIcon,
+  SaveIcon,
   Settings2Icon,
   TerminalIcon,
+  type LucideIcon,
 } from "lucide-react";
 
 export function CommandPalette({
@@ -33,12 +47,10 @@ export function CommandPalette({
   connected,
   onCommand,
   onDraft,
-  onNewSession,
-  onChooseFolder,
-  onOpenSettings,
+  actionAvailability,
+  onAction,
   onOpenRuntime,
   workspaceMode,
-  onOpenWorkspace,
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
@@ -46,14 +58,29 @@ export function CommandPalette({
   connected: boolean;
   onCommand: (value: string) => void;
   onDraft: (value: string) => void;
-  onNewSession: () => void;
-  onChooseFolder: () => void;
-  onOpenSettings: () => void;
+  actionAvailability: ApplicationActionAvailability;
+  onAction: (action: ApplicationAction) => void;
   onOpenRuntime: (page?: WorkbenchPage) => void;
   workspaceMode: "git" | "files" | null;
-  onOpenWorkspace: () => void;
 }): React.JSX.Element {
   const disabled = busy || !connected;
+  const workspaceActions: {
+    id: ApplicationAction;
+    icon: LucideIcon;
+    label?: string;
+  }[] = [
+    { id: "newSession", icon: PlusIcon },
+    { id: "openProject", icon: FolderOpenIcon },
+    { id: "saveFile", icon: SaveIcon },
+    { id: "toggleSidebar", icon: PanelLeftIcon },
+    {
+      id: "toggleWorkspace",
+      icon: workspaceMode === "files" ? FilesIcon : Code2Icon,
+      label: workspaceMode === "files" ? "View files" : "Toggle code workspace",
+    },
+    { id: "openWorkbench", icon: BoxesIcon },
+    { id: "settings", icon: Settings2Icon },
+  ];
   const commands = useQuery({
     queryKey: ["commands"],
     queryFn: () => window.electronApi.listCommands(),
@@ -90,6 +117,7 @@ export function CommandPalette({
         <Command
           label="Command center"
           loop
+          vimBindings={false}
           className="[&_[cmdk-item][data-selected=true]]:bg-accent [&_[cmdk-item][data-selected=true]]:text-accent-foreground [&_[cmdk-item]_kbd]:text-muted-foreground **:data-[slot=command-input-wrapper]:border-border h-auto max-h-[calc(100dvh-64px)] min-h-0 min-w-0 p-1.5 **:data-[slot=command-input-wrapper]:shrink-0 **:data-[slot=command-input-wrapper]:border-b **:data-[slot=command-input-wrapper]:px-2 **:data-[slot=command-input-wrapper]:pt-2 **:data-[slot=command-input-wrapper]:pb-3 **:data-[slot=input-group]:h-10! **:data-[slot=input-group]:min-h-10 **:data-[slot=input-group]:flex-nowrap [&_[cmdk-item]_kbd]:ml-auto [&_[cmdk-item]_kbd]:text-[10px] [&_[cmdk-item]>svg]:shrink-0 **:[[cmdk-input]]:block **:[[cmdk-input]]:h-full **:[[cmdk-input]]:w-full **:[[cmdk-input]]:min-w-0 **:[[cmdk-input]]:flex-1 **:[[cmdk-input]]:bg-transparent **:[[cmdk-input]]:pr-3 **:[[cmdk-input]]:text-sm **:[[cmdk-input]]:outline-none **:[[cmdk-item]]:min-h-10 **:[[cmdk-item]]:px-3 **:[[cmdk-item]]:py-2.5"
         >
           <CommandInput
@@ -99,63 +127,34 @@ export function CommandPalette({
           />
           <CommandList className="max-h-[min(440px,55dvh)] min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5">
             <CommandEmpty>
-              {commands.isPending ? "Loading…" : "No matching actions"}
+              {connected && commands.isPending
+                ? "Loading…"
+                : "No matching actions"}
             </CommandEmpty>
             <CommandGroup heading="Workspace">
-              {[
-                {
-                  name: "New session",
-                  icon: PlusIcon,
-                  action: onNewSession,
-                  shortcut: "N",
-                  blocked: disabled,
-                },
-                {
-                  name: "Open project",
-                  icon: FolderOpenIcon,
-                  action: onChooseFolder,
-                  blocked: busy,
-                },
-                {
-                  name: "Agent workbench",
-                  icon: BoxesIcon,
-                  action: onOpenRuntime,
-                  blocked: !connected,
-                },
-                {
-                  name:
-                    workspaceMode === "git"
-                      ? "Toggle code workspace"
-                      : "View files",
-                  icon: Code2Icon,
-                  action: onOpenWorkspace,
-                  blocked: workspaceMode === null,
-                  shortcut: "J",
-                },
-                {
-                  name: "Settings",
-                  icon: Settings2Icon,
-                  action: onOpenSettings,
-                  shortcut: ",",
-                },
-              ].map((item) => (
-                <CommandItem
-                  key={item.name}
-                  value={item.name}
-                  onSelect={() => {
-                    select(item.action);
-                  }}
-                  disabled={item.blocked}
-                >
-                  <item.icon />
-                  <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                  {item.shortcut ? (
-                    <kbd>⌘ / Ctrl {item.shortcut}</kbd>
-                  ) : (
-                    <ArrowUpRightIcon className="ml-auto" />
-                  )}
-                </CommandItem>
-              ))}
+              {workspaceActions.map(({ id, icon: Icon, label }) => {
+                const name = label ?? applicationActions[id].label;
+                const keys = shortcutKeys(id);
+                return (
+                  <CommandItem
+                    key={id}
+                    value={name}
+                    aria-keyshortcuts={keys}
+                    onSelect={() => {
+                      onAction(id);
+                    }}
+                    disabled={!actionAvailability[id]}
+                  >
+                    <Icon />
+                    <span className="min-w-0 flex-1 truncate">{name}</span>
+                    {keys ? (
+                      <Kbd aria-hidden="true">{shortcutLabel(id)}</Kbd>
+                    ) : (
+                      <ArrowUpRightIcon className="ml-auto" />
+                    )}
+                  </CommandItem>
+                );
+              })}
             </CommandGroup>
             {connected ? (
               <CommandGroup heading="Workbench">

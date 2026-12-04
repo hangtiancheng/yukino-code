@@ -1,9 +1,9 @@
 import { defineConfig } from "vite";
 
-import { alias } from "./vite.shared.config.ts";
+import { sharedAlias } from "./vite.shared.config.ts";
 
 export default defineConfig({
-  resolve: { alias },
+  resolve: { alias: sharedAlias },
   build: {
     target: "node24",
     outDir: ".vite/preload",

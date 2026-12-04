@@ -32,8 +32,6 @@
     "types": ["node", "vite/client"],
     "paths": {
       "@main/*": ["./src/main/*"],
-      "@preload/*": ["./src/preload/*"],
-      "@renderer/*": ["./src/renderer/src/*"],
       "@shared/*": ["./src/shared/*"]
     }
   }

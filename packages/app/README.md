@@ -25,7 +25,8 @@ The header provides project selection, the command center, the Agent workbench, 
 - Run a trusted project workflow, a script path, or inline JavaScript from Workflows. Pass JSON arguments, inspect results and logs, stop a run or one worker, and resume an interrupted run.
 - The command center jumps to specific workbench pages. Attach files from the picker or paste a PNG or JPEG from the clipboard. The app follows Catppuccin Latte or Mocha in light and dark modes.
 - Editor: Monaco, file tree, Git changes, live refresh, diff comparison, drafts, conflict detection, and atomic saves.
-- Shortcuts: `⌘/Ctrl K` command center, `⌘/Ctrl B` session sidebar, `⌘/Ctrl J` editor, `⌘/Ctrl N` new session, `⌘/Ctrl ,` settings, `⌘/Ctrl S` save.
+- Open the application menu from the Yukino button in the title bar. **Help → GitHub repository** opens the project on GitHub.
+- Use `⌘` on macOS or `Ctrl` on Windows and Linux with `K` for the command center, `B` for the session sidebar, `J` for the editor, `N` for a new session, `O` to open a project, `,` for settings, or `S` to save the active file. The command center supports arrow keys, Enter, and Escape.
 
 Drafts survive editor closure; unsaved content is handled before switching projects, closing files, or quitting. Text files are limited to 2 MB, and binary files or files outside the project are never edited. Change comparisons use the content before the current edit or Git HEAD as the baseline.
 

@@ -20,15 +20,25 @@ import { ErrorDetails } from "@renderer/components/ui/error-details";
 import { Spinner } from "@renderer/components/ui/spinner";
 import { Toaster } from "@renderer/components/ui/toaster";
 import { TooltipProvider } from "@renderer/components/ui/tooltip";
+import type {
+  EditorPanelHandle,
+  EditorPanelStatus,
+} from "@renderer/components/workspace/editor-panel";
 import { useChat } from "@renderer/hooks/use-chat";
 import { useRuntime } from "@renderer/hooks/use-runtime";
+import { isMac } from "@renderer/lib/application-shortcuts";
 import { subscribeBridgeEvents } from "@renderer/lib/bridge-events";
 import { McpAppContext } from "@renderer/lib/mcp/context";
 import {
   PreferencesContext,
   DEFAULT_PREFERENCES,
 } from "@renderer/lib/preferences";
-import type { WindowUnloadAction } from "@shared/ipc-types";
+import {
+  getApplicationShortcut,
+  type ApplicationAction,
+  type ApplicationActionAvailability,
+} from "@shared/application-actions";
+import type { BridgeEvent, WindowUnloadAction } from "@shared/ipc-types";
 import type { WorkbenchPage } from "@shared/workspace-types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -47,6 +57,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -143,6 +154,8 @@ function App(): React.JSX.Element {
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const [runtimePage, setRuntimePage] = useState<WorkbenchPage>("overview");
   const [commandsOpen, setCommandsOpen] = useState(false);
+  const [plan, setPlan] =
+    useState<Extract<BridgeEvent, { type: "plan_approval" }>["data"]>(null);
   const [composerDraft, setComposerDraft] = useState<{
     text: string;
     id: number;
@@ -180,11 +193,20 @@ function App(): React.JSX.Element {
     setRuntimePage(page);
     setRuntimeOpen(true);
   }, []);
-  const [draftProject, setDraftProject] = useState<string | null>(null);
-  const dirty = draftProject !== null && draftProject === cwd;
-  const setDirty = useCallback(
-    (value: boolean) => {
-      setDraftProject(value ? cwd : null);
+  const editor = useRef<EditorPanelHandle>(null);
+  const [editorStatus, setEditorStatus] = useState<
+    (EditorPanelStatus & { cwd: string | null }) | null
+  >(null);
+  const dirty = editorStatus?.cwd === cwd && editorStatus.dirty;
+  const canSave =
+    editorOpen && editorStatus?.cwd === cwd && editorStatus.canSave;
+  const closeFilePromptOpen =
+    workspaceMode !== null &&
+    editorStatus?.cwd === cwd &&
+    editorStatus.closePromptOpen;
+  const updateEditorStatus = useCallback(
+    (status: EditorPanelStatus) => {
+      setEditorStatus({ ...status, cwd });
     },
     [cwd],
   );
@@ -215,6 +237,7 @@ function App(): React.JSX.Element {
     commandsOpen ||
     fullEditor;
   const pending = state.approvals;
+  const approvalOpen = approvalObscured && pending.length > 0;
   const guard = useCallback(
     (action: () => void): void => {
       if (dirty) {
@@ -278,6 +301,57 @@ function App(): React.JSX.Element {
     [draft],
   );
 
+  const busy = state.streaming || state.initializing;
+  const connected = init?.ok === true;
+  const modalOpen =
+    pendingAction !== null ||
+    settingsOpen ||
+    runtimeOpen ||
+    closeFilePromptOpen ||
+    approvalOpen ||
+    plan !== null;
+  const actionAvailability = useMemo<ApplicationActionAvailability>(
+    () => ({
+      commandCenter: !modalOpen,
+      newSession: !modalOpen && connected && !busy,
+      openProject: !modalOpen && !busy,
+      saveFile: !modalOpen && canSave,
+      toggleSidebar: !modalOpen,
+      toggleWorkspace: !modalOpen && workspaceMode !== null,
+      openWorkbench: !modalOpen && connected,
+      settings: !modalOpen,
+    }),
+    [busy, canSave, connected, modalOpen, workspaceMode],
+  );
+  const runApplicationAction = (action: ApplicationAction): void => {
+    if (!actionAvailability[action]) {
+      return;
+    }
+    if (action === "commandCenter" && commandsOpen) {
+      setCommandsOpen(false);
+      return;
+    }
+    const handlers: Record<ApplicationAction, () => void> = {
+      commandCenter: openCommands,
+      newSession: chat.startNewSession,
+      openProject: chooseFolder,
+      saveFile: () => editor.current?.save(),
+      toggleSidebar,
+      toggleWorkspace: openWorkspace,
+      openWorkbench: openRuntime,
+      settings: openSettings,
+    };
+    if (action !== "commandCenter") {
+      setCommandsOpen(false);
+    }
+    handlers[action]();
+  };
+  const onApplicationAction = useEffectEvent(runApplicationAction);
+
+  useEffect(() => {
+    window.electronApi.setApplicationActionAvailability(actionAvailability);
+  }, [actionAvailability]);
+
   useEffect(() => {
     const media = window.matchMedia("(width < 720px)");
     const onChange = (): void => {
@@ -317,6 +391,9 @@ function App(): React.JSX.Element {
           setRuntimePage(event.page ?? "overview");
           setRuntimeOpen(true);
         }
+        if (event.type === "plan_approval") {
+          setPlan(event.data);
+        }
         if (
           (event.type === "workspace_changed" &&
             event.data.cwd === cwd &&
@@ -344,45 +421,43 @@ function App(): React.JSX.Element {
   }, [cwd, queryClient]);
   useEffect(() => {
     const handle = (event: KeyboardEvent): void => {
-      if (!event.metaKey && !event.ctrlKey) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        (event.ctrlKey &&
+          event.target instanceof Element &&
+          event.target.closest("[data-terminal-input]"))
+      ) {
         return;
       }
-      const key = event.key.toLowerCase();
-      if (event.isComposing) {
+      const action = getApplicationShortcut(
+        event.key,
+        {
+          meta: event.metaKey,
+          control: event.ctrlKey,
+          alt: event.altKey,
+          shift: event.shiftKey,
+        },
+        isMac,
+      );
+      if (!action) {
         return;
       }
-      if (key === "k") {
-        event.preventDefault();
-        setCommandsOpen((value) => !value);
-      }
-      if (key === "b") {
-        event.preventDefault();
-        toggleSidebar();
-      }
-      if (key === "j") {
-        event.preventDefault();
-        openWorkspace();
-      }
-      if (key === ",") {
-        event.preventDefault();
-        setSettingsOpen(true);
-      }
-      if (key === "n" && !state.streaming && !state.initializing) {
-        event.preventDefault();
-        chat.startNewSession();
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) {
+        onApplicationAction(action);
       }
     };
-    window.addEventListener("keydown", handle);
+    const unsubscribe = window.electronApi.onApplicationAction((action) => {
+      onApplicationAction(action);
+    });
+    window.addEventListener("keydown", handle, true);
     return () => {
-      window.removeEventListener("keydown", handle);
+      window.removeEventListener("keydown", handle, true);
+      unsubscribe();
     };
-  }, [
-    chat.startNewSession,
-    state.streaming,
-    state.initializing,
-    openWorkspace,
-    toggleSidebar,
-  ]);
+  }, []);
   useEffect(() => {
     const prevent = (event: BeforeUnloadEvent): void => {
       if (dirty) {
@@ -430,7 +505,8 @@ function App(): React.JSX.Element {
               onResumeSession={resumeSession}
               onClose={closeSidebar}
               onNewSession={chat.startNewSession}
-              disabled={state.streaming || state.initializing}
+              disabled={busy}
+              canStartNewSession={actionAvailability.newSession}
             />
             {sidebarOpen ? (
               <button
@@ -686,6 +762,7 @@ function App(): React.JSX.Element {
                       {editorOpen || showEditor !== null || dirty ? (
                         <Suspense fallback={<Spinner className="m-4" />}>
                           <EditorPanel
+                            ref={editor}
                             key={cwd}
                             cwd={cwd}
                             git={workspaceMode === "git"}
@@ -695,7 +772,7 @@ function App(): React.JSX.Element {
                             canExpand={!compact}
                             onExpand={expandEditor}
                             onClose={closeEditor}
-                            onDirtyChange={setDirty}
+                            onStatusChange={updateEditorStatus}
                           />
                         </Suspense>
                       ) : null}
@@ -741,16 +818,14 @@ function App(): React.JSX.Element {
               <CommandPalette
                 open={commandsOpen}
                 onOpenChange={setCommandsOpen}
-                busy={state.streaming || state.initializing}
-                connected={Boolean(init?.ok)}
+                busy={busy}
+                connected={connected}
                 onCommand={chat.send}
                 onDraft={draft}
-                onNewSession={chat.startNewSession}
-                onChooseFolder={chooseFolder}
-                onOpenSettings={openSettings}
+                actionAvailability={actionAvailability}
+                onAction={runApplicationAction}
                 onOpenRuntime={openRuntime}
                 workspaceMode={workspaceMode}
-                onOpenWorkspace={openWorkspace}
               />
             </Suspense>
           ) : null}
@@ -784,7 +859,7 @@ function App(): React.JSX.Element {
               </DialogFooter>
             </DialogContent>
           </Dialog>
-          <Dialog open={approvalObscured && pending.length > 0}>
+          <Dialog open={approvalOpen}>
             <DialogContent
               showCloseButton={false}
               className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
@@ -808,7 +883,7 @@ function App(): React.JSX.Element {
               </div>
             </DialogContent>
           </Dialog>
-          <PlanDialog />
+          {plan ? <PlanDialog key={plan.id} plan={plan} /> : null}
           <Toaster />
         </McpAppContext.Provider>
       </TooltipProvider>

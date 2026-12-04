@@ -40,6 +40,7 @@ async function run(): Promise<void> {
     `const {app}=require("electron"); app.setPath("userData", ${JSON.stringify(userData)}); require(${JSON.stringify(resolve(".vite/main/index.cjs"))});`,
   );
   let desktop: ElectronApplication | undefined;
+  let completed = false;
   try {
     desktop = await _electron.launch({
       env: {
@@ -113,6 +114,117 @@ async function run(): Promise<void> {
       /theme: light/u,
     );
     const agent = await page.evaluate(() => window.electronApi.init());
+    if (agent.ok) {
+      await expect
+        .poll(() =>
+          desktop?.evaluate(
+            ({ Menu }) =>
+              Menu.getApplicationMenu()?.getMenuItemById("newSession")?.enabled,
+          ),
+        )
+        .toBe(true);
+    }
+    const menu = await desktop.evaluate(({ BrowserWindow, Menu, shell }) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      const menu = Menu.getApplicationMenu()!;
+      const help = menu.items.find((item) => item.role === "help");
+      const repository = help?.submenu?.getMenuItemById("github-repository");
+      const commandCenter = menu.getMenuItemById("commandCenter");
+      if (!repository || !commandCenter?.enabled) {
+        throw new Error("Application menu actions are missing or disabled");
+      }
+      let externalUrl: string | undefined;
+      const openExternal = shell.openExternal.bind(shell);
+      shell.openExternal = async (url) => {
+        externalUrl = url;
+      };
+      try {
+        const args = [{}, window, window.webContents];
+        Reflect.apply(repository.click, repository, args);
+        Reflect.apply(commandCenter.click, commandCenter, args);
+      } finally {
+        shell.openExternal = openExternal;
+      }
+      return { externalUrl, accelerator: commandCenter.accelerator };
+    });
+    assert.equal(
+      menu.externalUrl,
+      "https://github.com/hangtiancheng/yukino-code",
+    );
+    assert.equal(menu.accelerator, "CommandOrControl+K");
+    const zoomLevels = await desktop.evaluate(({ BrowserWindow, Menu }) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      const view = Menu.getApplicationMenu()?.items.find(
+        (item) => item.role?.toLowerCase() === "viewmenu",
+      )?.submenu;
+      return ["zoomin", "resetzoom", "zoomout", "resetzoom"].map((role) => {
+        const item = view?.items.find(
+          (item) => item.role?.toLowerCase() === role,
+        );
+        if (!item) {
+          throw new Error(`Missing native View menu role: ${role}`);
+        }
+        Reflect.apply(item.click, item, [{}, window, window.webContents]);
+        return window.webContents.getZoomLevel();
+      });
+    });
+    assert(zoomLevels[0] > 0);
+    assert.equal(zoomLevels[1], 0);
+    assert(zoomLevels[2] < 0);
+    assert.equal(zoomLevels[3], 0);
+    const commands = page.getByRole("dialog", { name: "Command center" });
+    await expect(commands).toBeVisible();
+    await commands.getByRole("combobox").press("ControlOrMeta+k");
+    await expect(commands).toBeHidden();
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(commands).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(commands).toBeHidden();
+    const menuButton = page.getByRole("button", { name: "Application menu" });
+    const initialScale = await page.evaluate(() => window.devicePixelRatio);
+    for (const zoom of [1.25, 0.8]) {
+      await desktop.evaluate(({ BrowserWindow }, factor) => {
+        BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(factor);
+      }, zoom);
+      await expect
+        .poll(() => page.evaluate(() => window.devicePixelRatio))
+        .toBeCloseTo(initialScale * zoom);
+      const expectedAnchor = await menuButton.evaluate((button, factor) => {
+        const { left, bottom } = button.getBoundingClientRect();
+        return { x: Math.round(left * factor), y: Math.round(bottom * factor) };
+      }, zoom);
+      const popup = await desktop.evaluate(async ({ BrowserWindow, Menu }) => {
+        const { webContents } = BrowserWindow.getAllWindows()[0];
+        const menu = Menu.getApplicationMenu()!;
+        const originalPopup = menu.popup.bind(menu);
+        const { promise, resolve, reject } = Promise.withResolvers<{
+          x: number | undefined;
+          y: number | undefined;
+        }>();
+        const timer = setTimeout(() => {
+          reject(new Error("Menu did not open"));
+        }, 5000);
+        menu.popup = ({ x, y } = {}) => {
+          resolve({ x, y });
+        };
+        try {
+          const [anchor] = await Promise.all([
+            promise,
+            webContents.executeJavaScript(
+              "document.querySelector('button[aria-label=\"Application menu\"]').click()",
+            ),
+          ]);
+          return anchor;
+        } finally {
+          clearTimeout(timer);
+          menu.popup = originalPopup;
+        }
+      });
+      assert.deepEqual(popup, expectedAnchor);
+    }
+    await desktop.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1);
+    });
     const initial = await page.evaluate(
       (cwd) => window.electronApi.workspaceRead(cwd, "hello.ts"),
       project,
@@ -195,6 +307,10 @@ async function run(): Promise<void> {
       const input = terminal.locator(".xterm-helper-textarea");
       const output = terminal.locator(".xterm-rows");
       await expect(input).toBeFocused();
+      await input.press("Control+b");
+      await expect(
+        page.getByRole("button", { name: "Show sessions" }),
+      ).toBeVisible();
       const cursor = terminal.locator(".xterm-cursor-bar");
       await expect(cursor).toBeVisible();
       await toggle.focus();
@@ -401,14 +517,44 @@ async function run(): Promise<void> {
     await other.press("End");
     await recovery.keyboard.insertText(" draft");
     await expect(save).toBeEnabled();
+    const editorMenuAvailability = () =>
+      desktop?.evaluate(({ Menu }) => {
+        const menu = Menu.getApplicationMenu();
+        return ["saveFile", "commandCenter"].map(
+          (id) => menu?.getMenuItemById(id)?.enabled,
+        );
+      });
+    await expect.poll(editorMenuAvailability).toEqual([true, true]);
+    await viewer.getByRole("button", { name: "Close other.txt" }).click();
+    const closeFile = recovery.getByRole("dialog", {
+      name: "Close unsaved file?",
+    });
+    await expect(closeFile).toBeVisible();
+    await expect.poll(editorMenuAvailability).toEqual([false, false]);
+    await recovery.keyboard.press("ControlOrMeta+s");
+    await recovery.keyboard.press("ControlOrMeta+k");
+    await expect(
+      recovery.getByRole("dialog", { name: "Command center" }),
+    ).toBeHidden();
+    await closeFile.getByRole("button", { name: "Keep draft" }).click();
+    await expect(closeFile).toBeHidden();
+    await expect.poll(editorMenuAvailability).toEqual([true, true]);
+    assert.equal(
+      await readFile(join(loose, "other.txt"), "utf8"),
+      "Other notes\n",
+    );
     const unsaved = recovery.getByRole("dialog", { name: "Unsaved files" });
     const returnToSave = unsaved.getByRole("button", {
       name: "Return to Save",
     });
-    await recovery.getByRole("button", { name: "files", exact: true }).click();
+    await recovery.keyboard.press("ControlOrMeta+o");
     await expect(
       unsaved.getByRole("button", { name: "Switch anyway" }),
     ).toBeVisible();
+    await recovery.keyboard.press("ControlOrMeta+k");
+    await expect(
+      recovery.getByRole("dialog", { name: "Command center" }),
+    ).toBeHidden();
     await unsaved.getByRole("button", { name: "Keep editing" }).click();
     await expect(unsaved).toBeHidden();
     await expect(lines).toContainText("Other notes draft");
@@ -475,6 +621,7 @@ async function run(): Promise<void> {
       await readFile(join(loose, "other.txt"), "utf8"),
       "Other notes\n",
     );
+    completed = true;
   } finally {
     try {
       if (desktop) {
@@ -484,11 +631,13 @@ async function run(): Promise<void> {
         }, 10_000);
         try {
           await desktop.close();
-          assert.equal(
-            child.exitCode,
-            0,
-            "Electron must exit gracefully after cleanup",
-          );
+          if (completed) {
+            assert.equal(
+              child.exitCode,
+              0,
+              "Electron must exit gracefully after cleanup",
+            );
+          }
         } finally {
           clearTimeout(timer);
         }

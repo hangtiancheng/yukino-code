@@ -1,4 +1,5 @@
 import type { AgentControl } from "@shared/agent-types";
+import type { ApplicationAction } from "@shared/application-actions";
 import type {
   BridgeEvent,
   CommandSummary,
@@ -14,7 +15,7 @@ import type {
   TerminalEvent,
   WindowMode,
   WindowUnloadAction,
-  // YukinoApi,
+  YukinoApi,
 } from "@shared/ipc-types";
 import type {
   FileEntry,
@@ -34,14 +35,25 @@ const invoke = async <T>(channel: string, ...args: unknown[]): Promise<T> => {
   return ipcRenderer.invoke(channel, ...args) as Promise<T>;
 };
 
-const API_KEY = "electronApi";
-
 /**
  * Typed facade over the main-process yukino bridge. Exposed as `window.electronApi`.
  * Every method is a thin wrapper around an ipcRenderer.invoke/on call so the
  * renderer never touches Node or Electron internals directly.
  */
 const electronApi = {
+  openApplicationMenu: (x, y) => {
+    ipcRenderer.send("application:menu", x, y);
+  },
+  setApplicationActionAvailability: (availability) => {
+    ipcRenderer.send("application:availability", availability);
+  },
+  onApplicationAction: (callback) => {
+    const listener = (_: unknown, action: ApplicationAction): void => {
+      callback(action);
+    };
+    ipcRenderer.on("application:action", listener);
+    return () => ipcRenderer.removeListener("application:action", listener);
+  },
   controlWindow: (action): void => {
     ipcRenderer.send("window:control", action);
   },
@@ -181,6 +193,6 @@ const electronApi = {
     ipcRenderer.on("yukino:theme", listener);
     return () => ipcRenderer.removeListener("yukino:theme", listener);
   },
-} satisfies Window[typeof API_KEY]; // satisfies YukinoApi
+} satisfies YukinoApi;
 
-contextBridge.exposeInMainWorld(API_KEY, electronApi);
+contextBridge.exposeInMainWorld("electronApi", electronApi);

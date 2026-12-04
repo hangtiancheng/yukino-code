@@ -5,14 +5,22 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-import { alias } from "./vite.shared.config.ts";
+import { sharedAlias } from "./vite.shared.config.ts";
 
 export default defineConfig(({ command }) => {
   const nonce = randomBytes(16).toString("base64");
   return {
     root: fileURLToPath(new URL("src/renderer", import.meta.url)),
     base: "./",
-    resolve: { alias, preserveSymlinks: false },
+    resolve: {
+      alias: {
+        ...sharedAlias,
+        "@renderer": fileURLToPath(
+          new URL("src/renderer/src", import.meta.url),
+        ),
+      },
+      preserveSymlinks: false,
+    },
     plugins: [
       react(),
       tailwindcss(),
