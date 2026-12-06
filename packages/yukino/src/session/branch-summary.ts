@@ -1,8 +1,4 @@
-import { randomUUID } from "node:crypto";
-
 import { ConversationManager } from "@/conversation/index.js";
-import { withExecutionContext } from "@/cost/context.js";
-import type { ExecutionLedger } from "@/cost/ledger.js";
 import type { LLMClient } from "@/llm/client.js";
 import {
   BRANCH_SUMMARY_EMPTY,
@@ -160,12 +156,10 @@ export function prepareBranchSummary(
   };
 }
 
-/** Uses the runtime's measured client and root ledger; never invokes an Agent or tools. */
 export async function generateBranchSummary(
   plan: BranchSummaryPlan,
   client: LLMClient,
   options: {
-    ledger: ExecutionLedger;
     description?: string;
     signal?: AbortSignal;
   },
@@ -186,88 +180,78 @@ export async function generateBranchSummary(
   conversation.addUserMessage(
     buildBranchSummaryPrompt(plan.history, description),
   );
-  const work = () =>
-    withExecutionContext(
-      {
-        sessionId: plan.provenance.sourceSessionId,
-        runId: randomUUID(),
-        agentId: "main",
-        purpose: "branch_summary",
-        ledger: options.ledger,
-      },
-      async () => {
-        let text = "";
-        let streamChars = 0;
-        let tools = false;
-        let completed = false;
-        try {
-          for await (const event of client.stream(conversation, [], signal, {
-            systemPrompt: BRANCH_SUMMARY_SYSTEM_PROMPT,
-            maxOutputTokens: BRANCH_SUMMARY_MAX_OUTPUT_TOKENS,
-            answerReserveTokens: BRANCH_SUMMARY_MAX_OUTPUT_TOKENS,
-            maxRetries: 0,
-            cacheMode: "off",
-          })) {
-            signal.throwIfAborted();
-            switch (event.type) {
-              case "text_delta":
-                text += event.text;
-                streamChars += event.text.length;
-                break;
-              case "thinking_delta":
-              case "tool_call_delta":
-                streamChars += event.text.length;
-                break;
-              case "thinking_complete":
-                streamChars += event.thinking.length;
-                break;
-              case "redacted_thinking_complete":
-                streamChars += event.data.length;
-                break;
-              case "stream_end":
-                completed =
-                  event.stopReason === "end_turn" ||
-                  event.stopReason === "stop" ||
-                  event.stopReason === "stop_sequence";
-                break;
-            }
-            if (
-              event.type === "tool_call_start" ||
-              event.type === "tool_call_delta" ||
-              event.type === "tool_call_complete"
-            ) {
-              tools = true;
-            }
-            if (
-              text.length > BRANCH_SUMMARY_MAX_OUTPUT_CHARS ||
-              streamChars > BRANCH_SUMMARY_MAX_STREAM_CHARS
-            ) {
-              controller.abort(new Error(BRANCH_SUMMARY_TOO_LARGE));
-              throw new Error(BRANCH_SUMMARY_TOO_LARGE);
-            }
-          }
-          signal.throwIfAborted();
-          if (tools) {
-            throw new Error(BRANCH_SUMMARY_TOOLS);
-          }
-          if (!completed) {
-            throw new Error(BRANCH_SUMMARY_INCOMPLETE);
-          }
-          if (!text.trim()) {
-            throw new Error(BRANCH_SUMMARY_EMPTY);
-          }
-          return BranchSummaryPayloadSchema.parse({
-            ...plan.provenance,
-            summary: text.trim(),
-            details: plan.fileOperations,
-            ...(description ? { description } : {}),
-          });
-        } catch (error) {
-          controller.abort(error);
-          throw error;
+  const work = async () => {
+    let text = "";
+    let streamChars = 0;
+    let tools = false;
+    let completed = false;
+    try {
+      for await (const event of client.stream(conversation, [], signal, {
+        systemPrompt: BRANCH_SUMMARY_SYSTEM_PROMPT,
+        maxOutputTokens: BRANCH_SUMMARY_MAX_OUTPUT_TOKENS,
+        answerReserveTokens: BRANCH_SUMMARY_MAX_OUTPUT_TOKENS,
+        maxRetries: 0,
+        cacheMode: "off",
+      })) {
+        signal.throwIfAborted();
+        switch (event.type) {
+          case "text_delta":
+            text += event.text;
+            streamChars += event.text.length;
+            break;
+          case "thinking_delta":
+          case "tool_call_delta":
+            streamChars += event.text.length;
+            break;
+          case "thinking_complete":
+            streamChars += event.thinking.length;
+            break;
+          case "redacted_thinking_complete":
+            streamChars += event.data.length;
+            break;
+          case "stream_end":
+            completed =
+              event.stopReason === "end_turn" ||
+              event.stopReason === "stop" ||
+              event.stopReason === "stop_sequence";
+            break;
         }
-      },
-    );
+        if (
+          event.type === "tool_call_start" ||
+          event.type === "tool_call_delta" ||
+          event.type === "tool_call_complete"
+        ) {
+          tools = true;
+        }
+        if (
+          text.length > BRANCH_SUMMARY_MAX_OUTPUT_CHARS ||
+          streamChars > BRANCH_SUMMARY_MAX_STREAM_CHARS
+        ) {
+          controller.abort(new Error(BRANCH_SUMMARY_TOO_LARGE));
+          throw new Error(BRANCH_SUMMARY_TOO_LARGE);
+        }
+      }
+      signal.throwIfAborted();
+      if (tools) {
+        throw new Error(BRANCH_SUMMARY_TOOLS);
+      }
+      if (!completed) {
+        throw new Error(BRANCH_SUMMARY_INCOMPLETE);
+      }
+      if (!text.trim()) {
+        throw new Error(BRANCH_SUMMARY_EMPTY);
+      }
+      return BranchSummaryPayloadSchema.parse({
+        ...plan.provenance,
+        summary: text.trim(),
+        details: plan.fileOperations,
+        ...(description ? { description } : {}),
+      });
+    } catch (error) {
+      controller.abort(error);
+      throw error;
+    }
+  };
   try {
     return await cancelOnSignal(work, signal);
   } finally {

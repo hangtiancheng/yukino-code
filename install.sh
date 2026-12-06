@@ -4,7 +4,7 @@
 set -euo pipefail
 
 PACKAGE="@yukino.js/yukino"
-NODE_REQUIREMENT="22.19+ (23.x requires 23.5+)"
+NODE_REQUIREMENT="22.19+ on the 22.x line or 24+"
 
 info() { printf '\033[36m[info]\033[0m  %s\n' "$*"; }
 warn() { printf '\033[33m[warn]\033[0m  %s\n' "$*"; }
@@ -94,7 +94,7 @@ if ! command -v node >/dev/null 2>&1; then
 	exit 1
 fi
 NODE_VERSION="$(node -p 'process.versions.node')"
-if ! node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if (major < 22 || (major === 22 && minor < 19) || typeof require("node:module").registerHooks !== "function") process.exit(1)'; then
+if ! node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if (!(major >= 24 || (major === 22 && minor >= 19)) || typeof require("node:module").registerHooks !== "function") process.exit(1)'; then
 	err "Node.js $NODE_VERSION detected, need $NODE_REQUIREMENT. Please upgrade."
 	exit 1
 fi

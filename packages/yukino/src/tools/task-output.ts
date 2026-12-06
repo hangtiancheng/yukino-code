@@ -64,7 +64,7 @@ export class TaskOutputTool implements Tool {
             timed_out: result?.timedOut ?? false,
             output: task.output,
             error: task.error,
-            transcript_path: task.transcriptPath,
+            transcript_id: task.transcriptId,
             started_at: task.startedAt,
             completed_at: task.completedAt,
           },

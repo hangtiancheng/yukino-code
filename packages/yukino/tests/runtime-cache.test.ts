@@ -1,7 +1,8 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentEvent } from "@/agent/events.js";
@@ -12,10 +13,9 @@ import {
   type ThinkingLevel,
 } from "@/config/provider-config.js";
 import { ConversationManager } from "@/conversation/index.js";
-import { withExecutionContext } from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
 import type { LLMClient, LLMStreamOptions } from "@/llm/client.js";
 import type { StreamEvent } from "@/llm/events.js";
+import { withExecutionContext } from "@/runtime/context.js";
 import { createAgentRuntime } from "@/runtime/factory.js";
 import {
   getRuntimeStatus,
@@ -23,15 +23,15 @@ import {
   formatRuntimeStatus,
 } from "@/runtime/status.js";
 import type { AgentRuntime, CreateRuntimeOptions } from "@/runtime/types.js";
-import { getSessionFilePath, SessionManager } from "@/session/index.js";
+import { getSessionLockPath, SessionManager } from "@/session/index.js";
 import * as sessionRecords from "@/session/records.js";
-import { sessionPath } from "@/storage/index.js";
 import {
-  readPrivateFileSync,
-  writePrivateFileSync,
-} from "@/storage/private.js";
+  sessions,
+  sessionRecords as transcriptRows,
+  taskBoard,
+} from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import { tryAcquireFileSyncLock } from "@/teams/file-lock.js";
-import { TASKS_FILENAME } from "@/todo/constants.js";
 import { ToolRegistry } from "@/tools/registry.js";
 import type { ProviderToolSchema, Tool } from "@/tools/types.js";
 
@@ -175,13 +175,7 @@ async function run(
   }
   return events;
 }
-function execution(handle: AgentRuntime) {
-  const context = handle.executionContext;
-  if (!context) {
-    throw new Error("Missing execution context");
-  }
-  return context;
-}
+
 function slow(
   started: ReturnType<typeof gate>,
   finish: ReturnType<typeof gate>,
@@ -264,7 +258,7 @@ describe("runtime-owned cache lifecycle", () => {
               },
         ),
     );
-    const path = getSessionFilePath(handle.cwd, handle.sessionId);
+    const path = getSessionLockPath(handle.cwd, handle.sessionId);
     const running = run(handle);
     try {
       await Promise.race([
@@ -350,7 +344,7 @@ describe("runtime-owned cache lifecycle", () => {
       };
     };
     const handle = await runtime(llm, provider(), { persist: true });
-    const path = getSessionFilePath(handle.cwd, handle.sessionId);
+    const path = getSessionLockPath(handle.cwd, handle.sessionId);
     const root = sessionRecords.appendTranscriptMessage(path, {
       role: "assistant",
       content: "shared root",
@@ -391,12 +385,18 @@ describe("runtime-owned cache lifecycle", () => {
       });
       await run(handle);
       expect(handle.cache.getStatus().warming.state).toBe("scheduled");
-      const path = getSessionFilePath(handle.cwd, handle.sessionId);
-      if (variant === "missing") {
-        rmSync(path);
-      } else {
-        writePrivateFileSync(path, "private damaged session payload");
-      }
+      const path = getSessionLockPath(handle.cwd, handle.sessionId);
+      withYukinoDatabase((database) => {
+        if (variant === "missing") {
+          database.delete(sessions).where(eq(sessions.key, path)).run();
+        } else {
+          database
+            .update(transcriptRows)
+            .set({ payload: Buffer.from("private damaged session payload") })
+            .where(eq(transcriptRows.key, path))
+            .run();
+        }
+      });
       await vi.advanceTimersByTimeAsync(100);
       expect(calls).toHaveLength(1);
       expect(handle.cache.getStatus().warming).toMatchObject({
@@ -413,21 +413,18 @@ describe("runtime-owned cache lifecycle", () => {
     const calls: Call[] = [];
     const handle = await runtime(client(calls), provider(), { persist: true });
     await run(handle);
-    const path = getSessionFilePath(handle.cwd, handle.sessionId);
-    const serialized = readPrivateFileSync(path, "utf8");
+    const path = getSessionLockPath(handle.cwd, handle.sessionId);
     const release = tryAcquireFileSyncLock(path);
     if (!release) {
       throw new Error("Missing writer lock");
     }
     const read = vi.spyOn(sessionRecords, "readSessionDocument");
     try {
-      writePrivateFileSync(path, serialized + '{"partial-private-record":');
       await vi.advanceTimersByTimeAsync(100);
       expect(read).not.toHaveBeenCalled();
       expect(calls).toHaveLength(1);
       expect(handle.cache.getStatus().warming.skipReason).toBe("branch_change");
     } finally {
-      writePrivateFileSync(path, serialized);
       release();
     }
     await run(handle, "after concurrent write");
@@ -448,10 +445,7 @@ describe("runtime-owned cache lifecycle", () => {
         runId: "main-run",
         agentId: "main",
         purpose: "main" as const,
-        ledger: createCostLedger({
-          sessionId: "memory-session",
-          persist: false,
-        }),
+        scope: { sessionId: "memory-session" },
       };
       let fail = false;
       const branch = vi.fn((requestBranch: string) => {
@@ -531,14 +525,7 @@ describe("runtime-owned cache lifecycle", () => {
       maxRetries: 0,
       systemPrompt: "actual system",
     });
-    expect(
-      handle.executionContext?.ledger.getEntries({ purpose: "main" }),
-    ).toHaveLength(1);
-    expect(
-      handle.executionContext?.ledger.getEntries({
-        purpose: "cache_warming",
-      })[0].parentRunId,
-    ).toBe(handle.executionContext?.runId);
+
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -896,29 +883,17 @@ describe("runtime-owned cache lifecycle", () => {
     expect(nextCalls).toHaveLength(1);
   });
 
-  it("clear gets a new cache/client/ledger and keeps inherited unbilled run relations", async () => {
+  it("clear gets a new cache, resets request observations and disposes the prior scheduler", async () => {
     const calls: Call[] = [];
     const handle = await runtime(client(calls));
     await run(handle);
     const oldCache = handle.cache,
       oldClient = handle.client;
-    const context = execution(handle);
-    context.ledger.registerRun({
-      sessionId: context.sessionId,
-      runId: "unbilled-ancestor",
-      parentRunId: context.runId,
-    });
     await handle.clearConversation();
     expect(handle.client).not.toBe(oldClient);
     expect(handle.cache).not.toBe(oldCache);
     expect(oldCache.warming.getStatus().state).toBe("disposed");
-    expect(handle.executionContext?.ledger.getRuns()).toContainEqual({
-      sessionId: context.sessionId,
-      runId: "unbilled-ancestor",
-      parentRunId: context.runId,
-    });
-    expect(handle.getStatus().session?.cost.attempts).toBe(0);
-    expect(handle.getStatus().history[0].cost.attempts).toBe(1);
+
     expect(handle.getStatus().request).toBeNull();
     await run(handle);
     await vi.advanceTimersByTimeAsync(10);
@@ -932,9 +907,17 @@ describe("runtime-owned cache lifecycle", () => {
       const board = handle.taskList;
       const originalId = board.boardId;
       board.write({ todos: [{ subject: "first task" }] });
-      expect(existsSync(sessionPath(handle.sessionId, TASKS_FILENAME))).toBe(
-        persist,
-      );
+      expect(
+        Boolean(
+          withYukinoDatabase((database) =>
+            database
+              .select()
+              .from(taskBoard)
+              .where(eq(taskBoard.sessionId, handle.sessionId))
+              .get(),
+          ),
+        ),
+      ).toBe(persist);
       await handle.clearConversation();
       expect(handle.taskList).toBe(board);
       expect(board.boardId).not.toBe(originalId);
@@ -942,9 +925,17 @@ describe("runtime-owned cache lifecycle", () => {
       expect(board.write({ todos: [{ subject: "next task" }] })[0].id).toBe(
         "1",
       );
-      expect(existsSync(sessionPath(handle.sessionId, TASKS_FILENAME))).toBe(
-        persist,
-      );
+      expect(
+        Boolean(
+          withYukinoDatabase((database) =>
+            database
+              .select()
+              .from(taskBoard)
+              .where(eq(taskBoard.sessionId, handle.sessionId))
+              .get(),
+          ),
+        ),
+      ).toBe(persist);
     },
   );
 
@@ -971,71 +962,10 @@ describe("runtime-owned cache lifecycle", () => {
 });
 
 describe("terminal-independent runtime status", () => {
-  it("separates last actual context from descendant spending, session totals and inherited provenance", async () => {
+  it("reports the last actual request context and cache policy", async () => {
     const calls: Call[] = [];
     const handle = await runtime(client(calls));
     await run(handle);
-    const context = execution(handle);
-    const ledger = context.ledger;
-    withExecutionContext(
-      { ...context, runId: "unbilled", parentRunId: context.runId },
-      () => undefined,
-    );
-    const euro = ProviderConfigSchema.parse({
-      ...provider(),
-      price: { ...provider().price, currency: "EUR" },
-    });
-    const child = ledger.beginAttempt(
-      {
-        ...context,
-        runId: "child",
-        parentRunId: "unbilled",
-        purpose: "subagent",
-      },
-      euro,
-    );
-    child.snapshot(
-      {
-        inputTokens: 20,
-        outputTokens: 3,
-        cacheReadInputTokens: 0,
-        cacheCreationInputTokens: 0,
-      },
-      { currency: "EUR", amount: 2 },
-    );
-    child.finish("completed", true);
-    const unknown = ledger.beginAttempt(
-      {
-        ...context,
-        runId: "unknown",
-        parentRunId: "unbilled",
-        purpose: "memory",
-      },
-      { ...provider(), price: undefined },
-    );
-    unknown.snapshot({ outputTokens: 4 });
-    unknown.finish("error", false);
-    const inherited = createCostLedger({
-      sessionId: "historical",
-      persist: false,
-    });
-    const previous = inherited.beginAttempt(
-      {
-        sessionId: "historical",
-        runId: "previous",
-        agentId: "main",
-        purpose: "main",
-      },
-      provider(),
-    );
-    previous.snapshot({
-      inputTokens: 30,
-      outputTokens: 2,
-      cacheReadInputTokens: 0,
-      cacheCreationInputTokens: 0,
-    });
-    previous.finish("completed", true);
-    ledger.replay(inherited.getEntries(), inherited.getRuns());
     const status = getRuntimeStatus(handle);
     expect(status.request).toMatchObject({
       inputTotalTokens: 1005,
@@ -1046,27 +976,9 @@ describe("terminal-independent runtime status", () => {
       model: "fixture",
       contextWindow: 200000,
     });
-    expect(status.run?.cost).toMatchObject({
-      attempts: 3,
-      incompleteAttempts: 1,
-      unknownCurrencyEstimates: 1,
-      unknownProviderAmounts: 2,
-      providerReported: { EUR: { amount: 2, knownAmount: 2 } },
-    });
-    expect(Object.keys(status.run?.cost.estimated ?? {}).sort()).toEqual([
-      "EUR",
-      "USD",
-    ]);
-    expect(status.session?.cost.attempts).toBe(3);
-    expect(status.history).toHaveLength(1);
-    expect(status.history[0]).toMatchObject({
-      sessionId: "historical",
-      cost: { attempts: 1 },
-    });
+
     expect(RuntimeStatusSchema.parse(status)).toEqual(status);
-    expect(formatRuntimeStatus(status)).toMatch(
-      /EUR|USD|incomplete|Historical sources: 1/,
-    );
+
     expect(
       RuntimeStatusSchema.safeParse({
         ...status,
@@ -1087,7 +999,7 @@ describe("terminal-independent runtime status", () => {
     });
   });
 
-  it("preserves partial/unknown usage and null price rather than claiming zero cost", async () => {
+  it("preserves partial token usage when a provider stream fails", async () => {
     const calls: Call[] = [];
     const llm = client(calls);
     llm.stream = async function* () {
@@ -1110,13 +1022,7 @@ describe("terminal-independent runtime status", () => {
     expect(formatRuntimeStatus(status)).toContain(
       "unknown in / 7 out · partial",
     );
-    expect(formatRuntimeStatus(status)).toContain("unknown currency/price");
-    expect(status.session?.cost).toMatchObject({
-      incompleteAttempts: 1,
-      estimated: {},
-      unknownCurrencyEstimates: 1,
-      unknownProviderAmounts: 1,
-    });
+
     expect(status.cache.warming.state).not.toBe("scheduled");
   });
 });

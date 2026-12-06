@@ -15,8 +15,6 @@ import {
 } from "@/config/provider-config.js";
 import type { ConversationManager, Message } from "@/conversation/index.js";
 import { ensureToolPairing } from "@/conversation/pairing.js";
-import type { RequestAttempt } from "@/cost/requests.js";
-import type { UsageSnapshot } from "@/cost/types.js";
 import { ANTHROPIC_API_KEY_MISSING_ERROR } from "@/llm/constants.js";
 import {
   AuthenticationError,
@@ -31,6 +29,7 @@ import {
   normalizeAnthropicUsage,
   parseToolArguments,
   type StreamEvent,
+  type UsageInfo,
 } from "@/llm/events.js";
 import {
   ProviderState,
@@ -280,7 +279,7 @@ export class AnthropicClient extends ProviderState {
   protected async *streamAttempt(
     conversation: ConversationManager,
     toolSchemas: ProviderToolSchema[],
-    attempt: RequestAttempt,
+    start: () => void,
     abortSignal: AbortSignal | undefined,
     options: ProviderStreamOptions,
   ): AsyncGenerator<StreamEvent> {
@@ -364,7 +363,7 @@ export class AnthropicClient extends ProviderState {
     let cacheReadInputTokens = 0;
     let cacheCreationInputTokens = 0;
     let stopReason = "end_turn";
-    let knownUsage: UsageSnapshot | null = null;
+    let knownUsage: Partial<UsageInfo> | null = null;
     let abortResponse: (() => void) | undefined;
 
     let thinkingAccumulate = "";
@@ -379,7 +378,7 @@ export class AnthropicClient extends ProviderState {
 
     try {
       const betas = [...(sendToolSearchBeta ? [NATIVE_TOOL_USE_BETA] : [])];
-      attempt.start();
+      start();
       const response = this.client.messages.stream(params, {
         ...(abortSignal ? { signal: abortSignal } : {}),
         maxRetries: 0,
@@ -406,7 +405,7 @@ export class AnthropicClient extends ProviderState {
               event.type === "message_start",
             ),
           };
-          attempt.snapshot(knownUsage);
+          yield { type: "usage_snapshot", usage: knownUsage };
         }
         switch (event.type) {
           case "content_block_start": {
@@ -550,9 +549,9 @@ export class AnthropicClient extends ProviderState {
         );
       }
 
-      attempt.complete(knownUsage !== null);
       yield {
         type: "stream_end",
+        usageComplete: knownUsage !== null,
         stopReason,
         usage: {
           inputTokens,

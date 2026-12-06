@@ -24,7 +24,11 @@ import type { AgentSession } from "@/sdk/agent-session.js";
 import { createAgentSession } from "@/sdk/factory.js";
 import type { CreateAgentSessionOptions } from "@/sdk/types.js";
 import { SessionManager } from "@/session/manager.js";
-import { getSessionFilePath } from "@/session/records.js";
+import {
+  getSessionLockPath,
+  readSessionDocument,
+  serializeDocument,
+} from "@/session/records.js";
 import {
   inspectSessionRestoration,
   prepareSessionRestoration,
@@ -107,7 +111,13 @@ export function activate() {
   );
 }
 function stored(manager: SessionManager) {
-  return readFileSync(getSessionFilePath(manager.cwd, manager.id), "utf8");
+  const document = readSessionDocument(
+    getSessionLockPath(manager.cwd, manager.id),
+  );
+  if (!document) {
+    throw new Error("Missing persisted session");
+  }
+  return serializeDocument(document);
 }
 beforeEach(() => {
   vi.stubEnv("HOME", homedir());
@@ -182,7 +192,6 @@ describe("explicit SDK restoration boundaries", () => {
     expect(runtimes.at(-1)?.registry.isDiscovered("Echo")).toBe(true);
     expect(client.stream).not.toHaveBeenCalled();
     expect(b.stream).not.toHaveBeenCalled();
-    expect(session.getStats().attempts).toBe(0);
   });
 
   it("rejects cross-project lookup or switching without destination before stopping a healthy runtime", async () => {

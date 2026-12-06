@@ -5,11 +5,6 @@ import z, { parse } from "zod";
 
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@/config/constants.js";
 import { ConversationManager } from "@/conversation/index.js";
-import {
-  bindExecutionContext,
-  getExecutionContext,
-  withExecutionContext,
-} from "@/cost/context.js";
 import type { LLMClient } from "@/llm/client.js";
 import { createChildLogger } from "@/logger/index.js";
 import {
@@ -33,6 +28,11 @@ import {
   memoryFreshnessText,
 } from "@/memory/prompts.js";
 import type { PermissionChecker } from "@/permissions/index.js";
+import {
+  bindExecutionContext,
+  getExecutionContext,
+  withExecutionContext,
+} from "@/runtime/context.js";
 import { projectPath, yukinoPath } from "@/storage/index.js";
 import { writePrivateFileAtomicallySync } from "@/storage/private.js";
 import {

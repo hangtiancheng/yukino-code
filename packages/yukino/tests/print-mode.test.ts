@@ -1,10 +1,4 @@
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import { join } from "node:path";
 
@@ -29,6 +23,7 @@ import { createRuntimeEnvironment } from "@/remote/runtime-environment.js";
 import { createAgentRuntime } from "@/runtime/factory.js";
 import { AgentSession, createAgentSession } from "@/sdk/index.js";
 import {
+  loadSubagentTranscript,
   loadSession,
   listSessions,
   rebuildFromSession,
@@ -152,19 +147,9 @@ it("uses the internal MCP wire adapter in print mode", async () => {
 });
 
 function mockClient(client: OpenAIClient, provider = cfg.providers[0]) {
-  const measured = clients.measureClient(
-    {
-      protocol: client.protocol,
-      stream: (...args) => client.stream(...args),
-      setSystemPrompt: (prompt) => {
-        client.setSystemPrompt(prompt);
-      },
-    },
-    provider,
-  );
   const mock = new OpenAIClient({ ...provider, api_key: "test" }, "system");
   vi.spyOn(mock, "stream").mockImplementation((...args) =>
-    measured.stream(...args),
+    client.stream(...args),
   );
   return mock;
 }
@@ -322,10 +307,10 @@ describe("durable background outcomes across hosts", () => {
     const task = tasks.list()[0];
     expect(task.status).toBe("failed");
     expect(task.output).toContain("partial verification report");
-    expect(task.transcriptPath).toBeDefined();
-    const transcript = task.transcriptPath ?? "";
-    expect(existsSync(transcript)).toBe(true);
-    expect(readFileSync(transcript, "utf8")).toContain(
+    expect(task.transcriptId).toBeDefined();
+    const transcript = task.transcriptId ?? "";
+    expect(loadSubagentTranscript(transcript).length).toBeGreaterThan(0);
+    expect(JSON.stringify(loadSubagentTranscript(transcript))).toContain(
       "verified file contents",
     );
     const replay = rebuildFromSession(loadSession(cwd, sessions[0].id));
@@ -378,9 +363,9 @@ describe("durable background outcomes across hosts", () => {
         await task.done;
         expect(task.status).toBe("failed");
         expect(task.output).toContain("partial verification report");
-        const transcript = task.transcriptPath ?? "";
-        expect(existsSync(transcript)).toBe(true);
-        expect(readFileSync(transcript, "utf8")).toContain(
+        const transcript = task.transcriptId ?? "";
+        expect(loadSubagentTranscript(transcript).length).toBeGreaterThan(0);
+        expect(JSON.stringify(loadSubagentTranscript(transcript))).toContain(
           "verified file contents",
         );
         for await (const event of handle.run("inspect outcomes", {
@@ -1127,7 +1112,7 @@ describe("bounded owned background work", () => {
     expect(spawn.mock.calls[0]?.[10]?.abortSignal?.aborted).toBe(true);
   });
 
-  it("waits for a newly launched Workflow and aggregates main and child costs only once", async () => {
+  it("waits for a newly launched Workflow and reports main run token usage", async () => {
     const client = new OpenAIClient(
       { ...cfg.providers[0], api_key: "test" },
       "system",
@@ -1179,12 +1164,7 @@ describe("bounded owned background work", () => {
         }),
       ],
       workflows: [matching({ status: "completed" })],
-      usage: { inputTokens: 3, outputTokens: 6 },
-      cost: {
-        attempts: 3,
-        requests: 3,
-        usage: { inputTokens: 3, outputTokens: 6 },
-      },
+      usage: { inputTokens: 2, outputTokens: 4 },
     });
     expect(process.exitCode).toBe(0);
   });
@@ -1322,7 +1302,7 @@ describe("additional SDK host boundaries", () => {
     expect(listSessions(cwd)).toHaveLength(0);
   });
 
-  it("resumes without recharging the previous run", async () => {
+  it("resumes with previous messages and reports the new run token usage", async () => {
     await runPrintMode({ prompt: "first prompt", outputFormat: "stream-json" });
     const id = listSessions(cwd)[0]?.id;
     if (!id) {
@@ -1339,7 +1319,7 @@ describe("additional SDK host boundaries", () => {
     expect(finalResult()).toMatchObject({
       session_id: id,
       result: "second answer",
-      cost: { attempts: 1, usage: { inputTokens: 1, outputTokens: 2 } },
+      usage: { inputTokens: 1, outputTokens: 2 },
     });
   });
 });

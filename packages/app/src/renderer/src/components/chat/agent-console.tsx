@@ -1,4 +1,3 @@
-import { RuntimeStatus } from "@renderer/components/chat/runtime-status";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
 import { ChoiceSelect } from "@renderer/components/ui/select";
@@ -6,7 +5,7 @@ import { Switch } from "@renderer/components/ui/switch";
 import { Textarea } from "@renderer/components/ui/textarea";
 import type { AgentControl, AgentState } from "@shared/agent-types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { MCPExposure, MCPServerConfig, Money } from "@yukino.js/yukino";
+import type { MCPExposure, MCPServerConfig } from "@yukino.js/yukino";
 import {
   DownloadIcon,
   GitBranchIcon,
@@ -30,12 +29,6 @@ function Section({
       {children}
     </section>
   );
-}
-
-function formatAmount(amount: Money | null): string {
-  return amount?.currency && amount.amount !== null
-    ? `${amount.currency} ${amount.amount.toPrecision(4)}`
-    : "Unknown";
 }
 
 export function AgentConsole({
@@ -556,42 +549,35 @@ export function AgentConsole({
               <p className="text-muted-foreground">No queued messages</p>
             )}
           </Section>
-          <Section title="Usage & cache">
+          <Section title="Latest request & cache">
             <div className="grid grid-cols-2 gap-3">
-              <Metric label="Requests" value={String(data.stats.requests)} />
-              <Metric label="Attempts" value={String(data.stats.attempts)} />
               <Metric
                 label="Input tokens"
-                value={String(data.stats.usage.inputTokens ?? "Unknown")}
+                value={String(
+                  data.status.request?.usage?.inputTokens ?? "Unknown",
+                )}
               />
               <Metric
                 label="Output tokens"
-                value={String(data.stats.usage.outputTokens ?? "Unknown")}
+                value={String(
+                  data.status.request?.usage?.outputTokens ?? "Unknown",
+                )}
               />
               <Metric
                 label="Cache read tokens"
                 value={
-                  data.stats.usage.cacheReadInputTokens?.toLocaleString() ??
+                  data.status.request?.usage?.cacheReadInputTokens?.toLocaleString() ??
                   "Unknown"
                 }
               />
               <Metric
                 label="Cache write tokens"
                 value={
-                  data.stats.usage.cacheCreationInputTokens?.toLocaleString() ??
+                  data.status.request?.usage?.cacheCreationInputTokens?.toLocaleString() ??
                   "Unknown"
                 }
               />
             </div>
-            <p>
-              Estimated cost:{" "}
-              {Object.entries(data.stats.estimated)
-                .map(
-                  ([currency, value]) =>
-                    `${currency} ${value.amount === null ? "Unknown" : value.amount.toPrecision(5)}`,
-                )
-                .join(" · ") || "Unknown"}
-            </p>
             <p className="text-muted-foreground">
               Cache: {data.status.cache.policy.mode} · Warming:{" "}
               {data.status.cache.warming.state}
@@ -618,58 +604,6 @@ export function AgentConsole({
                 Resume warming
               </Button>
             </div>
-          </Section>
-          <Section title="Recent request attempts">
-            {!data.attempts.length ? (
-              <p className="text-muted-foreground">
-                No model requests in this session
-              </p>
-            ) : null}
-            <ul className="divide-border divide-y">
-              {data.attempts.map((attempt) => (
-                <li key={attempt.attemptId} className="py-2.5">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span
-                      className="min-w-0 flex-1 truncate font-medium"
-                      title={attempt.model}
-                    >
-                      {attempt.model}
-                    </span>
-                    <RuntimeStatus status={attempt.outcome} />
-                  </div>
-                  <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums">
-                    <span className="capitalize">
-                      {attempt.purpose.replaceAll("_", " ")} · Attempt{" "}
-                      {attempt.attempt}
-                    </span>
-                    <time dateTime={new Date(attempt.startedAt).toISOString()}>
-                      {new Date(attempt.startedAt).toLocaleTimeString()}
-                    </time>
-                    {attempt.endedAt !== undefined ? (
-                      <span>
-                        {((attempt.endedAt - attempt.startedAt) / 1000).toFixed(
-                          1,
-                        )}{" "}
-                        s
-                      </span>
-                    ) : null}
-                    {attempt.usage ? (
-                      <span>
-                        {attempt.usage.inputTokens?.toLocaleString() ?? "—"} in
-                        / {attempt.usage.outputTokens?.toLocaleString() ?? "—"}{" "}
-                        out
-                      </span>
-                    ) : null}
-                    <span>Estimate {formatAmount(attempt.estimate)}</span>
-                    {attempt.providerAmount ? (
-                      <span>
-                        Reported {formatAmount(attempt.providerAmount)}
-                      </span>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
           </Section>
           <Section title="Project trust & configuration sources">
             <p className="text-muted-foreground">

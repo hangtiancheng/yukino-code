@@ -6,8 +6,6 @@ import type {
   ThinkingLevel,
 } from "@/config/provider-config.js";
 import type { Message } from "@/conversation/index.js";
-import type { ExecutionLedger } from "@/cost/ledger.js";
-import type { CostSummary } from "@/cost/types.js";
 import type { InputEntry } from "@/history/index.js";
 import type { LLMClient } from "@/llm/client.js";
 import type { UsageInfo } from "@/llm/events.js";
@@ -56,7 +54,6 @@ export interface PromptResult {
   text: string;
   messages: Message[];
   usage: UsageInfo;
-  cost?: CostSummary;
   runId: string;
   sessionId: string;
 }
@@ -103,7 +100,6 @@ export interface CreateAgentSessionOptions {
   disabled?: boolean;
   mcpServers?: MCPServerConfig[];
   mcpManager?: MCPManager;
-  ledger?: ExecutionLedger;
   steeringMode?: QueueMode;
   followUpMode?: QueueMode;
   signal?: AbortSignal;

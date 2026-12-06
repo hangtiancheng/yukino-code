@@ -1,16 +1,6 @@
-import { randomUUID } from "node:crypto";
-import {
-  closeSync,
-  fsyncSync,
-  linkSync,
-  lstatSync,
-  realpathSync,
-  unlinkSync,
-  type Stats,
-  openSync,
-  rmSync,
-} from "node:fs";
 import { dirname } from "node:path";
+
+import { and, eq } from "drizzle-orm";
 
 import type { Message } from "@/conversation/index.js";
 import { registerProject } from "@/history/index.js";
@@ -25,15 +15,16 @@ import {
   extendValidatedSession,
   createSessionHeader,
   countSessionDocumentBytes,
-  sessionJsonlChunks,
   getDocumentTree,
   getEntryPath,
-  getSessionFilePath,
+  getSessionLockPath,
   hydrateMessage,
   makeArtifact,
   messageEntry,
   messageToKeptRecord,
   pendingToolIds,
+  publishSession,
+  getTranscriptIndex,
   readSessionDocument,
   rebuildFromSession,
   serializeDocument,
@@ -66,8 +57,9 @@ import {
   type LocalDiagnosticsOptions,
   type SessionExportOptions,
 } from "@/session/transfer.js";
-import { writeAllSync } from "@/storage/file-io.js";
-import { mkdirPrivateSync, openPrivateFileSync } from "@/storage/private.js";
+import { mkdirPrivateSync } from "@/storage/private.js";
+import { sessions } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import { withFileSyncLock } from "@/teams/file-lock.js";
 import { contentToText } from "@/utils/index.js";
 import { canonicalPath } from "@/utils/paths.js";
@@ -106,13 +98,15 @@ export class SessionManager {
   }
 
   static open(cwd: string, sessionId: string): SessionManager {
-    const path = getSessionFilePath(cwd, sessionId);
+    const path = getSessionLockPath(cwd, sessionId);
     const document = withFileSyncLock(path, () => readSessionDocument(path));
     if (!document) {
       throw new Error(SESSION_NOT_FOUND);
     }
     if (document.header.sessionId !== sessionId) {
-      throw new Error("Session header identity does not match its filename.");
+      throw new Error(
+        "Session header identity does not match its storage key.",
+      );
     }
     return new SessionManager(cwd, document, true);
   }
@@ -146,9 +140,8 @@ export class SessionManager {
     const document = await parseSessionImportStream(source, options);
     options.signal?.throwIfAborted();
     const manager = new SessionManager(cwd, document, false);
-    const path = canonicalPath(getSessionFilePath(manager.cwd, manager.id));
-    let published: Stats | undefined;
-    let parent: Stats | undefined;
+    const path = canonicalPath(getSessionLockPath(manager.cwd, manager.id));
+    let published: ReturnType<typeof getTranscriptIndex>;
     return {
       manager,
       publish() {
@@ -162,30 +155,32 @@ export class SessionManager {
           undefined,
           options,
         );
-        published = lstatSync(path);
-        parent = lstatSync(dirname(path));
+        published = getTranscriptIndex(path);
         return result;
       },
       discard() {
-        if (!published || !parent) {
+        const expected = published;
+        if (!expected) {
           return;
         }
-        const named = lstatSync(path, { throwIfNoEntry: false });
-        const directory = lstatSync(dirname(path));
-        if (
-          !named ||
-          !named.isFile() ||
-          named.isSymbolicLink() ||
-          named.nlink !== 1 ||
-          named.dev !== published.dev ||
-          named.ino !== published.ino ||
-          directory.dev !== parent.dev ||
-          directory.ino !== parent.ino ||
-          realpathSync(dirname(path)) !== dirname(path)
-        ) {
-          throw new Error("Refusing to discard a replaced imported session");
-        }
-        unlinkSync(path);
+        withFileSyncLock(path, () => {
+          const deleted = withYukinoDatabase(
+            (database) =>
+              database
+                .delete(sessions)
+                .where(
+                  and(
+                    eq(sessions.key, expected.key),
+                    eq(sessions.generation, expected.generation),
+                    eq(sessions.revision, expected.revision),
+                  ),
+                )
+                .run().changes,
+          );
+          if (deleted !== 1) {
+            throw new Error("Refusing to discard a changed imported session");
+          }
+        });
         published = undefined;
       },
     };
@@ -216,39 +211,10 @@ export class SessionManager {
     if (!persistent) {
       return manager;
     }
-    const path = getSessionFilePath(manager.cwd, manager.id);
+    const path = getSessionLockPath(manager.cwd, manager.id);
     mkdirPrivateSync(dirname(path));
     withFileSyncLock(path, () => {
-      const temporary = `${path}.${randomUUID()}.publish-tmp`;
-      let created = false;
-      try {
-        const fd = openPrivateFileSync(temporary, "wx");
-        created = true;
-        try {
-          for (const chunk of sessionJsonlChunks(document)) {
-            options.signal?.throwIfAborted();
-            writeAllSync(fd, chunk);
-          }
-          fsyncSync(fd);
-        } finally {
-          closeSync(fd);
-        }
-        options.signal?.throwIfAborted();
-        // A hard link publishes the complete file atomically without replacing an existing identity.
-        linkSync(temporary, path);
-        if (process.platform !== "win32") {
-          const directory = openSync(dirname(path), "r");
-          try {
-            fsyncSync(directory);
-          } finally {
-            closeSync(directory);
-          }
-        }
-      } finally {
-        if (created) {
-          rmSync(temporary, { force: true });
-        }
-      }
+      publishSession(path, document, options.signal);
     });
     registerProject(manager.cwd);
     return manager;
@@ -265,7 +231,7 @@ export class SessionManager {
     if (!this.persistent) {
       return;
     }
-    const path = getSessionFilePath(this.cwd, this.id);
+    const path = getSessionLockPath(this.cwd, this.id);
     const document = withFileSyncLock(path, () =>
       readSessionDocument(path, this.document),
     );
@@ -532,7 +498,7 @@ export class SessionManager {
       throw new SessionConflictError(expected, this.revision);
     }
     if (this.persistent) {
-      const path = getSessionFilePath(this.cwd, this.id);
+      const path = getSessionLockPath(this.cwd, this.id);
       withFileSyncLock(path, () => {
         const current = readSessionDocument(path, this.document);
         if (current?.header.sessionId !== this.id) {
@@ -553,7 +519,7 @@ export class SessionManager {
       this.document = extendValidatedSession(this.document, records);
       return;
     }
-    const path = getSessionFilePath(this.cwd, this.id);
+    const path = getSessionLockPath(this.cwd, this.id);
     withFileSyncLock(path, () => {
       const current = readSessionDocument(path, this.document);
       if (current?.header.sessionId !== this.id) {

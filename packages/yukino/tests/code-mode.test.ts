@@ -1,6 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,14 +39,15 @@ import type { StreamEvent } from "@/llm/events.js";
 import { PermissionChecker } from "@/permissions/index.js";
 import { createAgentSession } from "@/sdk/index.js";
 import {
-  getSessionFilePath,
+  getSessionLockPath,
   loadTranscript,
   rebuildFromSession,
   saveTranscriptMessage,
   readSessionDocument,
-  appendDocumentRecords,
+  extendValidatedSession,
 } from "@/session/index.js";
 import { SessionManager } from "@/session/manager.js";
+import { yukinoPath } from "@/storage/index.js";
 import { TaskList } from "@/todo/index.js";
 import { CodeModeTool } from "@/tools/code-mode.js";
 import { ToolRegistry } from "@/tools/registry.js";
@@ -112,7 +119,7 @@ function setup(
 ) {
   const cwd = directory();
   const sessionId = "session";
-  const transcriptPath = getSessionFilePath(cwd, sessionId);
+  const transcriptPath = getSessionLockPath(cwd, sessionId);
   const conversation = new ConversationManager();
   conversation.addUserMessage("Run the script");
   const registry = new ToolRegistry();
@@ -187,6 +194,11 @@ function processFixture(
     {
       cwd: fileURLToPath(new URL("../", import.meta.url)),
       stdio: ["ignore", "pipe", "pipe", "ipc"],
+      env: {
+        ...process.env,
+        HOME: process.env.YUKINO_TEST_HOME,
+        USERPROFILE: process.env.YUKINO_TEST_HOME,
+      },
     },
   );
   children.push(child);
@@ -333,7 +345,7 @@ describe("CodeMode integration", () => {
       {
         stateKey: {},
         sessionId: "bounded",
-        transcriptPath: join(cwd, "session.jsonl"),
+        transcriptPath: join(cwd, "session"),
         tools: () => [],
         async *execute() {
           await Promise.resolve();
@@ -360,9 +372,9 @@ describe("CodeMode integration", () => {
     const full = VmJsonObjectSchema.parse(raw);
     const content = VmJsonObjectSchema.parse(full.structuredContent);
     expect(VmJsonObjectSchema.parse(content.value).value).toHaveLength(10000);
-    expect(
-      readCodeModeRuns(join(cwd, "session.jsonl")).get("large")?.result,
-    ).toEqual(result);
+    expect(readCodeModeRuns(join(cwd, "session")).get("large")?.result).toEqual(
+      result,
+    );
   });
 
   it("keeps allowed reads usable in plan mode but blocks nested writes", async () => {
@@ -546,7 +558,7 @@ describe("CodeMode durable history", () => {
     "retains completed file operations when recovery refuses %s state",
     async (reason) => {
       const cwd = directory();
-      const path = join(cwd, "session.jsonl");
+      const path = join(cwd, "session");
       const fileOperations = {
         readFiles: [],
         modifiedFiles: [join(cwd, "done.txt")],
@@ -637,7 +649,7 @@ describe("CodeMode durable history", () => {
 
   it("replays recorded results after a killed process without repeating effects", async () => {
     const cwd = directory();
-    const transcript = join(cwd, "session.jsonl");
+    const transcript = join(cwd, "session");
     const counter = join(cwd, "effects.jsonl");
     writeFileSync(counter, "");
     const first = await processFixture(transcript, counter, "recorded");
@@ -662,7 +674,7 @@ describe("CodeMode durable history", () => {
 
   it("refuses to retry a started call with an unknown outcome", async () => {
     const cwd = directory();
-    const transcript = join(cwd, "session.jsonl");
+    const transcript = join(cwd, "session");
     const counter = join(cwd, "effects.jsonl");
     writeFileSync(counter, "");
     const first = await processFixture(transcript, counter, "unknown");
@@ -677,7 +689,7 @@ describe("CodeMode durable history", () => {
 
   it("rewinds committed store with the transcript and ignores journal records in model messages", () => {
     const cwd = directory();
-    const path = join(cwd, "session.jsonl");
+    const path = join(cwd, "session");
     const start: CodeModeStart = {
       code: "store('n',1)",
       tools: [],
@@ -722,19 +734,23 @@ describe("CodeMode durable history", () => {
     if (!document) {
       throw new Error("Missing session document");
     }
-    appendDocumentRecords(path, document, [
-      {
-        type: "active_leaf",
-        leafId: document.entries[2].entryId,
-        revision: document.revision + 1,
-      },
-    ]);
+    extendValidatedSession(
+      document,
+      [
+        {
+          type: "active_leaf",
+          leafId: document.entries[2].entryId,
+          revision: document.revision + 1,
+        },
+      ],
+      path,
+    );
     expect(codeModeStore(readCodeModeRuns(path))).toEqual({ n: 1 });
   });
 
   it("pairs a persisted recovery before subsequent user input", () => {
     const cwd = directory();
-    const path = join(cwd, "session.jsonl");
+    const path = join(cwd, "session");
     saveTranscriptMessage(path, {
       role: "assistant",
       timestamp: 1,
@@ -758,10 +774,11 @@ describe("CodeMode durable history", () => {
     expect(restored[2].content).toBe("later");
   });
 
-  it("rejects corrupted checkpoints before executing new effects", async () => {
+  it("rejects a corrupt session database before executing new effects", async () => {
     const cwd = directory();
-    const path = join(cwd, "session.jsonl");
-    writeFileSync(path, '{"truncated":');
+    const path = join(cwd, "session");
+    mkdirSync(yukinoPath(), { recursive: true });
+    writeFileSync(yukinoPath("yukino.sqlite"), "invalid database");
     const execute = vi.fn();
     const host: CodeModeHost = {
       stateKey: {},
@@ -776,7 +793,7 @@ describe("CodeMode durable history", () => {
         timeout_ms: 1000,
         max_output_tokens: 1000,
       }),
-    ).rejects.toThrow("incomplete");
+    ).rejects.toThrow("file is not a database");
     expect(execute).not.toHaveBeenCalled();
   });
 });

@@ -1,13 +1,8 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import { join } from "node:path";
 
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentEvent } from "@/agent/events.js";
@@ -23,6 +18,8 @@ import {
 import { SkillCatalog } from "@/skills/catalog.js";
 import { LoadSkillTool } from "@/skills/load-skill-tool.js";
 import { yukinoPath } from "@/storage/index.js";
+import { sharedTaskBoard } from "@/storage/schema.js";
+import { withPrivateDatabase } from "@/storage/sqlite.js";
 import { AgentTool, type TeammateRunOptions } from "@/subagent/agent-tool.js";
 import type { AgentDefinition } from "@/subagent/definition.js";
 import { spawnSubagent } from "@/subagent/spawn.js";
@@ -828,10 +825,16 @@ describe("team approval and persistence regressions", () => {
   });
 
   it("does not overwrite a corrupted shared board with stale cached tasks", () => {
-    const path = join(directory, "tasks.json");
+    const path = join(directory, "team");
     const store = new SharedTaskStore(path);
     store.write({ todos: [{ subject: "original" }] });
-    writeFileSync(path, "not valid JSON");
+    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) =>
+      database
+        .update(sharedTaskBoard)
+        .set({ payload: "not valid JSON" })
+        .where(eq(sharedTaskBoard.team, path))
+        .run(),
+    );
     expect(
       () => store.write({ todos: [{ subject: "new" }] }).slice(-1)[0],
     ).toThrow("unreadable");
@@ -840,11 +843,21 @@ describe("team approval and persistence regressions", () => {
         .write({ todos: [{ id: "1", ...{ status: "completed" } }] })
         .find((task) => task.id === "1"),
     ).toThrow("unreadable");
-    expect(readFileSync(path, "utf-8")).toBe("not valid JSON");
+    expect(
+      withPrivateDatabase(
+        yukinoPath("yukino.sqlite"),
+        (database) =>
+          database
+            .select({ payload: sharedTaskBoard.payload })
+            .from(sharedTaskBoard)
+            .where(eq(sharedTaskBoard.team, path))
+            .get()?.payload,
+      ),
+    ).toBe("not valid JSON");
   });
 
   it("rejects dependencies before the other task exists without consuming an ID", () => {
-    const store = new SharedTaskStore(join(directory, "tasks.json"));
+    const store = new SharedTaskStore(join(directory, "team"));
     expect(
       () =>
         store

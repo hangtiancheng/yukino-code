@@ -16,7 +16,6 @@ import type {
   ToolUseBlock,
 } from "@/conversation/index.js";
 import { ensureToolPairing } from "@/conversation/pairing.js";
-import type { RequestAttempt } from "@/cost/requests.js";
 import { OPENAI_API_KEY_MISSING_ERROR } from "@/llm/constants.js";
 import {
   AuthenticationError,
@@ -216,7 +215,7 @@ export class OpenAIClient extends ProviderState {
   protected async *streamAttempt(
     conversation: ConversationManager,
     toolSchemas: ProviderToolSchema[],
-    attempt: RequestAttempt,
+    start: () => void,
     abortSignal: AbortSignal | undefined,
     options: ProviderStreamOptions,
   ): AsyncGenerator<StreamEvent> {
@@ -286,7 +285,7 @@ export class OpenAIClient extends ProviderState {
     let controller: AbortController | undefined;
 
     try {
-      attempt.start();
+      start();
       const stream = await this.client.responses.create(params, {
         ...(abortSignal ? { signal: abortSignal } : {}),
         maxRetries: 0,
@@ -305,7 +304,10 @@ export class OpenAIClient extends ProviderState {
       for await (const event of stream) {
         if ("response" in event && event.response.usage) {
           hasUsage = true;
-          attempt.snapshot(normalizeOpenAIUsage(event.response.usage));
+          yield {
+            type: "usage_snapshot",
+            usage: normalizeOpenAIUsage(event.response.usage),
+          };
         }
         if (event.type === "response.output_text.delta") {
           yield {
@@ -459,9 +461,9 @@ export class OpenAIClient extends ProviderState {
             }
           }
 
-          attempt.complete(hasUsage);
           yield {
             type: "stream_end",
+            usageComplete: hasUsage,
             stopReason,
             usage: {
               inputTokens,
@@ -891,7 +893,7 @@ export class OpenAICompatClient extends ProviderState {
   protected async *streamAttempt(
     conversation: ConversationManager,
     toolSchemas: ProviderToolSchema[],
-    attempt: RequestAttempt,
+    start: () => void,
     abortSignal: AbortSignal | undefined,
     options: ProviderStreamOptions,
   ): AsyncGenerator<StreamEvent> {
@@ -951,7 +953,7 @@ export class OpenAICompatClient extends ProviderState {
     let controller: AbortController | undefined;
 
     try {
-      attempt.start();
+      start();
       const stream = await this.client.chat.completions.create(params, {
         ...(abortSignal ? { signal: abortSignal } : {}),
         maxRetries: 0,
@@ -978,7 +980,10 @@ export class OpenAICompatClient extends ProviderState {
         // so check it before the delta guard.
         if (chunk.usage) {
           hasUsage = true;
-          attempt.snapshot(normalizeOpenAIUsage(chunk.usage));
+          yield {
+            type: "usage_snapshot",
+            usage: normalizeOpenAIUsage(chunk.usage),
+          };
           outputTokens = chunk.usage.completion_tokens ?? 0;
           cacheReadInputTokens =
             chunk.usage.prompt_tokens_details?.cached_tokens ?? 0;
@@ -1118,9 +1123,9 @@ export class OpenAICompatClient extends ProviderState {
         );
       }
 
-      attempt.complete(hasUsage);
       yield {
         type: "stream_end",
+        usageComplete: hasUsage,
         stopReason,
         usage: {
           inputTokens,

@@ -1,18 +1,15 @@
 import { createHash } from "node:crypto";
-import { closeSync, fsyncSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { and, eq, gt, max, sql } from "drizzle-orm";
+
 import type { CodeModeCall, WorkflowVmOutcome } from "@/code-mode/types.js";
-import { openPrivateFileSync } from "@/storage/private.js";
+import { workflowJournal } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import { tryAcquireFileSyncLock } from "@/teams/file-lock.js";
-import { asRecord } from "@/utils/index.js";
 import { stableStringify } from "@/utils/json.js";
-import {
-  JOURNAL_FILENAME,
-  RUN_ID_RE,
-  WORKFLOW_MAX_JOURNAL_CHARS,
-} from "@/workflow/constants.js";
+import { WORKFLOW_MAX_JOURNAL_CHARS } from "@/workflow/constants.js";
+import { validateWorkflowRunId } from "@/workflow/persistence.js";
 import type { JournalStore } from "@/workflow/ports.js";
 import { journalEntrySchema, type JournalEntry } from "@/workflow/schema.js";
 import type { WorkflowRunResult } from "@/workflow/types.js";
@@ -135,17 +132,10 @@ export function rebuildWorkflowJournal(
   return scopes;
 }
 
-export function createFileJournalStore(runsDir: string): JournalStore {
-  const pathOf = (runId: string) => {
-    if (!RUN_ID_RE.test(runId)) {
-      throw new Error("Invalid workflow run ID");
-    }
-    return join(runsDir, runId, JOURNAL_FILENAME);
-  };
-  let pending = Promise.resolve();
+export function createSqliteJournalStore(runsDir: string): JournalStore {
   return {
     acquire(runId) {
-      pathOf(runId);
+      validateWorkflowRunId(runId);
       const release = tryAcquireFileSyncLock(
         join(runsDir, `.workflow-${runId}`),
         0,
@@ -155,43 +145,90 @@ export function createFileJournalStore(runsDir: string): JournalStore {
       }
       return release;
     },
-    async read(runId) {
-      await pending;
-      let raw: string;
-      try {
-        raw = await readFile(pathOf(runId), "utf8");
-      } catch (error) {
-        if (asRecord(error).code === "ENOENT") {
-          return [];
-        }
-        throw error;
-      }
-      if (
-        raw.length > WORKFLOW_MAX_JOURNAL_CHARS ||
-        (raw && !raw.endsWith("\n"))
-      ) {
-        throw new Error("Incomplete or oversized Workflow journal");
-      }
-      const entries = raw
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => journalEntrySchema.parse(JSON.parse(line)));
-      rebuildWorkflowJournal(entries);
-      return entries;
+    read(runId) {
+      return Promise.resolve().then(() => {
+        validateWorkflowRunId(runId);
+        const entries =
+          withYukinoDatabase((database) =>
+            database.transaction((transaction) => {
+              const maxChars = sql.placeholder("maxChars");
+              const query = transaction
+                .select({
+                  seq: workflowJournal.seq,
+                  // UTF-8 uses at most three bytes per UTF-16 code unit.
+                  payload: sql<string | null>`CASE
+                    WHEN octet_length(${workflowJournal.payload}) > 3 * ${maxChars} THEN NULL
+                    WHEN length(${workflowJournal.payload}) <= ${maxChars} THEN ${workflowJournal.payload}
+                  END`,
+                })
+                .from(workflowJournal)
+                .orderBy(workflowJournal.seq)
+                .limit(1);
+              const scope = and(
+                eq(workflowJournal.directory, runsDir),
+                eq(workflowJournal.runId, runId),
+              );
+              const first = query.where(scope).prepare();
+              const next = query
+                .where(
+                  and(scope, gt(workflowJournal.seq, sql.placeholder("after"))),
+                )
+                .prepare();
+              const result: JournalEntry[] = [];
+              let remaining = WORKFLOW_MAX_JOURNAL_CHARS;
+              let row = first.get({ maxChars: remaining - 1 });
+              while (row) {
+                const { seq, payload } = row;
+                if (
+                  typeof payload !== "string" ||
+                  seq !== result.length + 1 ||
+                  payload.length >= remaining
+                ) {
+                  throw new Error("Incomplete or oversized Workflow journal");
+                }
+                result.push(journalEntrySchema.parse(JSON.parse(payload)));
+                remaining -= payload.length + 1;
+                row = next.get({ after: seq, maxChars: remaining - 1 });
+              }
+              return result;
+            }),
+          ) ?? [];
+        rebuildWorkflowJournal(entries);
+        return entries;
+      });
     },
     append(runId, entry) {
-      const parsed = journalEntrySchema.parse(entry);
-      const next = pending.then(() => {
-        const fd = openPrivateFileSync(pathOf(runId), "a");
-        try {
-          writeFileSync(fd, JSON.stringify(parsed) + "\n", "utf8");
-          fsyncSync(fd);
-        } finally {
-          closeSync(fd);
-        }
+      return Promise.resolve().then(() => {
+        const parsed = journalEntrySchema.parse(entry);
+        validateWorkflowRunId(runId);
+        withYukinoDatabase((database) => {
+          database.transaction(
+            (transaction) => {
+              const lastSeq =
+                transaction
+                  .select({ seq: max(workflowJournal.seq) })
+                  .from(workflowJournal)
+                  .where(
+                    and(
+                      eq(workflowJournal.directory, runsDir),
+                      eq(workflowJournal.runId, runId),
+                    ),
+                  )
+                  .get()?.seq ?? 0;
+              transaction
+                .insert(workflowJournal)
+                .values({
+                  directory: runsDir,
+                  runId,
+                  seq: lastSeq + 1,
+                  payload: JSON.stringify(parsed),
+                })
+                .run();
+            },
+            { behavior: "immediate" },
+          );
+        }, true);
       });
-      pending = next.catch(() => undefined);
-      return next;
     },
   };
 }

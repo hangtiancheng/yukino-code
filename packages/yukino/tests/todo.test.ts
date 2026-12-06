@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 
 import { describe, it, expect } from "vitest";
 
-import { sessionPath } from "@/storage/index.js";
+import { yukinoPath } from "@/storage/index.js";
 import { TaskList } from "@/todo/index.js";
 import { TaskStore } from "@/todo/store.js";
 describe("todo store-backed persistence", () => {
@@ -14,7 +14,7 @@ describe("todo store-backed persistence", () => {
     list.write({
       todos: [{ subject: "second task", description: "do another" }],
     });
-    expect(existsSync(sessionPath("sess1", "tasks.json"))).toBe(true);
+    expect(existsSync(yukinoPath("yukino.sqlite"))).toBe(true);
     const reloaded = new TaskList(new TaskStore("sess1"));
     expect(reloaded.list()).toHaveLength(2);
     expect(reloaded.list()[0].subject).toBe("first task");

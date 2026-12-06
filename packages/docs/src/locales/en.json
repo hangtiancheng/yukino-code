@@ -434,7 +434,7 @@
     "eyebrow": "Install",
     "titleA": "Up and running in",
     "titleHighlight": "one command",
-    "description": "Install with npm or pnpm, or use a one-line installer with a pinned version or dist-tag. Requires Node.js 22.19+ on the 22.x line, or 23.5+.",
+    "description": "Install with npm or pnpm, or use a one-line installer with a pinned version or dist-tag. Requires Node.js 22.19+ on the 22.x line, or 24+.",
     "installCta": "Install Yukino",
     "methods": {
       "curl": {
@@ -451,7 +451,7 @@
       }
     },
     "checks": {
-      "node": "Node.js ^22.19.0 or ≥23.5.0",
+      "node": "Node.js ^22.19.0 or ≥24.0.0",
       "platforms": "macOS, Linux & Windows",
       "license": "MIT licensed · {version}"
     },

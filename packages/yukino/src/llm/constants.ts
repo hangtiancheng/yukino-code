@@ -15,3 +15,8 @@ const GLOBAL_CONFIG_PATH_HINT = `~/${YUKINO_DIR_NAME}/${GLOBAL_CONFIG_FILENAME}`
 
 export const ANTHROPIC_API_KEY_MISSING_ERROR = `Anthropic API key not found, set ANTHROPIC_API_KEY in ${GLOBAL_CONFIG_PATH_HINT}, or via ANTHROPIC_API_KEY env variable.`;
 export const OPENAI_API_KEY_MISSING_ERROR = `OpenAI API key not found, set OPENAI_API_KEY in ${GLOBAL_CONFIG_PATH_HINT}, or via OPENAI_API_KEY env variable.`;
+
+export const MAX_REQUEST_RETRIES = 3;
+export const DEFAULT_REQUEST_RETRIES = 0;
+export const REQUEST_RETRY_DELAY_MS = 250;
+export const MAX_REQUEST_RETRY_DELAY_MS = 30_000;

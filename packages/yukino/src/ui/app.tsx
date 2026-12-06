@@ -1975,7 +1975,7 @@ export function App({
               recoveryStateRef.current,
               registryRef.current.listVisibleToolNames(protocol, toolFilter),
               registryRef.current.getAllSchemas(protocol, toolFilter),
-              sessionMod.getSessionFilePath(cwd, sessionIdRef.current),
+              sessionMod.getSessionLockPath(cwd, sessionIdRef.current),
               controller.signal,
               parsed.args,
             )

@@ -1,23 +1,15 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-
+import { and, desc, eq, lte, sql } from "drizzle-orm";
 import z from "zod";
 
-import { createChildLogger } from "@/logger/index.js";
-import { writePrivateFileAtomicallySync } from "@/storage/private.js";
-import {
-  readPrivateFileSync as readFileSync,
-  mkdirPrivateSync as mkdirSync,
-} from "@/storage/private.js";
+import { mailbox } from "@/storage/schema.js";
+import type { SqliteDatabase } from "@/storage/sqlite.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import {
   MAILBOX_INVALID_MEMBER_NAME_ERROR,
   MAILBOX_UNREADABLE_ERROR,
   MAX_READ_MESSAGES,
   TEAMMATE_NAME_PATTERN,
 } from "@/teams/constants.js";
-import { withFileSyncLock } from "@/teams/file-lock.js";
-
-const log = createChildLogger({ module: "teams" });
 
 const FileMailMessageSchema = z.object({
   from: z.string(),
@@ -37,72 +29,27 @@ const FileMailMessageSchema = z.object({
 
 export type FileMailMessage = z.infer<typeof FileMailMessageSchema>;
 
-// Locking: every read-modify-write goes through withFileSyncLock (see
-// file-lock.ts) — a lock directory of exclusive-create contender entries,
-// token-protected release, dead-holder-only preemption, and
-// write-then-rename persistence below.
-
 export class FileMailbox {
-  private filePath: string;
-
-  constructor(dir: string, memberName: string) {
+  constructor(
+    private readonly directory: string,
+    private readonly memberName: string,
+  ) {
     if (!TEAMMATE_NAME_PATTERN.test(memberName)) {
       throw new Error(MAILBOX_INVALID_MEMBER_NAME_ERROR);
     }
-    mkdirSync(dir);
-    // Each recipient owns a dedicated JSON array file; read state is tracked per-message via the read field.
-    this.filePath = join(dir, `${memberName}.json`);
   }
 
-  private readAll(): FileMailMessage[] {
-    if (!existsSync(this.filePath)) {
-      return [];
-    }
+  private use<T>(
+    operation: (database: SqliteDatabase) => T,
+    create = false,
+  ): T | undefined {
     try {
-      const raw: unknown = JSON.parse(readFileSync(this.filePath, "utf-8"));
-      return z.array(FileMailMessageSchema).parse(raw);
-    } catch (err) {
-      log.error({ err }, "teams operation failed");
-      throw new Error(MAILBOX_UNREADABLE_ERROR, { cause: err });
+      return withYukinoDatabase(operation, create);
+    } catch (error) {
+      throw new Error(MAILBOX_UNREADABLE_ERROR, { cause: error });
     }
   }
 
-  private writeAll(messages: FileMailMessage[]): void {
-    writePrivateFileAtomicallySync(
-      this.filePath,
-      JSON.stringify(messages, null, 2),
-    );
-  }
-
-  /**
-   * Caps the number of read messages retained on disk. Unread messages are
-   * never dropped; read messages are removed oldest-first (array order is
-   * append order) so long-lived teams do not grow the file without bound.
-   */
-  private pruneRead(messages: FileMailMessage[]): FileMailMessage[] {
-    const readCount = messages.reduce((n, m) => (m.read ? n + 1 : n), 0);
-    if (readCount <= MAX_READ_MESSAGES) {
-      return messages;
-    }
-    let excess = readCount - MAX_READ_MESSAGES;
-    const dropped = new Set<FileMailMessage>();
-    for (const m of messages) {
-      if (excess === 0) {
-        break;
-      }
-      if (m.read) {
-        dropped.add(m);
-        excess--;
-      }
-    }
-    return messages.filter((m) => !dropped.has(m));
-  }
-
-  /**
-   * Delivers a message. When `structured` is provided that message object is persisted
-   * (with `read` forced to false), preserving the type / requestId / approve fields of
-   * structured messages.
-   */
   async send(
     from: string,
     text: string,
@@ -113,17 +60,9 @@ export class FileMailbox {
   }
 
   sendSync(from: string, text: string, structured?: FileMailMessage): void {
-    const msg: FileMailMessage = structured ?? {
-      from,
-      text,
-      timestamp: new Date().toISOString(),
-    };
-    msg.read = false;
-    withFileSyncLock(this.filePath, () => {
-      const messages = this.readAll();
-      messages.push(msg);
-      this.writeAll(this.pruneRead(messages));
-    });
+    this.requeue([
+      structured ?? { from, text, timestamp: new Date().toISOString() },
+    ]);
   }
 
   receiveSync(): FileMailMessage[] {
@@ -133,45 +72,105 @@ export class FileMailbox {
   receiveMatchingSync(
     predicate: (message: FileMailMessage) => boolean,
   ): FileMailMessage[] {
-    return withFileSyncLock(this.filePath, () => {
-      const messages = this.readAll();
-      const unread = messages.filter((m) => !m.read && predicate(m));
-      if (unread.length > 0) {
-        for (const m of unread) {
-          m.read = true;
-        }
-        this.writeAll(this.pruneRead(messages));
-      }
-      return unread;
-    });
+    return (
+      this.use((database) =>
+        database.transaction(
+          (transaction) => {
+            const unreadMessages = and(
+              eq(mailbox.team, this.directory),
+              eq(mailbox.recipient, this.memberName),
+              eq(mailbox.read, false),
+            );
+            const readMessages = and(
+              eq(mailbox.team, this.directory),
+              eq(mailbox.recipient, this.memberName),
+              eq(mailbox.read, true),
+            );
+            const rows = transaction
+              .select({ seq: mailbox.seq, payload: mailbox.payload })
+              .from(mailbox)
+              .where(unreadMessages)
+              .orderBy(mailbox.seq)
+              .all();
+            const markRead = transaction
+              .update(mailbox)
+              .set({ read: true })
+              .where(eq(mailbox.seq, sql.placeholder("seq")))
+              .prepare();
+            const unread: FileMailMessage[] = [];
+            for (const { seq, payload } of rows) {
+              const message = FileMailMessageSchema.parse(JSON.parse(payload));
+              if (predicate(message)) {
+                markRead.run({ seq });
+                unread.push({ ...message, read: true });
+              }
+            }
+            if (unread.length) {
+              const expired = transaction
+                .select({ seq: mailbox.seq })
+                .from(mailbox)
+                .where(readMessages)
+                .orderBy(desc(mailbox.seq))
+                .limit(1)
+                .offset(MAX_READ_MESSAGES);
+              transaction
+                .delete(mailbox)
+                .where(and(readMessages, lte(mailbox.seq, expired)))
+                .run();
+            }
+            return unread;
+          },
+          { behavior: "immediate" },
+        ),
+      ) ?? []
+    );
   }
 
   async receive(): Promise<FileMailMessage[]> {
     return Promise.resolve(this.receiveSync());
   }
 
-  /**
-   * Restores messages previously consumed by receiveSync as unread, appended
-   * at the end of the mailbox. Used by consumers that wait for one specific
-   * message and must not discard the others that arrived meanwhile.
-   */
   requeue(messages: FileMailMessage[]): void {
     if (messages.length === 0) {
       return;
     }
-    withFileSyncLock(this.filePath, () => {
-      const all = this.readAll();
-      for (const m of messages) {
-        all.push({ ...m, read: false });
-      }
-      this.writeAll(this.pruneRead(all));
-    });
+    this.use((database) => {
+      database.transaction(
+        (transaction) => {
+          const insert = transaction
+            .insert(mailbox)
+            .values({
+              team: this.directory,
+              recipient: this.memberName,
+              payload: sql.placeholder("payload"),
+            })
+            .prepare();
+          for (const message of messages) {
+            const payload = JSON.stringify(
+              FileMailMessageSchema.parse({ ...message, read: false }),
+            );
+            insert.run({ payload });
+          }
+        },
+        { behavior: "immediate" },
+      );
+    }, true);
   }
 
   unreadCount(): number {
-    return withFileSyncLock(
-      this.filePath,
-      () => this.readAll().filter((m) => !m.read).length,
+    return (
+      this.use((database) =>
+        database
+          .$count(
+            mailbox,
+            and(
+              eq(mailbox.team, this.directory),
+              eq(mailbox.recipient, this.memberName),
+              eq(mailbox.read, false),
+            ),
+          )
+          .sync(),
+      ) ?? 0
     );
   }
 }

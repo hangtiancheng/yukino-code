@@ -39,15 +39,14 @@ import type { RecoveryState } from "@/compact/recovery.js";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@/config/constants.js";
 import { ConversationManager } from "@/conversation/index.js";
 import type { Message } from "@/conversation/index.js";
+import type { LLMClient } from "@/llm/client.js";
+import { ContextTooLongError } from "@/llm/errors.js";
+import { llmRetryDelay, waitForLlmRetry } from "@/llm/retry.js";
 import {
   bindExecutionContext,
   getExecutionContext,
   withExecutionContext,
-} from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
-import type { LLMClient } from "@/llm/client.js";
-import { ContextTooLongError } from "@/llm/errors.js";
-import { llmRetryDelay, waitForLlmRetry } from "@/llm/retry.js";
+} from "@/runtime/context.js";
 import { collectFileOperations } from "@/session/file-operations.js";
 import {
   type CompactBoundaryPayload,
@@ -658,12 +657,10 @@ async function doCompact(
 
   // Summarize only the prefix; the retained tail must not appear twice in context.
   const parent = getExecutionContext();
-  const ledger =
-    parent?.ledger ??
-    createCostLedger({ sessionId: randomUUID(), persist: false });
+  const scope = parent?.scope ?? { sessionId: randomUUID() };
   const context = {
-    sessionId: ledger.sessionId,
-    ledger,
+    sessionId: scope.sessionId,
+    scope,
     agentId: parent?.agentId ?? "compaction",
     runId: randomUUID(),
     parentRunId: parent?.runId,

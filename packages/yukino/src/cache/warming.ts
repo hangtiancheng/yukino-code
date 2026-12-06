@@ -4,18 +4,21 @@ import { WARMING_MAX_OUTPUT_TOKENS } from "@/cache/constants.js";
 import { createCacheIdentity } from "@/cache/identity.js";
 import { resolveCachePolicy } from "@/cache/policy.js";
 import {
+  estimateUsage,
+  type PriceSnapshot,
+  type PriceEstimate,
+} from "@/cache/pricing.js";
+import {
   ProviderConfigSchema,
   type ProviderConfig,
 } from "@/config/provider-config.js";
 import { ConversationManager, type Message } from "@/conversation/index.js";
-import { withExecutionContext, type ExecutionContext } from "@/cost/context.js";
-import { estimateUsage, type PriceSnapshot } from "@/cost/pricing.js";
-import type { CostSummary, Money, UsageSnapshot } from "@/cost/types.js";
+import { type LLMClient, type LLMStreamOptions } from "@/llm/client.js";
+import type { UsageInfo } from "@/llm/events.js";
 import {
-  measureClient,
-  type LLMClient,
-  type LLMStreamOptions,
-} from "@/llm/client.js";
+  withExecutionContext,
+  type ExecutionContext,
+} from "@/runtime/context.js";
 import {
   acquireSessionRunLease,
   type SessionRunLeaseHandle,
@@ -67,11 +70,7 @@ export function snapshotWarmingRequest(
       if (!("value" in descriptor)) {
         throw new Error("Request accessors are not allowed");
       }
-      if (
-        key !== "attemptObserver" &&
-        key !== "signal" &&
-        descriptor.enumerable
-      ) {
+      if (key !== "signal" && descriptor.enumerable) {
         Object.defineProperty(replayOptions, key, descriptor);
       }
     }
@@ -115,9 +114,9 @@ export interface WarmingDecision {
 /** Pure policy: unknown money is not free and currencies are never converted. */
 export function warmingBenefit(
   probability: number,
-  miss: Money,
-  hit: Money,
-  warm: Money,
+  miss: PriceEstimate,
+  hit: PriceEstimate,
+  warm: PriceEstimate,
   threshold: number,
 ): WarmingDecision {
   if (
@@ -154,7 +153,6 @@ export interface WarmingStatus {
   skipReason?: string;
   identity?: string;
   decision?: WarmingDecision;
-  lastCost?: CostSummary;
 }
 
 export class CacheWarmingScheduler {
@@ -185,7 +183,7 @@ export class CacheWarmingScheduler {
     guard?: () => string | undefined;
   }) {
     this.provider = ProviderConfigSchema.parse(options.provider);
-    this.client = measureClient(options.client, this.provider);
+    this.client = options.client;
     this.context = options.context;
     this.storageTarget = options.storageTarget;
     this.guard = options.guard;
@@ -207,10 +205,6 @@ export class CacheWarmingScheduler {
   getStatus(): WarmingStatus {
     return structuredClone(this.status);
   }
-  cost(): CostSummary {
-    return this.context.ledger.summary({ purpose: "cache_warming" });
-  }
-
   private decide(candidate: WarmingCandidate): WarmingDecision {
     const config = this.provider.warming;
     if (!config || config.mode === "off") {
@@ -255,7 +249,7 @@ export class CacheWarmingScheduler {
         now < Date.parse(candidate.price.effective_until))
         ? candidate.price
         : null;
-    const base: UsageSnapshot = {
+    const base: Partial<UsageInfo> = {
       inputTokens: 0,
       outputTokens: 0,
       cacheReadInputTokens: 0,
@@ -398,15 +392,10 @@ export class CacheWarmingScheduler {
     const runId = randomUUID();
     let lease: SessionRunLeaseHandle | undefined;
     try {
-      if (this.storageTarget === undefined && this.context.ledger.path) {
-        throw new Error(
-          "Cache warming requires the root session storage target",
-        );
-      }
       lease = this.storageTarget
         ? acquireSessionRunLease(this.storageTarget, "warming")
         : undefined;
-      await withExecutionContext(
+      const confirmed = await withExecutionContext(
         {
           ...this.context,
           runId,
@@ -431,11 +420,25 @@ export class CacheWarmingScheduler {
               warming: true,
             },
           );
+          let cached = false;
           try {
-            while (
-              !(await cancelOnSignal(() => iterator.next(), controller.signal))
-                .done
-            ) {
+            while (true) {
+              const next = await cancelOnSignal(
+                () => iterator.next(),
+                controller.signal,
+              );
+              if (next.done) {
+                return cached;
+              }
+              if (
+                next.value.type === "stream_end" &&
+                (next.value.usageComplete ?? true)
+              ) {
+                const usage = next.value.usage;
+                cached =
+                  usage.cacheReadInputTokens + usage.cacheCreationInputTokens >=
+                  candidate.inputTokens;
+              }
               const reason = this.guard?.();
               if (reason) {
                 controller.abort();
@@ -457,14 +460,6 @@ export class CacheWarmingScheduler {
             this.lastWarm.delete(oldest);
           }
         }
-        const entries = this.context.ledger.getEntries({ runId });
-        const confirmed = entries.some(
-          (entry) =>
-            entry.usageComplete &&
-            (entry.usage?.cacheReadInputTokens ?? 0) +
-              (entry.usage?.cacheCreationInputTokens ?? 0) >=
-              candidate.inputTokens,
-        );
         if (confirmed) {
           candidate.cachedAt = this.clock.now();
           this.status.state = "scheduled";
@@ -489,7 +484,6 @@ export class CacheWarmingScheduler {
       }
     } finally {
       stopTimeout();
-      this.status.lastCost = this.context.ledger.summary({ runId });
       try {
         lease?.release();
       } finally {

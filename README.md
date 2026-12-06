@@ -25,7 +25,7 @@ Read the [documentation website](https://hangtiancheng.github.io/yukino-code/#re
 
 ## Quick Start
 
-Requires **Node.js 22.19+** (23.x requires 23.5+).
+Requires **Node.js 22.19+ on the 22.x line or 24+**.
 
 ### One-line installer
 

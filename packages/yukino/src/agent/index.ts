@@ -49,8 +49,6 @@ import type {
   ToolResultBlock,
   ThinkingBlock,
 } from "@/conversation/index.js";
-import { bindExecutionContext, getExecutionContext } from "@/cost/context.js";
-import { createCostLedger, type ExecutionLedger } from "@/cost/ledger.js";
 import type { FileHistory } from "@/file-history/index.js";
 import { GoalManager } from "@/goal/index.js";
 import { recordInput, type InputEntry } from "@/history/index.js";
@@ -75,6 +73,11 @@ import {
   buildToolGuidance,
 } from "@/prompt/tools.js";
 import {
+  bindExecutionContext,
+  getExecutionContext,
+  type ExecutionScope,
+} from "@/runtime/context.js";
+import {
   saveTranscriptMessage,
   saveMessage,
   saveTranscriptCompactBoundary,
@@ -83,7 +86,7 @@ import {
 } from "@/session/index.js";
 import {
   getSessionArtifactsDir,
-  getSessionFilePath,
+  getSessionLockPath,
   newSessionId,
 } from "@/session/index.js";
 import {
@@ -270,7 +273,7 @@ export class Agent {
         ? ""
         : (config.transcriptPath ??
           (config.sessionId
-            ? getSessionFilePath(config.cwd, config.sessionId)
+            ? getSessionLockPath(config.cwd, config.sessionId)
             : ""));
     this.hookEngine = config.hookEngine;
     this.fileHistory = config.fileHistory;
@@ -616,7 +619,7 @@ export class Agent {
     return events;
   }
 
-  private ledger?: ExecutionLedger;
+  private scope?: ExecutionScope;
 
   private async *guardedRun(): AsyncGenerator<AgentEvent> {
     const release = this.sessionFilePath
@@ -637,23 +640,19 @@ export class Agent {
     if (inherited) {
       return bindExecutionContext(this.guardedRun(), inherited);
     }
-    this.ledger ??= createCostLedger({
-      sessionId: this.sessionId || newSessionId(),
-      cwd: this.initialCwd,
-      persist: !!this.sessionFilePath,
-    });
+    this.scope ??= { sessionId: this.sessionId || newSessionId() };
     registerSessionStorageTarget(
-      this.ledger,
+      this.scope,
       this.sessionFilePath
         ? { cwd: this.initialCwd, sessionId: this.sessionId }
         : null,
     );
     return bindExecutionContext(this.guardedRun(), {
-      sessionId: this.ledger.sessionId,
+      sessionId: this.scope.sessionId,
       runId: randomUUID(),
       agentId: this.agentName,
       purpose: "main",
-      ledger: this.ledger,
+      scope: this.scope,
     });
   }
 
@@ -2052,7 +2051,7 @@ export class Agent {
     if (
       this.sessionId &&
       this.sessionFilePath ===
-        getSessionFilePath(this.initialCwd, this.sessionId)
+        getSessionLockPath(this.initialCwd, this.sessionId)
     ) {
       saveMessage(this.initialCwd, this.sessionId, record);
     } else {

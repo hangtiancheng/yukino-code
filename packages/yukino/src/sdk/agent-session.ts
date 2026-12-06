@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { watch } from "node:fs";
 import { realpath, rm, stat } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import { Readable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
 
@@ -23,9 +22,6 @@ import type {
 import type { Message, UserBashResult } from "@/conversation/index.js";
 import { userBashContext } from "@/conversation/prompts.js";
 import { executeUserBash } from "@/conversation/user-bash.js";
-import { withExecutionContext } from "@/cost/context.js";
-import type { ExecutionLedger } from "@/cost/ledger.js";
-import type { CostEntry, EntryFilter, RunRelation } from "@/cost/types.js";
 import { handleGoalCommand } from "@/goal/index.js";
 import { recordInput, type InputEntry } from "@/history/index.js";
 import type { LLMClient } from "@/llm/client.js";
@@ -40,6 +36,7 @@ import { discoverProject } from "@/project/discovery.js";
 import { resolveProjectConfig } from "@/project/index.js";
 import type { AuthorizedProject } from "@/project/types.js";
 import { authorizeRuntimeTool } from "@/runtime/authorization.js";
+import { withExecutionContext } from "@/runtime/context.js";
 import { applyRuntimePreferences } from "@/runtime/preferences.js";
 import { reloadRuntimeResources } from "@/runtime/resources.js";
 import {
@@ -116,8 +113,6 @@ import type {
 import { sessionPath } from "@/storage/index.js";
 import { MAX_TASK_WAIT_TIMEOUT_MS } from "@/subagent/constants.js";
 import { formatAgentTaskNotification } from "@/subagent/prompts.js";
-import { INBOXES_DIR_NAME } from "@/teams/constants.js";
-import { teamDir } from "@/teams/team-file.js";
 import { BashTool } from "@/tools/bash.js";
 import { hasAnyForegroundTasks } from "@/tools/shell-background.js";
 import {
@@ -256,11 +251,6 @@ export class AgentSession {
   private followUpMode: QueueMode;
   private codeModeCalls = new Set<string>();
   private memoryArtifactOwners = new Set<string>();
-  private ledgers = new Map<string, ExecutionLedger>();
-  private inheritedCosts = new Map<
-    string,
-    { entries: CostEntry[]; runs: RunRelation[] }
-  >();
   private mcpManagement!: MCPManagement;
   private clientBindings = new Map<
     string,
@@ -342,7 +332,6 @@ export class AgentSession {
         trust: this.revokedProjectCwds.has(this.manager.cwd)
           ? "deny"
           : this.options.trust,
-        ledger: this.ledgers.get(this.sessionId) ?? this.options.ledger,
       },
       this.manager,
       (event) => {
@@ -412,13 +401,6 @@ export class AgentSession {
       this.manager,
       this.permissionHandler,
     );
-    const inherited = this.inheritedCosts.get(this.sessionId);
-    this.environment.ledger.replay(
-      inherited?.entries ?? [],
-      inherited?.runs ?? [],
-    );
-    this.inheritedCosts.delete(this.sessionId);
-    this.ledgers.set(this.sessionId, this.environment.ledger);
     this.memoryCursor = this.environment.runtime.conv.len();
     if (!this.manager.persistent) {
       this.memoryArtifactOwners.add(this.sessionId);
@@ -792,7 +774,9 @@ export class AgentSession {
       runId,
       agentId: "main",
       purpose: "main" as const,
-      ledger: this.environment.ledger,
+      scope: this.environment.runtime.executionContext?.scope ?? {
+        sessionId: this.sessionId,
+      },
     };
     await withExecutionContext(context, async () => {
       try {
@@ -962,10 +946,6 @@ export class AgentSession {
       text,
       messages: this.getMessages(),
       usage,
-      cost: this.environment.ledger.summary({
-        runId,
-        includeDescendants: true,
-      }),
       runId,
       sessionId: this.sessionId,
     };
@@ -1000,7 +980,9 @@ export class AgentSession {
           runId: randomUUID(),
           agentId: "main",
           purpose: "main",
-          ledger: this.environment.ledger,
+          scope: this.environment.runtime.executionContext?.scope ?? {
+            sessionId: this.sessionId,
+          },
         },
         async () => {
           try {
@@ -1127,7 +1109,6 @@ export class AgentSession {
       }
       if (!timedOut) {
         timedOut = await new Promise<boolean>((resolve, reject) => {
-          const watchers = new Map<string, ReturnType<typeof watch>>();
           const members = new Set<Promise<void>>();
           let unsubscribe = (): void => undefined;
           let settled = false;
@@ -1139,9 +1120,6 @@ export class AgentSession {
             clearTimeout(timer);
             options.signal?.removeEventListener("abort", aborted);
             unsubscribe();
-            for (const watcher of watchers.values()) {
-              watcher.close();
-            }
             if (error !== undefined) {
               reject(
                 error instanceof Error
@@ -1178,17 +1156,6 @@ export class AgentSession {
                 return;
               }
               for (const team of activeTeams) {
-                if (!watchers.has(team.name)) {
-                  // Round completion writes the leader mailbox; TeamManager only emits membership changes.
-                  const watcher = watch(
-                    join(teamDir(this.cwd, team.name), INBOXES_DIR_NAME),
-                    changed,
-                  );
-                  watcher.on("error", (error) => {
-                    finish(false, error);
-                  });
-                  watchers.set(team.name, watcher);
-                }
                 for (const member of team.listMembers()) {
                   if (member.done && !members.has(member.done)) {
                     members.add(member.done);
@@ -1674,7 +1641,6 @@ export class AgentSession {
             plan,
             this.environment.runtime.client,
             {
-              ledger: this.environment.ledger,
               signal,
               description:
                 typeof options.summary === "string"
@@ -1713,24 +1679,10 @@ export class AgentSession {
     return result;
   }
   fork(userEntryId: string): Promise<void> {
-    return this.replace(() => {
-      const manager = this.manager.fork(userEntryId);
-      this.inheritedCosts.set(manager.id, {
-        entries: this.environment.ledger.getEntries(),
-        runs: this.environment.ledger.getRuns(),
-      });
-      return manager;
-    });
+    return this.replace(() => this.manager.fork(userEntryId));
   }
   clone(): Promise<void> {
-    return this.replace(() => {
-      const manager = this.manager.clone();
-      this.inheritedCosts.set(manager.id, {
-        entries: this.environment.ledger.getEntries(),
-        runs: this.environment.ledger.getRuns(),
-      });
-      return manager;
-    });
+    return this.replace(() => this.manager.clone());
   }
   import(serialized: string, cwd = this.cwd): Promise<void> {
     if (Buffer.byteLength(serialized) > MAX_SESSION_STRING_BYTES) {
@@ -1892,7 +1844,9 @@ export class AgentSession {
           runId: randomUUID(),
           agentId: "main",
           purpose: "compaction",
-          ledger: this.environment.ledger,
+          scope: this.environment.runtime.executionContext?.scope ?? {
+            sessionId: this.sessionId,
+          },
         },
         async () => {
           await this.environment.runtime.cache.invalidate("compaction");
@@ -2135,12 +2089,6 @@ export class AgentSession {
   getStatus() {
     return this.environment.runtime.getStatus();
   }
-  getStats(filter: EntryFilter = {}) {
-    return this.environment.ledger.summary(filter);
-  }
-  getCostEntries(filter: EntryFilter = {}) {
-    return this.environment.ledger.getEntries(filter);
-  }
   getProjectSources() {
     return this.environment.project.getSources();
   }
@@ -2206,7 +2154,9 @@ export class AgentSession {
           runId: randomUUID(),
           agentId: "main",
           purpose: "workflow",
-          ledger: this.environment.ledger,
+          scope: this.environment.runtime.executionContext?.scope ?? {
+            sessionId: this.sessionId,
+          },
         },
         () => service.launch(input, ctx),
       );

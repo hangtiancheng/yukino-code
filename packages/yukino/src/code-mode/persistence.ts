@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 
 import { z } from "zod";
 
@@ -196,7 +195,7 @@ export function acquireCodeModeRun(path: string, id: string): () => void {
 }
 
 export function readCodeModeRuns(path: string): Map<string, CodeModeSavedRun> {
-  if (!path || !existsSync(path)) {
+  if (!path) {
     return new Map();
   }
   return withFileSyncLock(path, () => {

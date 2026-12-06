@@ -134,12 +134,10 @@ export type StreamEvent =
   | {
       type: "usage_snapshot";
       usage: Partial<UsageInfo>;
-      providerAmount?: { currency: string | null; amount: number | null };
     }
   | {
       type: "stream_end";
       stopReason: string;
       usage: UsageInfo;
       usageComplete?: boolean;
-      providerAmount?: { currency: string | null; amount: number | null };
     };

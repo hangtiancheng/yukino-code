@@ -76,36 +76,6 @@ export function snapshotAgent(
     queueModes: session.getQueueModes(),
     retry: session.getRetryState(),
     status: session.getStatus(),
-    stats: session.getStats({ sessionId: session.sessionId }),
-    attempts: session
-      .getCostEntries({ sessionId: session.sessionId })
-      .sort((a, b) => b.startedAt - a.startedAt)
-      .slice(0, 50)
-      .map(
-        ({
-          attempt,
-          attemptId,
-          purpose,
-          startedAt,
-          endedAt,
-          outcome,
-          usage,
-          estimate,
-          providerAmount,
-          provider,
-        }) => ({
-          attempt,
-          attemptId,
-          purpose,
-          startedAt,
-          endedAt,
-          outcome,
-          usage,
-          estimate,
-          providerAmount,
-          model: provider.model,
-        }),
-      ),
     codeMode: session.getCodeModeState(),
     mcp: session.getMCPState(),
     sources: session.getProjectSources(),

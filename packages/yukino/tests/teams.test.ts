@@ -1,15 +1,14 @@
-import {
-  mkdtempSync as createTempDir,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync as createTempDir, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PermissionChecker } from "@/permissions/index.js";
+import { yukinoPath } from "@/storage/index.js";
+import { roster } from "@/storage/schema.js";
+import { withPrivateDatabase } from "@/storage/sqlite.js";
 import { AgentTool } from "@/subagent/agent-tool.js";
 import { TeamManager } from "@/teams/index.js";
 import {
@@ -19,11 +18,7 @@ import {
   recordToolStart,
   recordTurnComplete,
 } from "@/teams/progress.js";
-import {
-  listTeamNames,
-  readTeamFile,
-  teamConfigPath,
-} from "@/teams/team-file.js";
+import { listTeamNames, readTeamFile, teamDir } from "@/teams/team-file.js";
 import {
   TeamListTool,
   SendMessageTool,
@@ -494,8 +489,7 @@ describe("teams orchestration", () => {
         { subject: "active work", status: "in_progress", owner: "worker" },
       ],
     });
-    const path = teamConfigPath(project, team.name);
-    const config = readFileSync(path, "utf8");
+    const config = readTeamFile(project, team.name);
     const fresh = new TeamManager(project);
     const result = await new TeamCreateTool(fresh).execute(
       { cwd: project },
@@ -504,7 +498,7 @@ describe("teams orchestration", () => {
 
     expect(result.isError).toBe(true);
     expect(result.output).toContain("already exists");
-    expect(readFileSync(path, "utf8")).toBe(config);
+    expect(readTeamFile(project, team.name)).toEqual(config);
     expect(original.getTaskStore(team.name).get("1")).toMatchObject({
       owner: "worker",
       status: "in_progress",
@@ -520,8 +514,14 @@ describe("teams orchestration", () => {
     original
       .getTaskStore("Auth Work")
       .write({ todos: [{ subject: "saved work" }] });
-    const path = teamConfigPath(project, "Auth Work");
-    writeFileSync(path, "{broken config", "utf8");
+    const path = teamDir(project, "Auth Work");
+    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) =>
+      database
+        .update(roster)
+        .set({ payload: "{broken config" })
+        .where(eq(roster.team, path))
+        .run(),
+    );
     const fresh = new TeamManager(project);
     const result = await new TeamCreateTool(fresh).execute(
       { cwd: project },
@@ -529,7 +529,17 @@ describe("teams orchestration", () => {
     );
 
     expect(result.isError).toBe(true);
-    expect(readFileSync(path, "utf8")).toBe("{broken config");
+    expect(
+      withPrivateDatabase(
+        yukinoPath("yukino.sqlite"),
+        (database) =>
+          database
+            .select({ payload: roster.payload })
+            .from(roster)
+            .where(eq(roster.team, path))
+            .get()?.payload,
+      ),
+    ).toBe("{broken config");
     expect(original.getTaskStore("Auth Work").get("1")?.subject).toBe(
       "saved work",
     );

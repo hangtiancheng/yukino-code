@@ -162,11 +162,7 @@ export function StatusBar(props: StatusBarProps) {
         <div className="mt-1 flex items-start gap-3">
           <Collapsible className="min-w-0 flex-1">
             <CollapsibleTrigger className="cursor-pointer hover:text-accent">
-              Actual run: {String(props.runtimeStatus.run?.cost.requests ?? 0)}{" "}
-              requests
-              {" · "}History: {String(props.runtimeStatus.history.length)}{" "}
-              sources
-              {" · "}Warming: {props.runtimeStatus.cache.warming.state}
+              Cache warming: {props.runtimeStatus.cache.warming.state}
             </CollapsibleTrigger>
             <CollapsibleContent>
               <pre

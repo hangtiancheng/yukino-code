@@ -59,3 +59,8 @@ export const MEMORY_TYPE_RE = /^MEMORY_TYPE:\s*(.*)$/i;
 export const MEMORY_DESC_RE = /^MEMORY_DESC:\s*(.*)$/i;
 export const MEMORY_BODY_RE = /^MEMORY_BODY:\s?(.*)$/i;
 export const MEMORY_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u;
+
+export const SEARCH_TRANSCRIPTS_TOOL = "SearchTranscripts";
+export const TRANSCRIPT_SEARCH_MATCHES = 20;
+export const TRANSCRIPT_SEARCH_CONTEXT_CHARS = 240;
+export const TRANSCRIPT_SEARCH_MAX_QUERY_CHARS = 512;

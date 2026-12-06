@@ -44,3 +44,5 @@ export const CACHE_IDENTITY_FIELDS = [
   "project",
   "branch",
 ] as const;
+
+export const TOKENS_PER_PRICE_UNIT = 1_000_000;

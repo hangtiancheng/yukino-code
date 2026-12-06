@@ -1,17 +1,15 @@
-import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { projectPath } from "@/storage/index.js";
 import { writePrivateFileAtomically } from "@/storage/private.js";
-import { writePrivateFile } from "@/storage/private.js";
-import { asRecord } from "@/utils/index.js";
+import { workflowMetadata } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import {
-  REQUEST_FILENAME,
   RUN_ID_RE,
   SCRIPT_FILENAME,
-  STATE_FILENAME,
   WORKFLOW_RUNS_DIR,
 } from "@/workflow/constants.js";
 import { workflowRunSchema, type WorkflowRun } from "@/workflow/progress.js";
@@ -22,6 +20,15 @@ export const savedWorkflowSchema = z.object({
   maxConcurrency: z.number().int().positive().optional(),
 });
 export type SavedWorkflow = z.infer<typeof savedWorkflowSchema>;
+const SavedWorkflowRequestSchema = savedWorkflowSchema.extend({
+  source: z.string(),
+});
+
+export function validateWorkflowRunId(runId: string): void {
+  if (!RUN_ID_RE.test(runId)) {
+    throw new Error("Invalid workflow run ID");
+  }
+}
 
 export class WorkflowPersistence {
   readonly directory: string;
@@ -29,9 +36,7 @@ export class WorkflowPersistence {
     this.directory = projectPath(cwd, WORKFLOW_RUNS_DIR);
   }
   path(runId: string, filename: string): string {
-    if (!RUN_ID_RE.test(runId)) {
-      throw new Error("Invalid workflow run ID");
-    }
+    validateWorkflowRunId(runId);
     return join(this.directory, runId, filename);
   }
   async saveRequest(
@@ -40,47 +45,79 @@ export class WorkflowPersistence {
     request: SavedWorkflow,
   ): Promise<string> {
     const path = this.path(runId, SCRIPT_FILENAME);
-    await writePrivateFile(path, script);
-    await writePrivateFile(
-      this.path(runId, REQUEST_FILENAME),
-      JSON.stringify(request),
-    );
+    await writePrivateFileAtomically(path, script);
+    withYukinoDatabase((database) => {
+      const requestPayload = JSON.stringify({ ...request, source: script });
+      database
+        .insert(workflowMetadata)
+        .values({ directory: this.directory, runId, request: requestPayload })
+        .onConflictDoUpdate({
+          target: [workflowMetadata.directory, workflowMetadata.runId],
+          set: { request: requestPayload },
+        })
+        .run();
+    }, true);
     return path;
   }
-  async readRequest(runId: string): Promise<SavedWorkflow> {
-    return savedWorkflowSchema.parse(
-      JSON.parse(await readFile(this.path(runId, REQUEST_FILENAME), "utf8")),
+  readRequest(runId: string): SavedWorkflow & { source: string } {
+    validateWorkflowRunId(runId);
+    const payload = withYukinoDatabase(
+      (database) =>
+        database
+          .select({ request: workflowMetadata.request })
+          .from(workflowMetadata)
+          .where(
+            and(
+              eq(workflowMetadata.directory, this.directory),
+              eq(workflowMetadata.runId, runId),
+            ),
+          )
+          .get()?.request,
     );
+    if (typeof payload !== "string") {
+      throw new Error(`Saved workflow request not found: ${runId}`);
+    }
+    return SavedWorkflowRequestSchema.parse(JSON.parse(payload));
   }
-  async writeState(run: WorkflowRun): Promise<void> {
-    const path = this.path(run.runId, STATE_FILENAME);
-    await writePrivateFileAtomically(path, JSON.stringify(run));
+  writeState(run: WorkflowRun): void {
+    validateWorkflowRunId(run.runId);
+    withYukinoDatabase((database) => {
+      const statePayload = JSON.stringify(run);
+      database
+        .insert(workflowMetadata)
+        .values({
+          directory: this.directory,
+          runId: run.runId,
+          state: statePayload,
+        })
+        .onConflictDoUpdate({
+          target: [workflowMetadata.directory, workflowMetadata.runId],
+          set: { state: statePayload },
+        })
+        .run();
+    }, true);
   }
   async list(): Promise<WorkflowRun[]> {
-    let entries: string[];
-    try {
-      entries = await readdir(this.directory);
-    } catch (error) {
-      if (asRecord(error).code === "ENOENT") {
-        return [];
-      }
-      throw error;
-    }
-    const runs = await Promise.all(
-      entries
-        .filter((id) => RUN_ID_RE.test(id))
-        .map(async (id) => {
+    const rows =
+      withYukinoDatabase((database) =>
+        database
+          .select({ state: workflowMetadata.state })
+          .from(workflowMetadata)
+          .where(eq(workflowMetadata.directory, this.directory))
+          .all(),
+      ) ?? [];
+    return Promise.resolve(
+      rows
+        .flatMap(({ state }) => {
           try {
-            return workflowRunSchema.parse(
-              JSON.parse(await readFile(this.path(id, STATE_FILENAME), "utf8")),
-            );
+            return typeof state === "string"
+              ? [workflowRunSchema.parse(JSON.parse(state))]
+              : [];
           } catch {
-            return null;
+            return [];
           }
-        }),
+        })
+        .sort((a, b) => b.startedAt - a.startedAt),
     );
-    return runs
-      .filter((run): run is WorkflowRun => run !== null)
-      .sort((a, b) => b.startedAt - a.startedAt);
   }
 }

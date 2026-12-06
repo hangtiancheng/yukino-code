@@ -16,7 +16,7 @@ import {
   CODE_MODE_RECORD,
   CODE_MODE_RECOVERY_RECORD,
 } from "@/code-mode/constants.js";
-import type { CostSummary, UsageSnapshot } from "@/cost/types.js";
+import type { UsageInfo } from "@/llm/events.js";
 import type { AgentRuntime } from "@/runtime/types.js";
 import {
   ABSOLUTE_PATH_RE,
@@ -1209,9 +1209,6 @@ function* renderEntry(
     yield* section("Shell command (not executed)", message.user_bash.command);
     yield* section("Shell output / diff", message.user_bash.output, true);
   }
-  if (message.cost) {
-    yield* section("Cost (historical usage, not a new charge)", message.cost);
-  }
   yield "</article>";
 }
 export function* sessionHtmlParts(
@@ -1320,36 +1317,10 @@ function diagnosticsConfiguration(
     ]),
   );
 }
-function diagnosticUsage(usage: UsageSnapshot): UsageSnapshot {
+function diagnosticUsage(usage: Partial<UsageInfo>): Partial<UsageInfo> {
   return Object.fromEntries(
     LOCAL_DIAGNOSTICS_USAGE_KEYS.map((key) => [key, usage[key]]),
   );
-}
-function diagnosticCost(cost: CostSummary) {
-  const amounts = (values: CostSummary["estimated"]) =>
-    Object.fromEntries(
-      Object.entries(values)
-        .filter(([currency]) => /^[A-Z]{3}$/u.test(currency))
-        .slice(0, LOCAL_DIAGNOSTICS_MAX_ITEMS)
-        .map(([currency, value]) => [
-          currency,
-          {
-            amount: value.amount,
-            knownAmount: value.knownAmount,
-            unknownAttempts: value.unknownAttempts,
-          },
-        ]),
-    );
-  return {
-    attempts: cost.attempts,
-    requests: cost.requests,
-    incompleteAttempts: cost.incompleteAttempts,
-    usage: diagnosticUsage(cost.usage),
-    estimated: amounts(cost.estimated),
-    providerReported: amounts(cost.providerReported),
-    unknownCurrencyEstimates: cost.unknownCurrencyEstimates,
-    unknownProviderAmounts: cost.unknownProviderAmounts,
-  };
 }
 export function projectRuntimeDiagnostics(
   runtime: AgentRuntime,
@@ -1416,21 +1387,6 @@ export function projectRuntimeDiagnostics(
             contextTokens: status.request.contextTokens,
           }
         : null,
-      run: status.run
-        ? { active: status.run.active, cost: diagnosticCost(status.run.cost) }
-        : null,
-      session: status.session ? diagnosticCost(status.session.cost) : null,
-      historical: {
-        sourceCount: status.history.length,
-        notNewSpending: true,
-        omitted: Math.max(
-          0,
-          status.history.length - LOCAL_DIAGNOSTICS_MAX_ITEMS,
-        ),
-        costs: status.history
-          .slice(0, LOCAL_DIAGNOSTICS_MAX_ITEMS)
-          .map((item) => diagnosticCost(item.cost)),
-      },
       cache: {
         policy: {
           mode: policy.mode,
@@ -1452,9 +1408,6 @@ export function projectRuntimeDiagnostics(
                 netBenefit: warming.decision.netBenefit,
                 warmCost: warming.decision.warmCost,
               }
-            : undefined,
-          lastCost: warming.lastCost
-            ? diagnosticCost(warming.lastCost)
             : undefined,
         },
       },

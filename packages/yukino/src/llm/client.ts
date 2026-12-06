@@ -4,9 +4,6 @@ import type {
   ThinkingLevel,
 } from "@/config/provider-config.js";
 import type { ConversationManager } from "@/conversation/index.js";
-import { bindExecutionContext, getExecutionContext } from "@/cost/context.js";
-import type { ExecutionLedger } from "@/cost/ledger.js";
-import { observeRequests, type RequestAttempt } from "@/cost/requests.js";
 import type { StreamEvent } from "@/llm/events.js";
 import { registerLlmClient } from "@/telemetry/instrumentation.js";
 import type { ProviderToolSchema, ToolProtocol } from "@/tools/types.js";
@@ -23,8 +20,6 @@ export interface LLMStreamOptions {
   cacheScope?: { project: string; branch: string };
   cacheTTLSeconds?: number;
   warming?: boolean;
-  /** Injected clients report cumulative partial usage at their request boundary. */
-  attemptObserver?: RequestAttempt;
 }
 
 export interface LLMOutputBudget {
@@ -36,7 +31,6 @@ export interface LLMOutputBudget {
 export interface LLMClient
   extends Partial<MaxTokensSetter>, Partial<ThinkingLevelControl> {
   readonly protocol?: ToolProtocol;
-  readonly observesRequests?: boolean;
   readonly supportsCacheWarming?: boolean;
 
   getOutputBudget?(): LLMOutputBudget;
@@ -61,75 +55,6 @@ export interface ThinkingLevelControl {
   setThinkingLevel(level: ThinkingLevel): ThinkingLevel;
   getThinkingLevel(): ThinkingLevel;
   getSupportedThinkingLevels?(): readonly ThinkingLevel[];
-}
-
-export function measureClient(
-  client: LLMClient,
-  provider: ProviderConfig,
-  ledger?: ExecutionLedger,
-): LLMClient {
-  return {
-    protocol: client.protocol,
-    observesRequests: true,
-    supportsCacheWarming: client.supportsCacheWarming,
-    setSystemPrompt: (prompt) => {
-      client.setSystemPrompt(prompt);
-    },
-    ...(client.setMaxOutputTokens
-      ? { setMaxOutputTokens: client.setMaxOutputTokens.bind(client) }
-      : {}),
-    ...(client.getOutputBudget
-      ? { getOutputBudget: client.getOutputBudget.bind(client) }
-      : {}),
-    ...(client.setThinkingLevel
-      ? { setThinkingLevel: client.setThinkingLevel.bind(client) }
-      : {}),
-    ...(client.getThinkingLevel
-      ? { getThinkingLevel: client.getThinkingLevel.bind(client) }
-      : {}),
-    ...(client.getSupportedThinkingLevels
-      ? {
-          getSupportedThinkingLevels:
-            client.getSupportedThinkingLevels.bind(client),
-        }
-      : {}),
-    stream: (conversation, tools, signal, options) => {
-      const context = getExecutionContext();
-      async function* stream(): AsyncGenerator<StreamEvent> {
-        if (client.observesRequests) {
-          yield* client.stream(conversation, tools, signal, options);
-        } else {
-          yield* observeRequests(
-            provider,
-            (attempt) => {
-              attempt.start();
-              return client.stream(conversation, tools, signal, {
-                ...options,
-                maxRetries: 0,
-                attemptObserver: attempt,
-              });
-            },
-            signal,
-            options,
-            ledger,
-          );
-        }
-      }
-      return bindExecutionContext(
-        stream(),
-        context ??
-          (ledger
-            ? {
-                sessionId: ledger.sessionId,
-                runId: "unattributed",
-                agentId: "unattributed",
-                purpose: "main",
-                ledger,
-              }
-            : undefined),
-      );
-    },
-  };
 }
 
 // Dynamic imports keep provider SDKs lazy: only the module for the configured

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -335,8 +335,7 @@ describe("background agent durable recovery", () => {
       { sessionId: "child" },
     );
     expect(output).toContain("verified report");
-    const path = sessionPath("child", "transcript.jsonl");
-    expect(existsSync(path)).toBe(true);
+    const path = sessionPath("child", "transcript");
     const replay = rebuildFromSession(loadTranscript(path));
     expect(
       replay.some((message) => message.content === "verify assertion"),
@@ -422,12 +421,13 @@ describe("background agent durable recovery", () => {
     expect(task.output).toContain("maximum iterations (1)");
     expect(task.output).toContain("partial verified progress");
     const report = z
-      .object({ transcript_path: z.string() })
+      .object({ transcript_id: z.string() })
       .parse(JSON.parse(result.output));
-    expect(existsSync(report.transcript_path)).toBe(true);
-    expect(readFileSync(report.transcript_path, "utf8")).toContain(
-      "partial verified progress",
-    );
+    expect(
+      JSON.stringify(
+        loadTranscript(sessionPath(report.transcript_id, "transcript")),
+      ),
+    ).toContain("partial verified progress");
     expect(formatAgentTaskNotification(task)).toContain(
       `task_id="${task.id}" status="failed"`,
     );

@@ -2,8 +2,6 @@
 export const LOG_LEVEL = "warn";
 export const SILENT_LOG_LEVEL = "silent";
 
-export const LOGS_DIR_NAME = "logs";
-export const LOG_FILE_EXTENSION = ".jsonl";
 export const LOG_EXPIRY_DAYS = 30;
 
 export const UNSAFE_NAME_SEGMENT_PATTERN = /[^a-zA-Z0-9_-]/g;

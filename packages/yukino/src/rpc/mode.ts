@@ -256,7 +256,6 @@ export async function runRpcMode(
         excludeFromContext: args.excludeFromContext === true,
       }),
     ),
-    get_stats: bindHandler((session) => session.getStats()),
     get_retry_state: bindHandler((session) => session.getRetryState()),
     get_code_mode: bindHandler((session) => session.getCodeModeState()),
     stop_code_mode: bindHandler((session) => session.stopCodeMode()),

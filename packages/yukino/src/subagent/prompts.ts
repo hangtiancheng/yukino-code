@@ -70,8 +70,8 @@ export function formatAgentTaskNotification(task: AgentTask): string {
   return [
     `<task-notification task_id="${escapeXml(task.id)}" status="${escapeXml(task.status)}">`,
     `name=${escapeXml(task.name)}`,
-    ...(task.transcriptPath
-      ? [`transcript_path=${escapeXml(task.transcriptPath)}`]
+    ...(task.transcriptId
+      ? [`transcript_id=${escapeXml(task.transcriptId)}`]
       : []),
     escapeXml(task.output),
     "</task-notification>",

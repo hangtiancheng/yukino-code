@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { lstat, mkdir, readFile, unlink } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import path from "node:path";
@@ -24,6 +24,7 @@ import type {
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { MCPOAuthConfig } from "@/mcp/config.js";
@@ -32,10 +33,12 @@ import {
   MCP_OAUTH_CALLBACK_TTL_MS,
   MCP_OAUTH_REFRESH_SKEW_MS,
   MCP_OAUTH_REQUIRED,
-  MCP_OAUTH_STORE_VERSION,
+  MCP_OAUTH_MAX_CREDENTIAL_BYTES,
   MCP_REQUEST_TIMEOUT_MS,
 } from "@/mcp/constants.js";
-import { writePrivateFileAtomically } from "@/storage/private.js";
+import { YUKINO_DATABASE_NAME, yukinoPath } from "@/storage/index.js";
+import { credentials } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 
 function secureURL(value: string | URL): URL {
   const url = new URL(value);
@@ -58,7 +61,6 @@ function equalURL(a: string | URL, b: string | URL): boolean {
 }
 
 const StoredCredentialsSchema = z.strictObject({
-  version: z.literal(MCP_OAUTH_STORE_VERSION),
   binding: z.string(),
   redirect: z.string().optional(),
   client: z
@@ -71,8 +73,9 @@ type StoredCredentials = z.infer<typeof StoredCredentialsSchema>;
 
 export class MCPTokenStore {
   readonly filePath: string;
+  private readonly credentialKey: string;
   constructor(
-    private directory: string,
+    directory: string,
     private binding: string,
   ) {
     if (!path.isAbsolute(directory)) {
@@ -80,39 +83,32 @@ export class MCPTokenStore {
         "OAuth token directory must be host-selected and absolute",
       );
     }
-    this.filePath = path.join(
-      directory,
-      `${createHash("sha256").update(binding).digest("hex")}.json`,
-    );
-  }
-  private async checkDirectory(create: boolean): Promise<void> {
-    if (create) {
-      await mkdir(this.directory, { recursive: true, mode: 0o700 });
-    }
-    const stat = await lstat(this.directory);
-    if (
-      !stat.isDirectory() ||
-      stat.isSymbolicLink() ||
-      (stat.mode & 0o077) !== 0
-    ) {
-      throw new Error("OAuth token directory is not private");
-    }
+    this.filePath = yukinoPath(YUKINO_DATABASE_NAME);
+    this.credentialKey = createHash("sha256")
+      .update(JSON.stringify([path.resolve(directory), binding]))
+      .digest("hex");
   }
   async read(): Promise<StoredCredentials | undefined> {
     try {
-      await this.checkDirectory(false);
-      const stat = await lstat(this.filePath);
-      if (
-        !stat.isFile() ||
-        stat.isSymbolicLink() ||
-        (stat.mode & 0o077) !== 0 ||
-        stat.size > 64 * 1024
-      ) {
-        throw new Error("Unsafe OAuth token file");
-      }
-      const value = StoredCredentialsSchema.parse(
-        JSON.parse(await readFile(this.filePath, "utf8")),
+      await this.checkFile();
+      const row = withYukinoDatabase((database) =>
+        database
+          .select({
+            payload: sql<
+              string | null
+            >`CASE WHEN length(CAST(${credentials.payload} AS BLOB)) <= ${MCP_OAUTH_MAX_CREDENTIAL_BYTES} THEN ${credentials.payload} END`,
+          })
+          .from(credentials)
+          .where(eq(credentials.key, this.credentialKey))
+          .get(),
       );
+      if (row === undefined) {
+        return undefined;
+      }
+      if (typeof row.payload !== "string") {
+        throw new Error("Unsafe OAuth token record");
+      }
+      const value = StoredCredentialsSchema.parse(JSON.parse(row.payload));
       if (value.binding !== this.binding) {
         throw new Error("OAuth credential target mismatch");
       }
@@ -129,35 +125,48 @@ export class MCPTokenStore {
       throw new Error("Cannot read private MCP OAuth credentials");
     }
   }
+  private async checkFile(): Promise<void> {
+    try {
+      const stat = await lstat(this.filePath);
+      if (!stat.isFile() || (stat.mode & 0o077) !== 0 || stat.nlink !== 1) {
+        throw new Error("Unsafe OAuth token database");
+      }
+    } catch (error) {
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENOENT"
+      )) {
+        throw error;
+      }
+    }
+  }
   async write(value: StoredCredentials): Promise<void> {
-    await this.checkDirectory(true);
-    await writePrivateFileAtomically(
-      this.filePath,
-      JSON.stringify(StoredCredentialsSchema.parse(value)),
-    );
+    await this.checkFile();
+    const payload = JSON.stringify(StoredCredentialsSchema.parse(value));
+    if (
+      value.binding !== this.binding ||
+      Buffer.byteLength(payload) > MCP_OAUTH_MAX_CREDENTIAL_BYTES
+    ) {
+      throw new Error("Invalid OAuth token record");
+    }
+    withYukinoDatabase((database) => {
+      database.run(sql`PRAGMA secure_delete = ON`);
+      database
+        .insert(credentials)
+        .values({ key: this.credentialKey, payload })
+        .onConflictDoUpdate({ target: credentials.key, set: { payload } })
+        .run();
+    }, true);
   }
   async clear(): Promise<void> {
-    await this.checkDirectory(false).catch((error: unknown) => {
-      if (
-        error &&
-        typeof error === "object" &&
-        "code" in error &&
-        error.code === "ENOENT"
-      ) {
-        return;
-      }
-      throw error;
-    });
-    await unlink(this.filePath).catch((error: unknown) => {
-      if (
-        error &&
-        typeof error === "object" &&
-        "code" in error &&
-        error.code === "ENOENT"
-      ) {
-        return;
-      }
-      throw error;
+    await this.checkFile();
+    withYukinoDatabase((database) => {
+      database.run(sql`PRAGMA secure_delete = ON`);
+      database
+        .delete(credentials)
+        .where(eq(credentials.key, this.credentialKey))
+        .run();
     });
   }
 }
@@ -345,7 +354,6 @@ export class MCPOAuthProvider implements OAuthClientProvider {
   }
   private async load(): Promise<StoredCredentials> {
     this.credentials ??= (await this.store.read()) ?? {
-      version: MCP_OAUTH_STORE_VERSION,
       binding: JSON.stringify({
         endpoint: this.serverUrl.href,
         issuer: this.issuer.href,

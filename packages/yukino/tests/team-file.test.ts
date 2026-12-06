@@ -5,14 +5,10 @@ import { join } from "node:path";
 
 import { describe, expect, test, beforeEach, afterEach } from "vitest";
 
+import { yukinoPath } from "@/storage/index.js";
 import { TeamManager } from "@/teams/index.js";
 import { getNameRegistry } from "@/teams/registry.js";
-import {
-  readTeamFile,
-  teamConfigPath,
-  teamDir,
-  teamsBaseDir,
-} from "@/teams/team-file.js";
+import { readTeamFile, teamDir, teamsBaseDir } from "@/teams/team-file.js";
 
 // The teams directory lives at <home>/.yukino/teams, so redirect the entire
 // home directory to a temp dir to avoid leaving residue in the real
@@ -182,11 +178,7 @@ describe("team config persistence", () => {
     const mgr = new TeamManager(project);
     mgr.create("Refactor Auth!", { leaderAgentId: "leader" });
 
-    const expected = join(
-      teamsBaseDir(project),
-      "refactor-auth-",
-      "config.json",
-    );
+    const expected = join(teamsBaseDir(project), "refactor-auth-");
     expect(existsSync(expected)).toBe(true);
   });
 
@@ -246,11 +238,11 @@ describe("team config persistence", () => {
     ).toEqual([false, false]);
   });
 
-  test("publishes only parse-safe atomic config files", async () => {
+  test("exposes only committed team rosters to a concurrent reader", async () => {
     const project = cwd();
     const manager = new TeamManager(project);
     const team = manager.create("atomic");
-    const path = teamConfigPath(project, "atomic");
+    const path = teamDir(project, "atomic");
     const stopPath = join(teamsBaseDir(project), "atomic-reader-stop");
     const reader = spawn(
       process.execPath,
@@ -258,13 +250,18 @@ describe("team config persistence", () => {
         "-e",
         [
           "const fs = require('node:fs');",
-          "const [path, stop] = process.argv.slice(1);",
+          "const { DatabaseSync } = require('node:sqlite');",
+          "const [path, team, stop] = process.argv.slice(1);",
+          "const db = new DatabaseSync(path, { readOnly: true });",
+          "db.exec('PRAGMA busy_timeout = 5000');",
+          "const roster = db.prepare('SELECT payload FROM roster WHERE team = ?');",
           "process.stdout.write('ready\\n');",
           "while (!fs.existsSync(stop)) {",
-          "  try { JSON.parse(fs.readFileSync(path, 'utf8')); }",
+          "  try { JSON.parse(roster.get(team).payload); }",
           "  catch (err) { process.stdout.write(`invalid:${String(err)}\\n`); break; }",
           "}",
         ].join("\n"),
+        yukinoPath("yukino.sqlite"),
         path,
         stopPath,
       ],

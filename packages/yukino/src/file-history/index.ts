@@ -8,6 +8,7 @@ import {
 } from "fs";
 import { dirname, join, resolve } from "path";
 
+import { eq } from "drizzle-orm";
 import { safeParse, z } from "zod";
 
 import {
@@ -16,16 +17,17 @@ import {
   MAX_SNAPSHOTS,
   MAX_SUMMARY_TEXT_LENGTH,
   PERSISTED_STATE_VERSION,
-  SNAPSHOTS_FILE_NAME,
+  FILE_HISTORY_LOCK_NAME,
 } from "@/file-history/constants.js";
 import { createChildLogger } from "@/logger/index.js";
 import { sessionPath } from "@/storage/index.js";
-import { writePrivateFileAtomicallySync } from "@/storage/private.js";
 import {
   mkdirPrivateSync,
   writePrivateFileSync,
   readPrivateFileSync,
 } from "@/storage/private.js";
+import { fileHistory } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import { withFileSyncLock } from "@/teams/file-lock.js";
 
 export * from "@/file-history/constants.js";
@@ -94,7 +96,7 @@ export function fileHistoryDir(sessionId: string): string {
 
 export class FileHistory {
   private sessionDir: string;
-  private statePath: string;
+  private lockPath: string;
   private readonly enabled: boolean;
 
   /** Tracked file absolute paths. */
@@ -106,18 +108,18 @@ export class FileHistory {
   private nextSnapshotSeq = 0;
 
   constructor(
-    sessionID: string,
+    private readonly sessionID: string,
     persist = true,
     private readonly onBeforeEdit?: (path: string) => void,
   ) {
     this.enabled = persist;
     this.sessionDir = fileHistoryDir(sessionID);
-    this.statePath = join(this.sessionDir, SNAPSHOTS_FILE_NAME);
+    this.lockPath = join(this.sessionDir, FILE_HISTORY_LOCK_NAME);
     if (!persist) {
       return;
     }
     mkdirPrivateSync(this.sessionDir);
-    withFileSyncLock(this.statePath, () => {
+    withFileSyncLock(this.lockPath, () => {
       this.loadUnlocked();
     });
   }
@@ -132,7 +134,7 @@ export class FileHistory {
       return;
     }
     this.onBeforeEdit?.(resolve(path));
-    withFileSyncLock(this.statePath, () => {
+    withFileSyncLock(this.lockPath, () => {
       this.loadUnlocked();
       const filePath = resolve(path);
       if (!this.trackedFiles.has(filePath)) {
@@ -172,7 +174,7 @@ export class FileHistory {
     if (!this.enabled) {
       return;
     }
-    withFileSyncLock(this.statePath, () => {
+    withFileSyncLock(this.lockPath, () => {
       this.loadUnlocked();
       if (
         typeof entryId !== "string" ||
@@ -226,7 +228,7 @@ export class FileHistory {
     if (!this.enabled) {
       return [];
     }
-    return withFileSyncLock(this.statePath, () => {
+    return withFileSyncLock(this.lockPath, () => {
       this.loadUnlocked();
       return this.rewindUnlocked(snapshotId);
     });
@@ -326,7 +328,7 @@ export class FileHistory {
     if (!this.enabled) {
       return [];
     }
-    return withFileSyncLock(this.statePath, () => {
+    return withFileSyncLock(this.lockPath, () => {
       this.loadUnlocked();
       return structuredClone(this.snapshots);
     });
@@ -336,7 +338,7 @@ export class FileHistory {
     if (!this.enabled) {
       return false;
     }
-    return withFileSyncLock(this.statePath, () => {
+    return withFileSyncLock(this.lockPath, () => {
       this.loadUnlocked();
       return this.snapshots.length > 0;
     });
@@ -350,10 +352,14 @@ export class FileHistory {
       baselines: Object.fromEntries(this.baselines),
       nextSnapshotSeq: this.nextSnapshotSeq,
     };
-    writePrivateFileAtomicallySync(
-      this.statePath,
-      JSON.stringify(state, null, 2),
-    );
+    const payload = JSON.stringify(state);
+    withYukinoDatabase((database) => {
+      database
+        .insert(fileHistory)
+        .values({ sessionId: this.sessionID, payload })
+        .onConflictDoUpdate({ target: fileHistory.sessionId, set: { payload } })
+        .run();
+    }, true);
   }
 
   private loadUnlocked(): void {
@@ -361,12 +367,20 @@ export class FileHistory {
     this.baselines = new Map();
     this.snapshots = [];
     this.nextSnapshotSeq = 0;
-    if (!existsSync(this.statePath)) {
-      return;
-    }
     let raw: unknown;
     try {
-      raw = JSON.parse(readPrivateFileSync(this.statePath, "utf-8"));
+      const payload = withYukinoDatabase(
+        (database) =>
+          database
+            .select({ payload: fileHistory.payload })
+            .from(fileHistory)
+            .where(eq(fileHistory.sessionId, this.sessionID))
+            .get()?.payload,
+      );
+      if (payload === undefined) {
+        return;
+      }
+      raw = JSON.parse(payload);
     } catch (err) {
       throw new Error(INVALID_FILE_HISTORY, { cause: err });
     }

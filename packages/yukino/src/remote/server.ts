@@ -136,7 +136,7 @@ import {
   listSessions,
   listAllSessions,
   listProjectSessions,
-  getSessionFilePath,
+  getSessionLockPath,
   rebuildFromSession,
 } from "@/session/index.js";
 import { sessionMaintenanceCommand } from "@/session/maintenance-command.js";
@@ -2073,7 +2073,7 @@ export class RemoteServer {
       case "clear": {
         // Stop the old teammates AND background tasks before rotating the
         // session, and wait for both (parity with the TUI clear), so no
-        // teammate keeps running — and billing/notifying — into the new
+        // teammate keeps running and sending notifications into the new
         // session. A stop failure is surfaced, never masked as a clean clear.
         const stopResults = await Promise.allSettled([
           this.agentHandle.backgroundTaskManager.stopAll(),
@@ -3099,7 +3099,7 @@ export class RemoteServer {
         handle.recoveryState,
         toolNames,
         toolSchemas,
-        getSessionFilePath(handle.cwd, handle.sessionId),
+        getSessionLockPath(handle.cwd, handle.sessionId),
         controller.signal,
         customInstructions,
       );

@@ -4,11 +4,6 @@ import { join, basename } from "node:path";
 
 import { Agent } from "@/agent/index.js";
 import { ConversationManager } from "@/conversation/index.js";
-import {
-  bindExecutionContext,
-  getExecutionContext,
-  withExecutionContext,
-} from "@/cost/context.js";
 import type { LLMClient } from "@/llm/client.js";
 import { createChildLogger } from "@/logger/index.js";
 import {
@@ -28,15 +23,16 @@ import {
   buildConsolidationPrompt,
   buildMemoryImprovedReminder,
 } from "@/memory/prompts.js";
+import { SearchTranscriptsTool } from "@/memory/search-transcripts.js";
 import { extractWrittenPaths } from "@/memory/written-paths.js";
+import {
+  bindExecutionContext,
+  getExecutionContext,
+  withExecutionContext,
+} from "@/runtime/context.js";
 import { newSessionId } from "@/session/index.js";
 import { listSessions } from "@/session/index.js";
-import {
-  projectPath,
-  yukinoPath,
-  getSessionsDir,
-  sessionPath,
-} from "@/storage/index.js";
+import { projectPath, yukinoPath, sessionPath } from "@/storage/index.js";
 import { writePrivateFileSync as writeFileSync } from "@/storage/private.js";
 import { tryAcquireFileSyncLock } from "@/teams/file-lock.js";
 import { EditFileTool } from "@/tools/edit-file.js";
@@ -169,13 +165,7 @@ export class MemoryConsolidator {
     const controller = new AbortController();
     this.controller = controller;
     const userMemDir = yukinoPath(MEMORY_DIR_NAME);
-    const transcriptDir = getSessionsDir(this.cwd);
-    const prompt = buildConsolidationPrompt(
-      memDir,
-      userMemDir,
-      transcriptDir,
-      sessionIDs,
-    );
+    const prompt = buildConsolidationPrompt(memDir, userMemDir, sessionIDs);
 
     const subRegistry = new ToolRegistry();
     subRegistry.register(new ReadFileTool());
@@ -183,6 +173,9 @@ export class MemoryConsolidator {
     subRegistry.register(new EditFileTool());
     subRegistry.register(new GlobTool());
     subRegistry.register(new GrepTool());
+    subRegistry.register(
+      new SearchTranscriptsTool(this.cwd, new Set(sessionIDs)),
+    );
     const subChecker = new MemoryPermissionChecker(this.cwd, true);
 
     const conv = new ConversationManager();

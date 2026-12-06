@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import { load } from "cheerio";
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -30,7 +31,6 @@ import * as Records from "@/session/records.js";
 import {
   countSessionDocumentBytes,
   createSessionHeader,
-  getSessionFilePath,
   makeArtifact,
   SessionConflictError,
   SessionJsonlParser,
@@ -43,6 +43,8 @@ import {
 } from "@/session/stream.js";
 import { SESSION_VIEWER_SCRIPT } from "@/session/transfer.js";
 import { getSessionsDir } from "@/storage/index.js";
+import { yukinoPath } from "@/storage/index.js";
+import { withPrivateDatabase } from "@/storage/sqlite.js";
 
 beforeEach(() => {
   process.env.YUKINO_TEST_HOME = realpathSync(
@@ -503,33 +505,27 @@ describe("bounded session stream and file transport", () => {
     expect(readdirSync(directory)).toEqual([]);
   }, 1_000);
 
-  it("rolls back a short transcript write and allows the append to be retried", () => {
+  it("rolls back a partial SQLite append and allows the same revision to be retried", () => {
     const source = SessionManager.create(project());
     source.append({ role: "user", content: "original" });
-    const path = getSessionFilePath(source.cwd, source.id);
-    const original = readFileSync(path);
-    const transcript = statSync(path);
-    const write = fs.writeSync;
-    let short = false;
-    const stalled = vi.spyOn(fs, "writeSync").mockImplementation((...args) => {
-      const [fd] = args;
-      const target = fs.fstatSync(fd);
-      if (target.dev !== transcript.dev || target.ino !== transcript.ino) {
-        return write(...args);
-      }
-      if (short) {
-        return 0;
-      }
-      short = true;
-      return write(fd, "{");
+    const revision = source.revision;
+    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+      database.run(sql`
+      CREATE TRIGGER fail_leaf BEFORE INSERT ON session_records
+      WHEN NEW.revision = ${sql.raw(String(revision + 2))}
+      BEGIN
+        SELECT RAISE(ABORT, 'test write failed');
+      END;
+    `);
     });
-    syncBuiltinESMExports();
     expect(() => source.append({ role: "user", content: "next" })).toThrow(
-      "File write made no progress",
+      "test write failed",
     );
-    stalled.mockRestore();
-    syncBuiltinESMExports();
-    expect(readFileSync(path)).toEqual(original);
+    expect(SessionManager.open(source.cwd, source.id).revision).toBe(revision);
+    expect(source.revision).toBe(revision);
+    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+      database.run(sql`DROP TRIGGER fail_leaf`);
+    });
     source.append({ role: "user", content: "next" });
     expect(
       SessionManager.open(source.cwd, source.id).getEntries(),
@@ -564,7 +560,7 @@ describe("bounded session stream and file transport", () => {
       persistent.exportFile(path, { scope: "tree", format: "jsonl" }),
     ).rejects.toBeInstanceOf(SessionConflictError);
     expect(existsSync(path)).toBe(false);
-    expect(existsSync(getSessionFilePath(peer.cwd, peer.id))).toBe(true);
+    expect(SessionManager.open(peer.cwd, peer.id).id).toBe(peer.id);
     expect(
       readdirSync(project()).some((name) =>
         name.startsWith(".yukino-transfer-"),

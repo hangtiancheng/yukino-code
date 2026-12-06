@@ -8,7 +8,6 @@ export * from "@/commands/index.js";
 export * from "@/compact/index.js";
 export * from "@/config/index.js";
 export * from "@/conversation/index.js";
-export * from "@/cost/index.js";
 export * from "@/file-history/index.js";
 export * from "@/goal/index.js";
 export * from "@/history/index.js";

@@ -24,6 +24,8 @@ import { getOrCreatePlanPath } from "@/plan-file/index.js";
 import * as sandbox from "@/sandbox/index.js";
 import { SessionManager } from "@/session/manager.js";
 import { yukinoPath, projectPath } from "@/storage/index.js";
+import { mailbox as mailboxRows } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import { AgentTool } from "@/subagent/agent-tool.js";
 import type { AgentDefinition } from "@/subagent/definition.js";
 import { TaskManager } from "@/subagent/task-manager.js";
@@ -258,12 +260,21 @@ describe("Claude capability contracts", () => {
   });
   it("preserves unread mailbox evidence when the persisted mailbox is damaged", () => {
     const mailbox = new FileMailbox(cwd, "worker");
-    const path = join(cwd, "worker.json");
-    writeFileSync(path, "{damaged unread evidence");
-    expect(() => {
-      mailbox.sendSync("leader", "New task");
-    }).toThrow("original contents were preserved");
-    expect(readFileSync(path, "utf8")).toBe("{damaged unread evidence");
+    mailbox.sendSync("leader", "original");
+    withYukinoDatabase((database) =>
+      database
+        .update(mailboxRows)
+        .set({ payload: "{damaged unread evidence" })
+        .run(),
+    );
+    expect(() => mailbox.receiveSync()).toThrow(
+      "original contents were preserved",
+    );
+    expect(
+      withYukinoDatabase((database) =>
+        database.select().from(mailboxRows).get(),
+      ),
+    ).toMatchObject({ payload: "{damaged unread evidence", read: false });
   });
   it("serializes the physical computer across independently created tools", async () => {
     let finish: (() => void) | undefined;

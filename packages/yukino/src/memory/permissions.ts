@@ -5,9 +5,10 @@ import {
   GLOB_MAGIC_RE,
   MEMORY_DIR_NAME,
   MEMORY_TASK_TOOLS,
+  SEARCH_TRANSCRIPTS_TOOL,
 } from "@/memory/constants.js";
 import { PermissionChecker, type Decision } from "@/permissions/index.js";
-import { projectPath, yukinoPath, getSessionsDir } from "@/storage/index.js";
+import { projectPath, yukinoPath } from "@/storage/index.js";
 import type { ToolCategory } from "@/tools/types.js";
 import { asErrorString, strArg } from "@/utils/index.js";
 import { canonicalPath, isPathWithin, resolveToolPath } from "@/utils/paths.js";
@@ -18,7 +19,7 @@ export class MemoryPermissionChecker extends PermissionChecker {
 
   constructor(
     private memoryCwd: string,
-    allowProjectReads = false,
+    private allowProjectReads = false,
   ) {
     super(memoryCwd, "default");
     this.memoryRoots = [
@@ -27,7 +28,7 @@ export class MemoryPermissionChecker extends PermissionChecker {
     ];
     this.readRoots = [
       ...this.memoryRoots,
-      ...(allowProjectReads ? [memoryCwd, getSessionsDir(memoryCwd)] : []),
+      ...(allowProjectReads ? [memoryCwd] : []),
     ];
   }
 
@@ -70,6 +71,16 @@ export class MemoryPermissionChecker extends PermissionChecker {
         return {
           effect: "deny",
           reason: `Background memory cannot approve: ${explicit.reason}`,
+        };
+      }
+      if (
+        this.allowProjectReads &&
+        name === SEARCH_TRANSCRIPTS_TOOL &&
+        category === "read"
+      ) {
+        return {
+          effect: "allow",
+          reason: "Search approved session transcripts",
         };
       }
       if (!MEMORY_TASK_TOOLS.has(name) || category === "command") {

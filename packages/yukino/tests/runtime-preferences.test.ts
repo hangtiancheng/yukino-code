@@ -365,7 +365,7 @@ describe("runtime preferences", () => {
 });
 
 describe("unified resource reload", () => {
-  it("replaces prompt and skill resources and hooks without replacing the runtime, ledger, permissions or conversation", async () => {
+  it("replaces prompt and skill resources and hooks without replacing the runtime, permissions or conversation", async () => {
     const cwd = directory();
     mkdirSync(join(cwd, ".git"));
     const prompt = write(join(cwd, ".yukino/prompts/old-prompt.md"), "before");
@@ -376,7 +376,6 @@ describe("unified resource reload", () => {
     const env = await environment();
     const { runtime } = env;
     const checker = runtime.checker;
-    const ledger = env.ledger;
     runtime.conv.addUserMessage("preserved history");
     expect(runtime.cmdRegistry.find("old-prompt")?.resource).toBe("prompt");
     rmSync(prompt);
@@ -407,7 +406,6 @@ describe("unified resource reload", () => {
     expect(result.errors).toEqual([]);
     expect(env.runtime).toBe(runtime);
     expect(runtime.checker).toBe(checker);
-    expect(env.ledger).toBe(ledger);
     expect(runtime.cmdRegistry.find("old-prompt")?.resource).not.toBe("prompt");
     expect(runtime.cmdRegistry.find("new")?.resource).toBe("prompt");
     expect(runtime.skillCatalog?.get("demo")?.body).toBe("updated");

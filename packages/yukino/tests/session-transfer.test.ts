@@ -16,6 +16,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 
 import { load } from "cheerio";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -32,13 +33,18 @@ import {
   MAX_SESSION_DEPTH,
   MAX_SESSION_RECORDS,
 } from "@/session/constants.js";
-import { getSessionFilePath, saveCompactBoundary } from "@/session/index.js";
+import {
+  getSessionLockPath,
+  listSessions,
+  saveCompactBoundary,
+} from "@/session/index.js";
 import { SessionManager } from "@/session/manager.js";
 import {
   createSessionHeader,
   decodeArtifact,
   makeArtifact,
   parseSessionJsonl,
+  readSessionDocument,
   serializeDocument,
   SessionMessageSchema,
   validateDocument,
@@ -47,6 +53,9 @@ import {
 } from "@/session/records.js";
 import { SESSION_VIEWER_SCRIPT } from "@/session/transfer.js";
 import { getSessionsDir, getYukinoDir } from "@/storage/index.js";
+import { yukinoPath } from "@/storage/index.js";
+import { sessionRecords } from "@/storage/schema.js";
+import { withPrivateDatabase } from "@/storage/sqlite.js";
 import { writeSpill } from "@/tool-result/index.js";
 import { buildSpillPreview } from "@/tool-result/prompts.js";
 
@@ -76,7 +85,6 @@ function fixture(): SessionManager {
   const a = manager.append({
     role: "assistant",
     content: "A",
-    cost: { amount: 2, currency: "USD", attemptId: "original-attempt" },
     timestamp: 1,
   });
   manager.append({ role: "user", content: "future question" });
@@ -90,7 +98,7 @@ function fixture(): SessionManager {
 }
 
 describe("session copies and portable transfers", () => {
-  it("clones only the active path with new identities, provenance, labels and historical costs", () => {
+  it("clones only the active path with new identities, provenance and labels", () => {
     const source = fixture();
     const clone = source.clone();
     expect(clone.id).not.toBe(source.id);
@@ -102,9 +110,7 @@ describe("session copies and portable transfers", () => {
       expect(sourceIds.has(entry.entryId)).toBe(false);
       expect(entry.provenance?.sessionId).toBe(source.id);
     }
-    expect(clone.getEntries()[1].message.cost).toEqual(
-      source.getEntries()[1].message.cost,
-    );
+
     expect(clone.getTree()[0].children[0].label).toBe("A label");
     expect(clone.getMetadata()).toEqual(source.getMetadata());
     expect(clone.persistent).toBe(false);
@@ -166,12 +172,12 @@ describe("session copies and portable transfers", () => {
     expect(importedTree.leafId).toBe(identities.get(source.leafId ?? ""));
     expect(importedTree.getMetadata()).toEqual(source.getMetadata());
     expect(importedTree.getTree()[0].children[0].label).toBe("A label");
-    const raw = parseSessionJsonl(
-      readFileSync(
-        getSessionFilePath(importedTree.cwd, importedTree.id),
-        "utf8",
-      ),
+    const raw = readSessionDocument(
+      getSessionLockPath(importedTree.cwd, importedTree.id),
     );
+    if (!raw) {
+      throw new Error("Missing session database");
+    }
     expect(raw.header.provenance).toMatchObject({
       operation: "import",
       sessionId: source.id,
@@ -597,9 +603,11 @@ describe("structured full-result artifacts", () => {
     });
     const external = join(project(), "external");
     writeFileSync(external, "must remain unread");
-    const raw = parseSessionJsonl(
-      readFileSync(getSessionFilePath(source.cwd, source.id), "utf8"),
-    );
+    const databasePath = getSessionLockPath(source.cwd, source.id);
+    const raw = readSessionDocument(databasePath);
+    if (!raw) {
+      throw new Error("Missing session database");
+    }
     const variants = [
       { id: "call", path: external },
       { id: "call", path: `${dirname(path)}/../tool-results/call.txt` },
@@ -608,27 +616,34 @@ describe("structured full-result artifacts", () => {
       { id: "call", path, hash: "0".repeat(64) },
     ];
     for (const artifact of variants) {
-      writeFileSync(
-        getSessionFilePath(source.cwd, source.id),
-        serializeUnknown({
-          ...raw,
-          records: raw.records.map((record) =>
-            record.type === "message" && record.message.tool_results
-              ? {
-                  ...record,
-                  message: {
-                    ...record.message,
-                    tool_results: [
-                      { ...record.message.tool_results[0], artifact },
-                    ],
-                  },
-                }
-              : record,
-          ),
+      withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+        const update = database
+          .update(sessionRecords)
+          .set({ payload: sql.placeholder("payload") })
+          .where(eq(sessionRecords.revision, sql.placeholder("revision")))
+          .prepare();
+        for (const record of raw.entries) {
+          if (record.message.tool_results?.length) {
+            const updated = {
+              ...record,
+              message: {
+                ...record.message,
+                tool_results: [{ ...record.message.tool_results[0], artifact }],
+              },
+            };
+            update.run({
+              payload: Buffer.from(JSON.stringify(updated)),
+              revision: record.revision,
+            });
+          }
+        }
+      });
+      expect(() =>
+        SessionManager.open(source.cwd, source.id).export({
+          scope: "tree",
+          format: "jsonl",
         }),
-      );
-      source.refresh();
-      expect(() => source.export({ scope: "tree", format: "jsonl" })).toThrow();
+      ).toThrow();
     }
     expect(readFileSync(external, "utf8")).toBe("must remain unread");
   });
@@ -1041,37 +1056,25 @@ describe("import and export security limits", () => {
     expect(existsSync(getSessionsDir(project("destination")))).toBe(false);
   });
 
-  it("publishes complete bytes atomically and refuses a raced destination without overwriting it", () => {
+  it("publishes complete transcripts and rolls back publication if a record insert fails", () => {
     const source = fixture();
     const serialized = source.export({ scope: "tree", format: "jsonl" });
     const destination = project("destination");
-    const original = fs.linkSync;
-    let identity = "";
-    const links = vi
-      .spyOn(fs, "linkSync")
-      .mockImplementation((temporary, target) => {
-        const complete = parseSessionJsonl(readFileSync(temporary, "utf8"), {
-          completeTools: true,
-        });
-        expect(complete.entries).toHaveLength(source.getEntries().length);
-        expect(existsSync(target)).toBe(false);
-        identity = String(target);
-        writeFileSync(target, "raced identity must be preserved\n");
-        original(temporary, target);
-      });
-    syncBuiltinESMExports();
-    expect(() => SessionManager.import(destination, serialized)).toThrow(
-      /EEXIST/u,
+    SessionManager.create(project("initialize"));
+    const importSession = () => SessionManager.import(destination, serialized);
+    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+      database.run(sql`CREATE TRIGGER reject_import BEFORE INSERT ON session_records
+        WHEN new.revision > 0 BEGIN SELECT RAISE(ABORT, 'reject import'); END`);
+    });
+    expect(importSession).toThrow("reject import");
+    expect(listSessions(destination)).toEqual([]);
+    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+      database.run(sql`DROP TRIGGER reject_import`);
+    });
+    const imported = importSession();
+    expect(SessionManager.open(destination, imported.id).getEntries()).toEqual(
+      imported.getEntries(),
     );
-    expect(links).toHaveBeenCalledOnce();
-    expect(readFileSync(identity, "utf8")).toBe(
-      "raced identity must be preserved\n",
-    );
-    expect(
-      readdirSync(getSessionsDir(destination)).some((name) =>
-        name.endsWith("publish-tmp"),
-      ),
-    ).toBe(false);
   });
 
   it("refuses traversal and symlink artifact sources, and never reads imported host paths", () => {
@@ -1127,7 +1130,6 @@ describe("offline HTML and local diagnostics", () => {
         { type: "thinking", thinking: "visible thought", signature: "sig" },
         { type: "redacted_thinking", data: "OPAQUE-SECRET" },
       ],
-      cost: { amount: 3, currency: "USD" },
     });
     const html = source.export({ scope: "tree", format: "html" });
     const page = load(html);
@@ -1143,9 +1145,9 @@ describe("offline HTML and local diagnostics", () => {
     expect(
       page('meta[http-equiv="Content-Security-Policy"]').attr("content"),
     ).toContain("default-src 'none'");
-    expect(page("details").length).toBeGreaterThanOrEqual(5);
+    expect(page("details").length).toBeGreaterThanOrEqual(4);
     expect(page("body").text()).toContain("visible thought");
-    expect(page("body").text()).toContain("historical usage");
+
     expect(html).not.toContain("OPAQUE-SECRET");
     expect(html.match(/<script>/gu)).toHaveLength(1);
     expect(html).not.toContain("url(");

@@ -97,7 +97,7 @@ curl -fsSL https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/inst
 irm https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/install.ps1 | iex
 ```
 
-Both installers write a default `~/.yukino/config.yaml` if none exists, verify Node.js 22.19+ (23.x requires 23.5+), and support uninstall / pinned-version / dist-tag options (see their `--help` / `-h` output).
+Both installers write a default `~/.yukino/config.yaml` if none exists, verify Node.js 22.19+ on the 22.x line or 24+, and support uninstall / pinned-version / dist-tag options (see their `--help` / `-h` output).
 
 Update a global npm, yarn, or pnpm installation with:
 
@@ -158,7 +158,7 @@ Yukino stores its configuration and runtime state under `~/.yukino`. The current
 ├── config.yaml                            # Provider endpoints, credentials and models; default provider, permission mode, hooks, MCP and runtime settings.
 ├── AGENTS.md                              # Global Markdown instructions and coding/workflow rules supplied to sessions in every project.
 ├── permissions.yaml                       # User-wide Tool(pattern) permission rules and their effects, evaluated alongside project-specific rules.
-├── activity.jsonl                         # Input events with IDs, timestamps, cwd, session, source, text and command names; project registry and usage checkpoints.
+├── yukino.sqlite                          # Transcripts, session and team state, activity, trust, workflows, credentials, logs and the default MCP docs index.
 ├── prompts/                               # Global reusable slash-command templates; nested directories provide command namespaces.
 │   └── <command>.md                       # Markdown prompt body and optional YAML metadata; its relative path determines the slash-command name.
 ├── agents/                                # User-defined agent profiles that add agents or override built-in agent definitions by name.
@@ -172,44 +172,35 @@ Yukino stores its configuration and runtime state under `~/.yukino`. The current
 ├── projects/                              # Project-scoped permission and memory state, isolated by canonical working-directory identity.
 │   └── <project-key>/                     # One project namespace; the key is the SHA-256 hash of its canonical absolute cwd.
 │       ├── permissions.yaml               # Project Tool(pattern) rules, including persisted allow-always approvals for tool operations.
+│       ├── workflow-runs/<run-id>/         # Editable script.js snapshot.
 │       └── memory/                        # Long-term knowledge about this project, such as architecture, conventions, decisions and reference material.
 │           ├── MEMORY.md                  # Project memory entrypoint with concise links to project topics and shared global memories.
 │           └── <memory>.md                # Project/reference memory with YAML name, description and type plus detailed Markdown facts or guidance.
-├── sessions/                              # Conversation transcripts grouped by project, plus a separate namespace for session-owned artifacts.
-│   ├── <project-key>/                     # Transcript namespace for one canonical cwd, used by project-local resume and global session enumeration.
-│   │   └── <session-id>.jsonl             # Messages, user-input provenance, tool calls/results, thinking blocks, user Bash records, compaction boundaries and goal state.
+├── session-data/                         # Session locks, leases and artifacts.
+│   ├── <project-key>/                     # Locks and run leases for sessions in this project.
 │   └── artifacts/                         # Session-owned supporting data, keyed by session ID independently of the executing agent's current directory.
-│       └── <session-id>/                  # One session's private task list, file-rewind data, clipboard images and persisted tool/shell output.
-│           ├── tasks.json                 # Private task list with subjects, descriptions, status, owners, dependencies, metadata, priorities and nextId counter.
+│       └── <session-id>/                  # File backups, clipboard images and tool/shell output.
 │           ├── file-history/              # File-rewind checkpoints and original file bytes, together with clipboard image attachments for this session.
-│           │   ├── snapshots.json         # Tracked paths, checkpoint metadata, transcript line positions, baseline states, backup paths and backup sequence counter.
 │           │   ├── <file-backup>          # Original file bytes for first-tracked baselines and per-checkpoint versions used to restore workspace files.
 │           │   └── <clipboard-image>.png  # Clipboard image bytes; prompt @ references load these PNGs as image attachments in user messages.
 │           └── tool-results/              # Full tool responses and shell capture files that remain accessible beyond shortened context/UI previews.
 │               ├── <tool-call-id>.txt     # Full text of a spilled tool result, addressed by the encoded tool-call ID and referenced from shortened results.
 │               └── shell-<random>.output  # Captured shell stdout/stderr, including complete command output beyond the in-memory preview.
-├── cost/                                  # Local execution ledgers grouped by canonical project identity.
-│   └── <canonicalprojecthash>/           # SHA-256 of canonical absolute cwd, identical to the project key.
-│       └── <sessionhash>.jsonl           # SHA-256 of session ID; model attempts, observed usage and explicit price snapshots.
 ├── plans/                                 # Markdown plan documents shared through explicit per-session plan-file references.
 │   └── <slug>.md                          # One plan's Markdown content, used by plan-mode editing, user approval and subsequent plan execution.
-├── logs/                                  # Main-process structured diagnostics, grouped by the logging runtime's session ID.
-│   └── <session-id>.jsonl                 # Pino warn/error/fatal events with timestamps, session/mode/module context and structured error details.
 ├── crash.log                              # Timestamped process starts/exits, terminal disconnections and crash stack traces for post-mortem diagnosis.
-├── teams/                                 # Persistent team coordination state, isolated by project and team identity.
+├── team-data/                                 # Persistent team coordination state, isolated by project and team identity.
 │   └── <project-key>/                     # Teams belonging to one canonical cwd; prevents unrelated projects from sharing rosters, tasks or mailboxes.
-│       └── <team>/                        # One sanitized team-name namespace containing its roster, shared task board, mailboxes and teammate diagnostics.
-│           ├── config.json                # Team metadata, leader ID, permission mode and member IDs/types/models/activity flags/worktree paths.
-│           ├── tasks.json                 # Team-wide task board with creators, owners, statuses, dependencies, task metadata and nextId counter.
-│           ├── inboxes/                   # Recipient-specific persistent mailboxes for communication between the leader and teammates.
-│           │   └── <member>.json          # Message array with sender, text, timestamp, read state and optional protocol type/request ID/approval response.
-│           └── logs/                      # Structured diagnostics from teammate processes, separated from main-process logs.
-│               └── <session-id>.jsonl     # One teammate runtime's warn/error/fatal events, with session/mode/module context and error details.
+│       └── <team>/                        # Files used by teammate subprocesses.
 └── worktrees/                             # Git worktrees used to isolate agent changes from the original checkout.
     └── <repository-key>/                  # Repository namespace keyed by the canonical Git repository root; shared across its subdirectories.
         └── <slug>/                        # Named worktree location for an EnterWorktree invocation or a worktree-enabled agent.
             └── <Git working tree>         # Checked-out source files on the worktree branch, the .git link file and copied project .agents resources.
 ```
+
+Drizzle ORM defines the SQLite tables and runs synchronous queries and transactions through Node.js's built-in `node:sqlite`. Store initialization SQL lives alongside the table definitions in `src/storage/`. JSONL remains the session interchange format for `/export`, `/import`, and the corresponding SDK and RPC APIs.
+
+The unified database starts fresh. Existing SQLite files stay on disk.
 
 ### Global resources
 
@@ -217,25 +208,25 @@ Yukino stores its configuration and runtime state under `~/.yukino`. The current
 
 `prompts/` contains user slash-command templates, `agents/` contains agent definitions that can override built-in definitions, and `skills/` contains skills installed by `InstallSkill`. Skill discovery also reads standard `~/.agents/skills/` and project `.agents/skills/`, in this order: global standard skills, global Yukino skills, then project standard skills. Later entries override earlier names. Project `AGENTS.md` and `.mcp.json` remain ordinary project resources.
 
-`activity.jsonl` records user input, canonical project directories, and resolved command names across CLI, WebSocket and print mode. It preserves separate events for identical submissions; input recall merges consecutive duplicate texts and retains the latest 10,000 events. Periodic atomic checkpoints retain cumulative command usage and all registered projects while bounding input history. Writes and checkpoint replacement share a cross-process lock. `memory/` stores user memories shared across projects, while `plans/` stores plan documents; each live session tracks its active plan path. `logs/` contains main-process logs and `crash.log` records process exits and failures.
+`yukino.sqlite` records user input, canonical project directories, and resolved command names across CLI, WebSocket and print mode. It preserves separate events for identical submissions; input recall merges consecutive duplicate texts and retains the latest 10,000 events. Each input transaction updates cumulative command usage and the project registry while trimming recall to its limit. `memory/` stores user memories shared across projects, while `plans/` stores plan documents; each live session tracks its active plan path. Structured logs are stored in the database, and `crash.log` records process exits and failures.
 
 ### Project namespaces and resume
 
-A project key is the lowercase hexadecimal SHA-256 of the canonical absolute `cwd`. Canonicalization resolves symlinks, so aliases of the same directory share a namespace. Distinct directories, including subdirectories and worktree directories, have distinct namespaces. Renaming or moving a project changes its key. Legacy project data is retained in place, not automatically migrated or deleted.
+A project key is the lowercase hexadecimal SHA-256 of the canonical absolute `cwd`. Canonicalization resolves symlinks, so aliases of the same directory share a namespace. Distinct directories, including subdirectories and worktree directories, have distinct namespaces. Renaming or moving a project changes its key.
 
-`sessions/<project-key>/` contains conversation JSONL files, compaction records, and goal state. `/resume` lists sessions only from the current directory's namespace. `projects/<project-key>/memory/` stores project memories, and `projects/<project-key>/permissions.yaml` stores remembered project permission rules. Teams use the same directory-based project key under `teams/`.
+The database stores conversation transcripts, compaction records and goal state by project. Session locks and run leases live under `session-data/<project-key>/`. `/resume` lists sessions only from the current directory's namespace. `projects/<project-key>/memory/` stores project memories, and `projects/<project-key>/permissions.yaml` stores remembered project permission rules. Teams use the same directory-based project key under `team-data/`.
 
 For example, starting Yukino in `/workspace/repo/app` and in `/workspace/other` produces different session lists and project memories, while both use the same input history and global prompt templates.
 
 ### Session artifacts and teams
 
-`sessions/artifacts/<session-id>/` groups data owned by one session. `tasks.json` stores the private task list and its next-ID counter. `file-history/` stores rewind snapshots, original file backups, and clipboard images. `tool-results/` stores complete tool output and shell capture files. Session IDs are generated independently of the current directory, so artifacts keep their path when the executing agent switches directories.
+`session-data/artifacts/<session-id>/` groups data owned by one session. The database stores each session’s private task list and next-ID counter, background tasks and rewind index. `file-history/` stores original file backups and clipboard images. `tool-results/` stores complete tool output and shell capture files. Session IDs are generated independently of the current directory, so artifacts keep their path when the executing agent switches directories.
 
 Sessions and branch-referenced artifacts are not deleted automatically by an inactivity deadline. Archive and clean up sessions deliberately; reads do not refresh their user activity timestamps. Logs older than 30 days are cleaned separately. Shell output falls back to an operating-system temporary file if session storage is unavailable.
 
-Each `teams/<project-key>/<team>/` contains team membership and process metadata in `config.json`, the shared task board in `tasks.json`, one JSON mailbox per member in `inboxes/`, and teammate logs in `logs/`. The private session task list and the team task board use separate files.
+The database scopes rosters, shared task boards and mailboxes by team. Subprocess files live under `team-data/<project-key>/<team>/`.
 
-Both task files use `{ nextId, tasks }`. `nextId` is the positive integer allocated to the next new task; task IDs are positive decimal strings such as `"1"`. Deleting tasks preserves the counter, so later tasks do not reuse deleted IDs. TodoWrite reads and edits the complete task model, including structured `metadata`. Metadata edits merge top-level keys, with `null` deleting a key and nested values replaced as a whole; omitted fields retain their values.
+Both task boards store `{ nextId, tasks }`. `nextId` is the positive integer allocated to the next new task; task IDs are positive decimal strings such as `"1"`. Deleting tasks preserves the counter, so later tasks do not reuse deleted IDs. TodoWrite reads and edits the complete task model, including structured `metadata`. Metadata edits merge top-level keys, with `null` deleting a key and nested values replaced as a whole; omitted fields retain their values.
 
 ### Git worktrees
 
@@ -472,7 +463,7 @@ Yukino also sets the following variables for hooks, native helpers, and test inf
 | `YUKINO_TEST_HOME`         | Test setup         | A fresh temporary home directory for each test; used by the mocked `homedir()`. |
 | `YUKINO_LIB_ENTRY`         | Library entry test | File URL of the built library imported by the child Node.js process.            |
 
-The companion [Yukino MCP server](../mcp/README.md#configuration) additionally reads `YUKINO_DOCS_DIR` (document directory, default `~/.yukino/docs`) and `YUKINO_INDEX_DB` (index database, default `~/.yukino/index.sqlite`). They may be supplied through CLI environment defaults when Yukino starts that server as a child process, or through its `mcp_servers[].env`. The examples use `YUKINO_MCP_API_KEY` and the repository's `mcp.json` uses `YUKINO_MCP_AUTH_TOKEN` as credential placeholders expanded in MCP configuration; these names have no built-in CLI behavior.
+The companion [Yukino MCP server](../mcp/README.md#configuration) additionally reads `YUKINO_DOCS_DIR` (document directory, default `~/.yukino/docs`) and `YUKINO_INDEX_DB` (index database, default `~/.yukino/yukino.sqlite`). They may be supplied through CLI environment defaults when Yukino starts that server as a child process, or through its `mcp_servers[].env`. The examples use `YUKINO_MCP_API_KEY` and the repository's `mcp.json` uses `YUKINO_MCP_AUTH_TOKEN` as credential placeholders expanded in MCP configuration; these names have no built-in CLI behavior.
 
 Other environment variables are read-only inputs to Yukino and belong in the host environment, outside the global `env` block. These include provider key fallbacks (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) and IDE integration (`CLAUDE_CODE_SSE_PORT`, `CLAUDE_CONFIG_DIR`, default `~/.claude`). Terminal and OS probes include `TERM`, `TERM_PROGRAM`, `TERM_PROGRAM_VERSION`, `COLORTERM`, `TMUX`, `VTE_VERSION`, `KITTY_WINDOW_ID`, `ZED_TERM`, `WT_SESSION`, `COLORFGBG`, `SHELL`, `DISPLAY`, `WAYLAND_DISPLAY`, `CI`, `SSH_CONNECTION`, `SSH_CLIENT`, and `SSH_TTY`; color and hyperlink controls such as `FORCE_COLOR`, `NO_COLOR`, and `FORCE_HYPERLINK` are also host inputs.
 
@@ -637,7 +628,7 @@ Task tracking and task execution are separate:
 - `TodoWrite({todos: [...]})` applies incremental edits in one atomic transaction. Items without `id` create tasks and require `subject`; status defaults to `pending` and description to an empty string. Items with an existing `id` update only submitted fields. Creation and updates both accept `description`, `status`, `owner`, `priority`, `metadata`, `blocks` and `blockedBy`. Omitted tasks and fields are retained. Empty arrays do nothing. Delete tasks explicitly with `TodoWrite({deleteIds: ["1"]})`; deleting removes their reciprocal dependency links. Tracking never launches work; assigning a shared task notifies its owner after commit.
 - Results contain `boardId`, the complete `todos` snapshot, and a `progress` string using `DONE completed/total`; only completed items contribute to the numerator. An invalid edit rejects the entire batch without partial writes, consuming IDs, or publishing changes. Unknown fields, unknown task IDs and repeated edits to the same ID are rejected.
 - Statuses are `pending`, `in_progress`, `completed`, `blocked`, and `cancelled`. `blocks` and `blockedBy` replace the specified dependency list and maintain reciprocal links; an empty array removes those links. Referenced IDs must exist before the call; forward references, self-dependencies, conflicting link edits and cycles are rejected. Starting blocked work fails atomically. Only completed dependencies unblock work; cancelled dependencies remain unresolved until their links are removed. Shared writes reload and commit under one cross-process lock. Teammates automatically claim tasks when marking them in progress, cannot take another worker's task, and cannot start a second task while one is already in progress. The leader can explicitly reassign work; stop its old worker before reassignment if it is still executing.
-- Interactive/Remote/A2A private lists persist per session in `~/.yukino/sessions/artifacts/<session-id>/tasks.json`, with a stored next-ID counter so deleting or clearing items never reuses IDs on resume. Shared boards use project-scoped team storage. Corrupt or inconsistent stores fail explicitly. Print mode's private checklist lasts for that invocation. The terminal's TODO progress follows the same private list or shared board as TodoWrite, including teammate updates, blocked items, and cancelled items. When every item is completed, the progress line hides after five seconds without deleting tasks or resetting IDs. Adding or reopening an unfinished item shows it again and cancels the pending hide. Switching sessions or boards starts a fresh completion countdown.
+- Interactive/Remote/A2A private lists persist per session in `~/.yukino/yukino.sqlite`, with a stored next-ID counter so deleting or clearing items never reuses IDs on resume. Shared boards use project-scoped team storage. Corrupt or inconsistent stores fail explicitly. Print mode's private checklist lasts for that invocation. The terminal's TODO progress follows the same private list or shared board as TodoWrite, including teammate updates, blocked items, and cancelled items. When every item is completed, the progress line hides after five seconds without deleting tasks or resetting IDs. Adding or reopening an unfinished item shows it again and cancels the pending hide. Switching sessions or boards starts a fresh completion countdown.
 - `Agent` executes delegated work. Background Agent/Bash/PowerShell invocations return runtime task IDs, distinct from TODO IDs. `TaskOutput` inspects one of these IDs or waits once (`wait: true`, `timeout_ms: 0..60000`). It does not consume automatic completion notifications or stop a task on timeout. Prefer notifications over polling. `TaskStop` remains the explicit cancellation mechanism.
 
 The common built-in registry is used by terminal, print, Remote/A2A, and in-process teammates. Delegation, coordinator, and per-agent tool restrictions still filter that registry.
@@ -690,7 +681,7 @@ Agent options include JSON `schema`, `agentType`, `model`, `maxTokens`, `allowed
 
 The tool returns `run_id`, `task_id`, and a saved script path. Results arrive through the normal task-notification channel; `TaskOutput` and `TaskStop` use `task_id`. Print mode waits for workflow tasks before exiting. `/workflows` opens the terminal monitor with phase and agent progress: Tab switches runs, ↑↓ selects agents, x stops one agent, K stops a run, r resumes a finished run, and Esc closes the panel. In every host, `/workflows list`, `/workflows <run_id>`, `/workflows stop <run_id>`, and `/workflows resume <run_id>` provide text controls.
 
-Source snapshots, JSON arguments, journals, and run state live under `~/.yukino/projects/<project-key>/workflow-runs/<run_id>/`. Resume with `Workflow({resumeFromRunId: "..."})` to reuse the saved source and arguments. Supply a new source or args to override them. Matching completed bridge calls replay from the durable journal. Source divergence preserves verified results and invalidates a suffix; started calls with no recorded outcome block automatic replay of uncertain effects. Ordinary JavaScript runs again during replay. Keep side effects inside agents and keep script control flow deterministic.
+Workflow runs live under `~/.yukino/projects/<project-key>/workflow-runs/<run_id>/`. The editable source snapshot is stored in `script.js`. The replay source, arguments, journal entries, and run state are stored in `~/.yukino/yukino.sqlite`. Resume with `Workflow({resumeFromRunId: "..."})` to reuse the saved source and arguments. Supply a new source or args to override them. Matching completed bridge calls replay from the durable journal. Source divergence preserves verified results and invalidates a suffix; started calls with no recorded outcome block automatic replay of uncertain effects. Ordinary JavaScript runs again during replay. Keep side effects inside agents and keep script control flow deterministic.
 
 ### Worker lifecycle
 
@@ -707,7 +698,7 @@ Agent defaults to `kind: "teammate"`, joins the selected team or creates one aut
 
 The same combinations work for other built-in and user-defined roles. Role tool restrictions, permissions, models, and `max_turns` apply in either context mode. `run_in_background` separately controls one-shot scheduling. For persistent teammates, `fork` seeds the initial conversation once; later assignments reuse the teammate's own history. Forking copies the conversation without sharing subsequent changes, and closes pending parent tool calls only in the copied transcript.
 
-Ordinary subagents run once. On completion, failure, or interruption, the host waits for their owned background commands to stop and releases their scoped tool registry. Parent-owned MCP tools are borrowed, not shut down by a child. Background task records and subagent transcripts persist under `~/.yukino/sessions/artifacts/`; `TaskOutput` includes the transcript path and timestamps. Finished results remain queryable from disk after the in-memory retention limit, and delivered notifications are recorded in the leader's session. Resuming restores terminal outcomes and reports abandoned running tasks as interrupted failures. Iteration-limit and model failures preserve partial text alongside the error and transcript. Cancellation callbacks are discarded when runners settle. A fork cannot create or replace teams, or stop parent-owned work.
+Ordinary subagents run once. On completion, failure, or interruption, the host waits for their owned background commands to stop and releases their scoped tool registry. Parent-owned MCP tools are borrowed, not shut down by a child. Background task records and subagent transcripts persist under `~/.yukino/session-data/artifacts/`; `TaskOutput` includes the transcript path and timestamps. Finished results remain queryable from disk after the in-memory retention limit, and delivered notifications are recorded in the leader's session. Resuming restores terminal outcomes and reports abandoned running tasks as interrupted failures. Iteration-limit and model failures preserve partial text alongside the error and transcript. Cancellation callbacks are discarded when runners settle. A fork cannot create or replace teams, or stop parent-owned work.
 
 An explicit `run_in_background: false` overrides a predefined agent's `background: true`; when omitted, the definition supplies the default, independently of `fork`. Role files accept a UTF-8 BOM before frontmatter. Delegated agents cannot manage the main session's persistent goal.
 
@@ -1036,7 +1027,7 @@ Completed messages stay in scrollback when the terminal resizes; live text, tool
 
 Pastes longer than 10 lines or 1,000 characters collapse to `[paste #1 +124 lines]` or `[paste #1 1234 chars]`. Clipboard images appear as `[Image #1]`. Arrow keys move across each placeholder as a unit, and Backspace/Delete remove it as a unit. Placeholders survive dialog switches; submitting restores the full text and image attachments.
 
-Pasting an image saves it as a PNG under `~/.yukino/sessions/artifacts/<session-id>/file-history/`. Its placeholder expands to a cwd-relative `@` reference on submit and loads as an inline image block. Linux requires `wl-clipboard` (Wayland) or `xclip` (X11).
+Pasting an image saves it as a PNG under `~/.yukino/session-data/artifacts/<session-id>/file-history/`. Its placeholder expands to a cwd-relative `@` reference on submit and loads as an inline image block. Linux requires `wl-clipboard` (Wayland) or `xclip` (X11).
 
 ## Project trust and session trees
 
@@ -1052,7 +1043,7 @@ Compaction and branch summary payloads include structured `details: { readFiles,
 
 `/name`, `/fork`, `/clone`, `/import`, `/export` and `/diagnostics` expose local session organization. Fork copies the path before a selected user message; clone copies the active path. Imports and copied control history never start old Goals, scripts, tools or processes. Old session/journal formats fail explicitly and are retained, not silently converted or erased.
 
-JSONL exports can contain the active path or full tree, verified portable artifacts and historical cost provenance. HTML is self-contained and offline, with content escaped and scripts from messages never executed. Export and overwrite use the file permission pipeline; review redaction because arbitrary text can still contain secrets. Diagnostics omit transcript unless explicitly requested. This release provides local export only, not external sharing/upload.
+JSONL exports can contain the active path or full tree and verified portable artifacts. HTML is self-contained and offline, with content escaped and scripts from messages never executed. Export and overwrite use the file permission pipeline; review redaction because arbitrary text can still contain secrets. Diagnostics omit transcript unless explicitly requested. This release provides local export only, not external sharing/upload.
 
 ## Session organization and maintenance
 
@@ -1071,13 +1062,9 @@ In the rewind dialog, choose **Code and conversation**, **Conversation only**, o
 
 In `/resume`, use plain search terms or `name:`, `tag:`, and `project:` filters. Maintenance plans are revision-bound and show owned paths, bytes, and references before confirmation. Live process leases protect active work. Cleanup respects shared artifact references and deletion requires switching away from the current session. Use [session trees](#project-trust-and-session-trees) for the distinction between history navigation and file restoration.
 
-## Execution costs and cache warming
+## Cache warming
 
-Every real model attempt has immutable request/run/agent/session attribution, observed usage, completeness and a price snapshot. Input tokens already exclude cached prefixes; reasoning is not charged twice. Provider-reported money and estimates are separate, unknown prices remain unknown, and currencies are not converted or combined. Memory, compaction, delegated work, branch summaries and warming have explicit purposes. Navigation does not refund paid work, and imported or cloned usage is historical rather than a new charge. Goal token budgets retain their own scope, not a global USD hard cap.
-
-Persisted runtime ledgers use `~/.yukino/cost/<canonicalprojecthash>/<sessionhash>.jsonl`: the project hash is SHA-256 of canonical absolute `cwd`, and the session hash is SHA-256 of the session ID. Legacy project data is retained, not automatically migrated.
-
-Prices come from explicit local provider metadata; Yukino does not fetch an automatic pricing catalogue or infer rates from model names. Missing prices remain unknown, not zero. Supply verified rates for your own endpoint, currency and effective interval. The following rates per million tokens are illustrative only, not provider pricing:
+Yukino uses explicit provider prices to decide whether to refresh the cache. Configure verified rates per million tokens for your endpoint and currency, with an effective date. The rates below are illustrative.
 
 ```yaml
 price:
@@ -1094,11 +1081,11 @@ warming:
 
 In a provider entry, `price` accepts an optional end date (`effective_until`), thresholds (`tiers[].above_input_tokens`), and TTL-specific cache creation rates (`cache_creation_ttl[].ttl_seconds` and `rate`). The highest matching threshold prices the whole request.
 
-Configure `cache.mode` as `off`, `short` or `long`. Enabling caching requires `cache.capabilities.verified: true`, a matching `mapping` (`anthropic_ephemeral` or `openai_retention`), and a `short` or `long` window with `ttl_seconds` and `min_tokens`. Warming also requires `replayable: true`; configure `reuse_probability`, `net_benefit_threshold`, `frequency_ms`, and `max_idle_ms` under `warming`. Warming (`off`, `streaming`, `idle`) defaults off and requires explicit verified replayability, TTL and price metadata. It replays a snapshot of the latest actual request, not an aggregated conversation or the assistant reply. Foreground requests preempt it; pause/budget stop, model/tree/context/registry changes, revocation and disposal cancel it. Warm requests produce at most one output token, do not retry or execute tools, and appear in the execution ledger. Best-effort TTL and expected savings are not a provider billing guarantee.
+Configure `cache.mode` as `off`, `short` or `long`. Enabling caching requires `cache.capabilities.verified: true`, a matching `mapping` (`anthropic_ephemeral` or `openai_retention`), and a `short` or `long` window with `ttl_seconds` and `min_tokens`. Warming also requires `replayable: true`; configure `reuse_probability`, `net_benefit_threshold`, `frequency_ms`, and `max_idle_ms` under `warming`. Warming (`off`, `streaming`, `idle`) defaults off and requires explicit verified replayability, TTL and price metadata. It replays a snapshot of the latest actual request, not an aggregated conversation or the assistant reply. Foreground requests preempt it; pause/budget stop, model/tree/context/registry changes, revocation and disposal cancel it. Warm requests produce at most one output token, do not retry or execute tools. Best-effort TTL and expected savings are not a provider billing guarantee.
 
 ## Stdio RPC
 
-`yukino --rpc` is the local bidirectional JSONL interface. Stdout contains protocol messages only; logs/errors use stderr. It shares the session SDK, permissions, tree, queues, costs and MCP/VM services. Frames, pending requests, output backlog and queue growth are bounded.
+`yukino --rpc` is the local bidirectional JSONL interface. Stdout contains protocol messages only; logs/errors use stderr. It shares the session SDK, permissions, tree, queues and MCP/VM services. Frames, pending requests, output backlog and queue growth are bounded.
 
 ```json
 {"version":1,"type":"request","commandId":"hello","command":"prompt","args":{"text":"Explain this project"}}
@@ -1125,7 +1112,7 @@ const unsubscribe = session.subscribe((event) => {
 });
 try {
   const result = await session.prompt("Explain the current project");
-  console.log(result.status, result.cost);
+  console.log(result.status, result.usage);
   sessionManager.refresh();
 } finally {
   unsubscribe();
@@ -1139,7 +1126,7 @@ try {
 
 `AgentSession` is a stable facade: `subscribe()` returns an unsubscribe function, and `newSession()`, `resume()`, `fork()`, `clone()` and `import()` publish `session_changed` without discarding subscriptions. `steer()` and `followUp()` return receipts with a completion promise; queue delivery supports `all` and `one-at-a-time`. Use `waitForIdle()` rather than treating one text delta or `turn_complete` as completion. Background tasks report their own states. `abort()` has explicit foreground/background/queue/all scopes; clearing queued input is separate. `dispose()` is idempotent and waits for owned work, but does not destroy injected clients, registries or unrelated borrowed MCP resources.
 
-The session API also provides tree navigation and labels, metadata/naming, compaction, model/thinking controls, execution costs, user Bash, Workflow/CodeMode state, and MCP lifecycle/resources/exposure. Missing permission, question, plan or project-trust callbacks never grant implicit permission. Model changes do not update global defaults; unknown model metadata does not inherit the previous model's prices or cache capability.
+The session API also provides tree navigation and labels, metadata/naming, compaction, model/thinking controls, user Bash, Workflow/CodeMode state, and MCP lifecycle/resources/exposure. Missing permission, question, plan or project-trust callbacks never grant implicit permission. Model changes do not update global defaults; unknown model metadata does not inherit the previous model's prices or cache capability.
 
 The telemetry APIs `parseExporterTypes` and `createTelemetryRuntime` are also available from the root entry. Creating a telemetry runtime loads the optional provider dependencies on demand and rejects if they are unavailable. `initializeTelemetry` manages the shared runtime and falls back to a no-op runtime when initialization fails.
 
@@ -1162,7 +1149,7 @@ In a long-lived host, use `createAgentSession()` and its explicit lifecycle rath
 
 ## SDK and RPC controls
 
-The `@yukino.js/yukino/sdk` entry exposes the Node session API. The `@yukino.js/yukino/rpc` entry exports the protocol types, schemas, and constants for a stdio client. The package root provides lower-level runtime building blocks such as registries, tools, provider clients, and telemetry. In `createAgentSession(options)`, supply a provider or a custom client, and optionally inject a registry, permission checker, execution ledger, MCP manager or session manager. `tools` accepts a tool allowlist or custom tool objects. `trackFileChanges` enables tracked file edits and `onBeforeFileEdit` observes them. Wire `onPermissionRequest`, `onTrustRequest`, `askUser`, and `planApproval` for interactive decisions. Check [the SDK types](./src/sdk/types.ts) for options, event envelopes, and result types.
+The `@yukino.js/yukino/sdk` entry exposes the Node session API. The `@yukino.js/yukino/rpc` entry exports the protocol types, schemas, and constants for a stdio client. The package root provides lower-level runtime building blocks such as registries, tools, provider clients, and telemetry. In `createAgentSession(options)`, supply a provider or a custom client, and optionally inject a registry, permission checker, MCP manager or session manager. `tools` accepts a tool allowlist or custom tool objects. `trackFileChanges` enables tracked file edits and `onBeforeFileEdit` observes them. Wire `onPermissionRequest`, `onTrustRequest`, `askUser`, and `planApproval` for interactive decisions. Check [the SDK types](./src/sdk/types.ts) for options, event envelopes, and result types.
 
 | Area                   | SDK operations                                                                                                                                                                                                                                                          | Stdio RPC commands                                                                                                                                                                                                           |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1170,7 +1157,7 @@ The `@yukino.js/yukino/sdk` entry exposes the Node session API. The `@yukino.js/
 | State and history      | `getStatus`, `getMessages`, `getEntries`, `getTree`, `listSessions`, `newSession`, `switchSession`, `resume`, `getMetadata`, `setMetadata`, `setName`, `navigate`, `setLabel`, `fork`, `clone`                                                                          | `get_state`, `get_messages`, `get_entries`, `get_tree`, `new_session`, `switch_session`, `resume_session`, `name_session`, `set_metadata`, `navigate`, `label`, `fork`, `clone`                                              |
 | Import and export      | `import`, `importFile`, `importStream`, `export`, `exportFile`, `exportStream`, `diagnostics`                                                                                                                                                                           | `import_session`, `export_session`, `import_session_begin`, `export_session_begin`, `read_transfer_chunk`, `write_transfer_chunk`, `finish_transfer`, `cancel_transfer`, `diagnostics`                                       |
 | Models and preferences | `getModel`, `setModel`, `getAvailableModels`, `cycleModel`, `getThinking`, `setThinking`, `cycleThinkingLevel`, `getSettings`, `setSettings`, `setAutoCompaction`, `setAutoRetry`, `getRetryState`, `abortRetry`                                                        | `get_model`, `set_model`, `get_available_models`, `cycle_model`, `get_thinking`, `set_thinking`, `cycle_thinking`, `get_settings`, `set_settings`, `set_auto_compaction`, `set_auto_retry`, `get_retry_state`, `abort_retry` |
-| Runtime and tasks      | `compact`, `userBash`, `getStats`, `getCostEntries`, `getTasks`, `stopTask`, `waitTask`, `getWorkflowState`, `runWorkflow`, `stopWorkflow`, `getCodeModeState`, `stopCodeMode`                                                                                          | `compact`, `bash`, `get_stats`, `get_tasks`, `stop_task`, `get_workflows`, `stop_workflow`, `get_code_mode`, `stop_code_mode`                                                                                                |
+| Runtime and tasks      | `compact`, `userBash`, `getTasks`, `stopTask`, `waitTask`, `getWorkflowState`, `runWorkflow`, `stopWorkflow`, `getCodeModeState`, `stopCodeMode`                                                                                                                        | `compact`, `bash`, `get_tasks`, `stop_task`, `get_workflows`, `stop_workflow`, `get_code_mode`, `stop_code_mode`                                                                                                             |
 | Cache warming          | `getWarmingState`, `stopWarming`, `resumeWarming`                                                                                                                                                                                                                       | `get_warming_state`, `stop_warming`, `resume_warming`                                                                                                                                                                        |
 | Project and MCP        | `getProjectSources`, `revokeProjectTrust`, `reloadResources`, `getMCPState`, `registerMCPServer`, `unregisterMCPServer`, `connectMCPServer`, `disconnectMCPServer`, `reloadMCPServer`, `loginMCP`, `logoutMCP`, `setMCPExposure`, `listMCPResources`, `readMCPResource` | `reload`, `get_mcp`, `mcp_register`, `mcp_unregister`, `mcp_connect`, `mcp_disconnect`, `mcp_login`, `mcp_logout`, `mcp_exposure`, `mcp_resources`, `mcp_templates`, `mcp_read`                                              |
 
@@ -1186,7 +1173,7 @@ Runtime text measurement stays on `string-width`, which already uses `get-east-a
 
 ## Live resources, settings and shell preferences
 
-`/reload` updates Yukino's existing resources in place. It disposes old project extensions and MCP ownership, checks changed executable resources for project trust, reloads local extension dependencies, rebuilds resource commands, and reports MCP connection errors. Session history, model selection, permission mode, costs and queues remain attached to the current runtime; background work must finish first. If project initialization fails, project commands, skills and hooks are removed and safe user resources remain available. Custom keybindings, resource packages and fullscreen mode are separate capabilities.
+`/reload` updates Yukino's existing resources in place. It disposes old project extensions and MCP ownership, checks changed executable resources for project trust, reloads local extension dependencies, rebuilds resource commands, and reports MCP connection errors. Session history, model selection, permission mode and queues remain attached to the current runtime; background work must finish first. If project initialization fails, project commands, skills and hooks are removed and safe user resources remain available. Custom keybindings, resource packages and fullscreen mode are separate capabilities.
 
 `/settings` shows effective values and their default/user/project/override source. Changes apply immediately to the session. Ctrl+S enables saving subsequent preference changes to the user configuration selected by `--config` (otherwise `~/.yukino/config.yaml`); provider credentials and unrelated YAML keys are preserved. Model/thinking choices use the existing session state. A project value can still take precedence in a new session; the active session keeps its explicit overrides. Showing thinking controls rendering without deleting model history. Tool presentation and inline declaration budgets change model visibility; allowlists, exclusions, MCP exposure, permissions and hooks continue to apply. Control tools that cannot execute inside CodeMode remain directly callable in `only` mode. Explicit user shell commands and host resource controls remain usable.
 

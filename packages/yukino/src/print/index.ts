@@ -2,7 +2,6 @@ import { prepareInvocationSession } from "@/bootstrap/headless.js";
 import { loadInvocationInput } from "@/bootstrap/invocation.js";
 import type { InvocationOptions } from "@/cli.js";
 import { parse as parseCommand } from "@/commands/commands.js";
-import { createCostLedger } from "@/cost/ledger.js";
 import {
   createAgentSession,
   type AgentSession,
@@ -51,7 +50,6 @@ export async function runPrintMode(args: PrintArgs): Promise<void> {
   let result: PromptResult | undefined;
   let runError: Error | undefined;
   let thrown = false;
-  const previousAttempts = new Set<string>();
   let interruptedCode: number | undefined;
   let approvalRequired = false;
   let backgroundTimedOut = false;
@@ -96,9 +94,6 @@ export async function runPrintMode(args: PrintArgs): Promise<void> {
       askUser: unavailable,
       planApproval: unavailable,
     }));
-    for (const entry of session.getCostEntries()) {
-      previousAttempts.add(entry.attemptId);
-    }
     unsubscribe = session.subscribe((event) => {
       if (event.type === "turn_complete") {
         turns++;
@@ -186,19 +181,6 @@ export async function runPrintMode(args: PrintArgs): Promise<void> {
         tasks = session.getTasks();
         if (result) {
           result.messages = session.getMessages();
-          const ledger = createCostLedger({
-            sessionId: result.sessionId,
-            persist: false,
-          });
-          ledger.replay(
-            session
-              .getCostEntries()
-              .filter((entry) => !previousAttempts.has(entry.attemptId)),
-          );
-          result.cost = ledger.summary();
-          if (result.cost.attempts) {
-            result.usage = { ...result.usage, ...result.cost.usage };
-          }
         }
       } catch (error) {
         cleanupErrors.push(error);
@@ -250,7 +232,6 @@ export async function runPrintMode(args: PrintArgs): Promise<void> {
       num_turns: turns,
       tool_calls: tools,
       usage: result?.usage ?? null,
-      cost: result?.cost ?? null,
       tasks,
       workflows,
       teammates,

@@ -13,8 +13,6 @@ import type {
   ThinkingLevel,
 } from "@/config/provider-config.js";
 import type { ConversationManager } from "@/conversation/index.js";
-import type { ExecutionContext } from "@/cost/context.js";
-import type { ExecutionLedger } from "@/cost/ledger.js";
 import type { FileHistory } from "@/file-history/index.js";
 import type { GoalManager } from "@/goal/index.js";
 import type { InputEntry } from "@/history/index.js";
@@ -29,6 +27,7 @@ import type {
 import type { MemoryManager } from "@/memory/manager.js";
 import type { PermissionChecker } from "@/permissions/index.js";
 import type { PermissionMode } from "@/permissions/index.js";
+import type { ExecutionContext } from "@/runtime/context.js";
 import type { RuntimeStatus } from "@/runtime/status.js";
 import type { SkillCatalog } from "@/skills/catalog.js";
 import type { TaskManager } from "@/subagent/task-manager.js";
@@ -69,7 +68,6 @@ export interface CreateRuntimeOptions {
   cacheGuard?: () => string | undefined;
   systemPrompt?: string;
   sessionId?: string;
-  ledger?: ExecutionLedger;
   executionContext?: ExecutionContext;
   persist?: boolean;
   codeMode?: CodeModeConfig;

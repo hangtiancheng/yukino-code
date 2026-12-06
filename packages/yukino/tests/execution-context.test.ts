@@ -9,27 +9,23 @@ import {
   type ProviderConfig,
 } from "@/config/provider-config.js";
 import { ConversationManager } from "@/conversation/index.js";
-import {
-  getExecutionContext,
-  withExecutionContext,
-  type ExecutionContext,
-} from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
-import { measureClient, type LLMClient } from "@/llm/client.js";
+import { type LLMClient } from "@/llm/client.js";
 import type { StreamEvent } from "@/llm/events.js";
 import { MemoryConsolidator } from "@/memory/consolidation.js";
 import { MemoryExtractor } from "@/memory/extractor.js";
 import { MemoryManager } from "@/memory/manager.js";
+import {
+  getExecutionContext,
+  withExecutionContext,
+  type ExecutionContext,
+} from "@/runtime/context.js";
 import { createAgentRuntime } from "@/runtime/factory.js";
 import { createAgentSession, type AgentSession } from "@/sdk/index.js";
-import { getSessionFilePath } from "@/session/records.js";
+import { getSessionLockPath, getTranscriptIndex } from "@/session/records.js";
 import { getYukinoDir, projectPath, sessionPath } from "@/storage/index.js";
 import { BUILTIN_AGENTS } from "@/subagent/constants.js";
 import { spawnSubagent } from "@/subagent/spawn.js";
 import { ToolRegistry } from "@/tools/registry.js";
-import type { Tool } from "@/tools/types.js";
-import { createYukinoBackend, YukinoWorkflowHost } from "@/workflow/backend.js";
-import { createHostHandle } from "@/workflow/ports.js";
 
 const sessions: AgentSession[] = [];
 afterEach(async () => {
@@ -64,18 +60,18 @@ function provider(): ProviderConfig {
   });
 }
 function directory(): string {
-  const cwd = join(dirname(getYukinoDir()), "billing-project");
+  const cwd = join(dirname(getYukinoDir()), "execution-project");
   mkdirSync(cwd, { recursive: true });
   return cwd;
 }
 function owner(agentId = "leader"): ExecutionContext {
-  const ledger = createCostLedger({ sessionId: "root", persist: false });
+  const scope = { sessionId: "root" };
   return {
-    sessionId: ledger.sessionId,
+    sessionId: scope.sessionId,
     runId: "leader-turn",
     agentId,
     purpose: "main",
-    ledger,
+    scope,
   };
 }
 function client(seen: ExecutionContext[], text = "NONE"): LLMClient {
@@ -112,110 +108,7 @@ async function session(
   return result.session;
 }
 
-describe("root billing integration", () => {
-  it("aggregates parallel SDK agents and their real delegated loops without double accounting", async () => {
-    const config = provider();
-    const seen: ExecutionContext[] = [];
-    const delegated = new Set<string>();
-    const raw: LLMClient = {
-      setSystemPrompt() {},
-      async *stream() {
-        const context = getExecutionContext();
-        if (!context) {
-          throw new Error("Missing execution owner");
-        }
-        seen.push(context);
-        await Promise.resolve();
-        if (context.purpose === "main" && !delegated.has(context.runId)) {
-          delegated.add(context.runId);
-          yield {
-            type: "tool_call_complete",
-            toolId: "delegate",
-            toolName: "Delegate",
-            arguments: {},
-          };
-          yield { ...end, stopReason: "tool_use" };
-        } else {
-          yield { type: "text_delta", text: "done" };
-          yield end;
-        }
-      },
-    };
-    const registry = new ToolRegistry();
-    const measured = measureClient(raw, config);
-    const delegate: Tool = {
-      name: "Delegate",
-      description: "delegate",
-      category: "read",
-      schema: () => ({
-        name: "Delegate",
-        description: "delegate",
-        input_schema: { type: "object", properties: {} },
-      }),
-      execute: async (ctx) => {
-        const outputs = await Promise.all(
-          [false, true].map((background) =>
-            spawnSubagent(
-              BUILTIN_AGENTS[0],
-              "child",
-              measured,
-              registry,
-              config,
-              ctx.cwd,
-              undefined,
-              undefined,
-              undefined,
-              ctx.permissionChecker,
-              { persist: false, background },
-            ),
-          ),
-        );
-        return { output: outputs.join("\n"), isError: false };
-      },
-    };
-    const a = await session({
-      client: measured,
-      provider: config,
-      tools: [delegate],
-    });
-    const b = await session({
-      client: measured,
-      provider: config,
-      tools: [delegate],
-    });
-    const results = await Promise.all([a.prompt("A"), b.prompt("B")]);
-    expect(results.map((result) => result.status)).toEqual([
-      "completed",
-      "completed",
-    ]);
-    for (const host of [a, b]) {
-      const entries = host.getCostEntries();
-      expect(entries).toHaveLength(4);
-      expect(
-        entries.filter((entry) => entry.purpose === "subagent"),
-      ).toHaveLength(2);
-      const root = entries.find((entry) => entry.purpose === "main");
-      expect(root).toBeDefined();
-      expect(
-        host.getStats({ runId: root?.runId, includeDescendants: true })
-          .attempts,
-      ).toBe(4);
-      expect(host.getStats().estimated.USD.amount).toBeCloseTo(
-        (4 * 104) / 1_000_000,
-      );
-      expect(entries.every((entry) => entry.sessionId === host.sessionId)).toBe(
-        true,
-      );
-      expect(
-        entries
-          .filter((entry) => entry.purpose === "subagent")
-          .every((entry) => entry.parentRunId === root?.runId),
-      ).toBe(true);
-    }
-    expect(new Set(seen.map((context) => context.ledger)).size).toBe(2);
-    await registry.dispose();
-  });
-
+describe("execution context integration", () => {
   it("retains explicit teammate ownership across mailbox polling from another ALS context", async () => {
     const cwd = directory();
     const parent = owner();
@@ -226,7 +119,7 @@ describe("root billing integration", () => {
       client: client(seen),
       cwd,
       persist: false,
-      ledger: parent.ledger,
+      executionContext: parent,
       registry: new ToolRegistry(),
       enableCoordinatorMode: false,
       memoryEnabled: false,
@@ -247,7 +140,7 @@ describe("root billing integration", () => {
       );
       expect(result?.isError).toBe(false);
       await vi.waitFor(() => {
-        expect(parent.ledger.summary().attempts).toBe(1);
+        expect(seen).toHaveLength(1);
       });
       const team = runtime.teamManager.resolveTeam();
       expect(team).toBeDefined();
@@ -256,7 +149,7 @@ describe("root billing integration", () => {
       );
       await vi.waitFor(
         () => {
-          expect(parent.ledger.summary().attempts).toBe(2);
+          expect(seen).toHaveLength(2);
         },
         { timeout: 4000 },
       );
@@ -264,7 +157,7 @@ describe("root billing integration", () => {
       expect(
         seen.every(
           (context) =>
-            context.ledger === parent.ledger &&
+            context.scope === parent.scope &&
             context.sessionId === "root" &&
             context.parentRunId === parent.runId &&
             context.purpose === "subagent",
@@ -272,12 +165,8 @@ describe("root billing integration", () => {
       ).toBe(true);
       expect(seen[0].agentId).toBe(seen[1].agentId);
       expect(seen[0].runId).not.toBe(seen[1].runId);
-      expect(foreign.ledger.summary().attempts).toBe(0);
-      expect(
-        parent.ledger.summary({ runId: parent.runId, includeDescendants: true })
-          .attempts,
-      ).toBe(2);
-      expect(existsSync(sessionPath(seen[0].agentId, "transcript.jsonl"))).toBe(
+
+      expect(existsSync(sessionPath(seen[0].agentId, "transcript"))).toBe(
         false,
       );
     } finally {
@@ -307,7 +196,7 @@ describe("root billing integration", () => {
       spawnSubagent(
         BUILTIN_AGENTS[0],
         "task",
-        measureClient(client(seen), config),
+        client(seen),
         registry,
         config,
         directory(),
@@ -325,26 +214,20 @@ describe("root billing integration", () => {
     expect(seen[0].parentRunId).toBe(seen[1].runId);
     expect(seen[0].agentId).toBe(seen[1].agentId);
     expect(seen[1].parentRunId).toBe(parent.runId);
-    expect(
-      parent.ledger.summary({ runId: parent.runId, includeDescendants: true })
-        .attempts,
-    ).toBe(2);
+
     await registry.dispose();
   });
 
   it("keeps independent memory helpers ephemeral when no owner is bound", async () => {
     const seen: ExecutionContext[] = [];
-    const extractor = new MemoryExtractor(
-      measureClient(client(seen), provider()),
-      directory(),
-    );
+    const extractor = new MemoryExtractor(client(seen), directory());
     try {
       await extractor.extract("standalone summary");
       expect(seen).toHaveLength(1);
       expect(seen[0].purpose).toBe("memory");
       expect(seen[0].parentRunId).toBeUndefined();
-      expect(seen[0].ledger.path).toBeUndefined();
-      expect(seen[0].sessionId).toBe(seen[0].ledger.sessionId);
+
+      expect(seen[0].sessionId).toBe(seen[0].scope.sessionId);
     } finally {
       await extractor.dispose();
     }
@@ -358,109 +241,10 @@ describe("root billing integration", () => {
       conv.addAssistantFull(`reply ${i}`, [], []);
     }
     expect(
-      (
-        await forceCompact(
-          conv,
-          measureClient(client(seen), provider()),
-          null,
-          [],
-          [],
-        )
-      ).compacted,
+      (await forceCompact(conv, client(seen), null, [], [])).compacted,
     ).toBe(true);
     expect(seen[0].purpose).toBe("compaction");
     expect(seen[0].parentRunId).toBeUndefined();
-    expect(seen[0].ledger.path).toBeUndefined();
-    expect(seen[0].ledger.summary().attempts).toBe(1);
-  });
-
-  it("includes paid backend children through unbilled workflow ancestors without extra attempts", async () => {
-    const root = owner();
-    const workflow = {
-      ...root,
-      runId: "workflow-owner",
-      parentRunId: root.runId,
-      purpose: "workflow" as const,
-    };
-    const seen: ExecutionContext[] = [];
-    const registry = new ToolRegistry();
-    const config = provider();
-    const backend = createYukinoBackend({
-      registry,
-      getClient: () => measureClient(client(seen, "done"), config),
-      getProvider: () => config,
-    });
-    const host = withExecutionContext(root, () =>
-      createHostHandle(
-        new YukinoWorkflowHost({ cwd: directory() }, workflow, false),
-      ),
-    );
-    try {
-      const result = await backend.run(
-        { prompt: "workflow task" },
-        {
-          host,
-          signal: new AbortController().signal,
-          runId: "backend-workflow-run",
-          agentId: 1,
-        },
-      );
-      expect(result).toMatchObject({ kind: "ok", output: "done" });
-      expect(seen).toHaveLength(1);
-      expect(root.ledger.getEntries()).toHaveLength(1);
-      expect(root.ledger.getEntries()[0]).toMatchObject({
-        runId: seen[0].runId,
-        parentRunId: "backend-workflow-run",
-        purpose: "workflow",
-        sessionId: root.sessionId,
-      });
-      const total = root.ledger.summary();
-      expect(total).toMatchObject({ attempts: 1, requests: 1, usage });
-      for (const runId of [
-        root.runId,
-        workflow.runId,
-        "backend-workflow-run",
-      ]) {
-        expect(
-          root.ledger.summary({ runId, includeDescendants: true }),
-        ).toEqual(total);
-        expect(root.ledger.summary({ runId }).attempts).toBe(0);
-      }
-    } finally {
-      await registry.dispose();
-    }
-  });
-
-  it("charges workflow delegation to the root ledger rather than a child session", async () => {
-    const parent = { ...owner(), purpose: "workflow" as const };
-    const seen: ExecutionContext[] = [];
-    const registry = new ToolRegistry();
-    await withExecutionContext(parent, () =>
-      spawnSubagent(
-        BUILTIN_AGENTS[0],
-        "workflow task",
-        measureClient(client(seen), provider()),
-        registry,
-        provider(),
-        directory(),
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        { persist: false },
-      ),
-    );
-    expect(parent.ledger.getEntries()[0]).toMatchObject({
-      purpose: "workflow",
-      parentRunId: parent.runId,
-      sessionId: "root",
-    });
-    expect(seen[0].agentId).not.toBe("root");
-    expect(
-      parent.ledger.summary({ runId: parent.runId, includeDescendants: true })
-        .attempts,
-    ).toBe(1);
-    await registry.dispose();
   });
 
   it("attributes selector, extraction, consolidation and compaction without transcripts or exit listeners", async () => {
@@ -473,7 +257,7 @@ describe("root billing integration", () => {
     );
     const parent = owner();
     const seen: ExecutionContext[] = [];
-    const measured = measureClient(client(seen), provider());
+    const measured = client(seen);
     const extractor = new MemoryExtractor(measured, cwd);
     const consolidator = new MemoryConsolidator(measured, cwd);
     const handlers = ["SIGINT", "SIGTERM", "exit"].map((signal) =>
@@ -502,24 +286,13 @@ describe("root billing integration", () => {
       expect(
         seen.every(
           (context) =>
-            context.ledger === parent.ledger &&
+            context.scope === parent.scope &&
             context.agentId === parent.agentId &&
             context.parentRunId === parent.runId,
         ),
       ).toBe(true);
       expect(new Set(seen.map((context) => context.runId)).size).toBe(4);
-      expect(
-        parent.ledger.summary({
-          runId: parent.runId,
-          includeDescendants: true,
-        }),
-      ).toMatchObject({
-        attempts: 4,
-        usage: { inputTokens: 40, outputTokens: 8 },
-      });
-      expect(parent.ledger.summary().estimated.USD.amount).toBeCloseTo(
-        416 / 1_000_000,
-      );
+
       expect(
         ["SIGINT", "SIGTERM", "exit"].map((signal) =>
           process.listenerCount(signal),
@@ -553,10 +326,7 @@ describe("root billing integration", () => {
         yield end;
       },
     };
-    const extractor = new MemoryExtractor(
-      measureClient(raw, provider()),
-      directory(),
-    );
+    const extractor = new MemoryExtractor(raw, directory());
     try {
       const first = withExecutionContext(a, () => extractor.extract("A"));
       await vi.waitFor(() => {
@@ -585,7 +355,7 @@ describe("root billing integration", () => {
       client: client(seen),
       cwd: directory(),
       persist: false,
-      ledger: parent.ledger,
+      executionContext: parent,
       enableCoordinatorMode: false,
       memoryEnabled: false,
       loadProjectResources: false,
@@ -610,8 +380,8 @@ describe("root billing integration", () => {
         ),
       ).resolves.toBeUndefined();
       expect(
-        existsSync(getSessionFilePath(runtime.cwd, runtime.sessionId)),
-      ).toBe(false);
+        getTranscriptIndex(getSessionLockPath(runtime.cwd, runtime.sessionId)),
+      ).toBeUndefined();
     } finally {
       await runtime.dispose();
     }
@@ -636,10 +406,9 @@ describe("SDK warming owner wiring", () => {
     await host.dispose();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(seen).toHaveLength(1);
-    expect(host.getStats().attempts).toBe(1);
   });
 
-  it("warms only verified replayable metadata, charges the same ledger and cancels future calls", async () => {
+  it("warms verified replayable requests under the foreground execution scope", async () => {
     vi.useFakeTimers();
     const config = ProviderConfigSchema.parse({
       ...provider(),
@@ -703,13 +472,9 @@ describe("SDK warming owner wiring", () => {
       "main",
       "cache_warming",
     ]);
-    expect(seen[1].ledger).toBe(seen[0].ledger);
+    expect(seen[1].scope).toBe(seen[0].scope);
     expect(seen[1].parentRunId).toBe(seen[0].runId);
-    expect(
-      host.getStats({ runId: seen[0].runId, includeDescendants: true })
-        .attempts,
-    ).toBe(2);
-    expect(host.getCostEntries({ purpose: "cache_warming" })).toHaveLength(1);
+
     expect(host.getMessages()).toEqual(messages);
     await host.stopWarming();
     await vi.advanceTimersByTimeAsync(1000);

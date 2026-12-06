@@ -26,7 +26,7 @@ afterEach(() => {
 
 function board(kind: string) {
   return kind === "shared"
-    ? new SharedTaskStore(join(temporaryDirectory(), "tasks.json"))
+    ? new SharedTaskStore(join(temporaryDirectory(), "team"))
     : new TaskList(new TaskStore("atomic"));
 }
 
@@ -49,7 +49,7 @@ describe("incremental TODO transactions", () => {
   );
 
   it("merges stale shared instances into the current board", () => {
-    const path = join(temporaryDirectory(), "tasks.json");
+    const path = join(temporaryDirectory(), "team");
     const first = new SharedTaskStore(path);
     first.write({ todos: [{ subject: "first" }, { subject: "second" }] });
     const second = new SharedTaskStore(path);
@@ -143,7 +143,7 @@ describe("incremental TODO transactions", () => {
     const changed = vi.fn();
     tasks.subscribe(changed);
     changed.mockClear();
-    const save = vi.spyOn(store, "save");
+    const save = vi.spyOn(store, "update");
     tasks.write({
       deleteIds: ["2"],
       todos: [

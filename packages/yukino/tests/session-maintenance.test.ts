@@ -1,5 +1,4 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   existsSync,
   linkSync,
@@ -17,9 +16,9 @@ import type * as fs from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { COST_DIRECTORY, COST_FORMAT } from "@/cost/constants.js";
 import { FILE_HISTORY_DIR_NAME } from "@/file-history/constants.js";
 import {
   SESSION_LEASE_ACTIVE,
@@ -48,11 +47,15 @@ import {
 import { SessionManager } from "@/session/manager.js";
 import {
   getSessionArtifactsDir,
-  getSessionFilePath,
+  getSessionLockPath,
+  getTranscriptIndex,
+  readSessionDocument,
   SessionConflictError,
 } from "@/session/records.js";
-import { getYukinoDir, projectKey } from "@/storage/index.js";
+import { getYukinoDir } from "@/storage/index.js";
 import { mkdirPrivateSync, writePrivateFileSync } from "@/storage/private.js";
+import { sessions, sessionRecords } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import { SPILL_DIR_NAME } from "@/tool-result/constants.js";
 import { canonicalPath } from "@/utils/paths.js";
 
@@ -174,16 +177,13 @@ describe("revision-guarded session archive", () => {
       archived: true,
     });
     expect(manager.revision).toBe(revision + 1);
-    const last = readFileSync(
-      getSessionFilePath(manager.cwd, manager.id),
-      "utf8",
-    )
-      .trim()
-      .split("\n")
-      .at(-1);
-    expect(last).toContain(
-      '"metadata":{"name":"keep name","tags":["one","two"],"archived":true}',
-    );
+    const last = readSessionDocument(
+      getSessionLockPath(manager.cwd, manager.id),
+    )?.records.at(-1);
+    expect(last).toMatchObject({
+      type: "metadata",
+      metadata: { name: "keep name", tags: ["one", "two"], archived: true },
+    });
     expect(unarchiveSession(manager)).toEqual({
       name: "keep name",
       tags: ["one", "two"],
@@ -212,7 +212,7 @@ describe("revision-guarded session archive", () => {
       tags: ["kept"],
       archived: false,
     });
-    expect(existsSync(getSessionFilePath(cwd, manager.id))).toBe(false);
+    expect(existsSync(getSessionLockPath(cwd, manager.id))).toBe(false);
   });
 });
 
@@ -223,17 +223,6 @@ describe("confirmed session maintenance", () => {
     const output = spill(manager.id, "call");
     const workspace = join(target.cwd, "keep.txt");
     writeFileSync(workspace, "workspace data");
-    const cost = join(
-      getYukinoDir(),
-      COST_DIRECTORY,
-      projectKey(target.cwd),
-      `${createHash("sha256").update(manager.id).digest("hex")}.jsonl`,
-    );
-    mkdirPrivateSync(dirname(cost));
-    writePrivateFileSync(
-      cost,
-      `${JSON.stringify({ format: COST_FORMAT, revision: 1, type: "run", run: { sessionId: manager.id, runId: "owned-run" } })}\n`,
-    );
     const plan = planSessionMaintenance(target, "delete");
     expect(
       SessionMaintenancePlanSchema.parse(JSON.parse(JSON.stringify(plan))),
@@ -265,8 +254,9 @@ describe("confirmed session maintenance", () => {
     const result = execute(target, plan);
     expect(result.deletedBytes).toBeGreaterThan(0);
     expect(existsSync(output)).toBe(false);
-    expect(existsSync(cost)).toBe(false);
-    expect(existsSync(getSessionFilePath(target.cwd, manager.id))).toBe(false);
+    expect(
+      getTranscriptIndex(getSessionLockPath(target.cwd, manager.id)),
+    ).toBeUndefined();
     expect(readFileSync(workspace, "utf8")).toBe("workspace data");
     expect(() => acquireSessionRunLease(target, "foreground")).toThrow(
       "Session does not exist",
@@ -297,7 +287,18 @@ describe("confirmed session maintenance", () => {
     expect(existsSync(orphan)).toBe(false);
     expect(existsSync(kept)).toBe(true);
     expect(existsSync(history)).toBe(true);
-    expect(existsSync(getSessionFilePath(target.cwd, manager.id))).toBe(true);
+    expect(
+      getTranscriptIndex(getSessionLockPath(target.cwd, manager.id)),
+    ).toBeDefined();
+  });
+
+  it("keeps legacy transcript and team files outside the SQLite storage catalog", () => {
+    const { target } = session();
+    const legacy = join(getYukinoDir(), "sessions", "legacy", "old.jsonl");
+    mkdirPrivateSync(dirname(legacy));
+    writePrivateFileSync(legacy, "old state\n");
+    execute(target, planSessionMaintenance(target, "delete"));
+    expect(readFileSync(legacy, "utf8")).toBe("old state\n");
   });
 
   it("removes wholly orphaned spill trees and allows empty cleanup", () => {
@@ -316,10 +317,14 @@ describe("confirmed session maintenance", () => {
     manager.setMetadata({ name: "new revision" });
     expect(() => execute(target, plan)).toThrow(SessionConflictError);
     plan = planSessionMaintenance(target, "delete");
-    const transcript = getSessionFilePath(target.cwd, target.sessionId);
-    renameSync(transcript, `${transcript}.preserved`);
-    writePrivateFileSync(transcript, readFileSync(`${transcript}.preserved`));
-    unlinkSync(`${transcript}.preserved`);
+    const transcript = getSessionLockPath(target.cwd, target.sessionId);
+    withYukinoDatabase((database) =>
+      database
+        .update(sessions)
+        .set({ generation: "replacement" })
+        .where(eq(sessions.key, transcript))
+        .run(),
+    );
     expect(() => execute(target, plan)).toThrow(SESSION_MAINTENANCE_STALE);
     const artifact = spill(manager.id, "changed", "first");
     plan = planSessionMaintenance(target, "delete");
@@ -328,7 +333,7 @@ describe("confirmed session maintenance", () => {
     plan = planSessionMaintenance(target, "delete");
     session("other-project");
     expect(() => execute(target, plan)).toThrow(SESSION_MAINTENANCE_STALE);
-    expect(existsSync(transcript)).toBe(true);
+    expect(getTranscriptIndex(transcript)).toBeDefined();
   });
 
   it("rejects caller-selected paths and cross-project plans without touching them", () => {
@@ -370,9 +375,9 @@ describe("confirmed session maintenance", () => {
       );
       const copyTarget = { cwd: copy.cwd, sessionId: copy.id };
       execute(copyTarget, planSessionMaintenance(copyTarget, "delete"));
-      expect(existsSync(getSessionFilePath(manager.cwd, manager.id))).toBe(
-        true,
-      );
+      expect(
+        getTranscriptIndex(getSessionLockPath(manager.cwd, manager.id)),
+      ).toBeDefined();
       expect(readFileSync(sourceArtifact, "utf8")).toBe("owned output");
     },
   );
@@ -438,41 +443,30 @@ describe("confirmed session maintenance", () => {
       SESSION_MAINTENANCE_UNKNOWN,
     );
     const other = session("other");
-    writePrivateFileSync(
-      getSessionFilePath(other.target.cwd, other.manager.id),
-      "unknown transcript\n",
+    withYukinoDatabase((database) =>
+      database
+        .update(sessionRecords)
+        .set({ payload: Buffer.from("malformed") })
+        .where(
+          eq(
+            sessionRecords.key,
+            getSessionLockPath(other.target.cwd, other.manager.id),
+          ),
+        )
+        .run(),
     );
     expect(() => planSessionMaintenance(other.target, "delete")).toThrow();
-  });
-
-  it("refuses a canonical cost file containing a different session owner", () => {
-    const { manager, target } = session();
-    const cost = join(
-      getYukinoDir(),
-      COST_DIRECTORY,
-      projectKey(target.cwd),
-      `${createHash("sha256").update(manager.id).digest("hex")}.jsonl`,
-    );
-    mkdirPrivateSync(dirname(cost));
-    writePrivateFileSync(
-      cost,
-      `${JSON.stringify({ format: COST_FORMAT, revision: 1, type: "run", run: { sessionId: "different", runId: "run" } })}\n`,
-    );
-    expect(() => planSessionMaintenance(target, "delete")).toThrow(
-      SESSION_MAINTENANCE_UNKNOWN,
-    );
-    expect(existsSync(cost)).toBe(true);
   });
 });
 
 describe("storage link and replacement safety", () => {
   it.each(["symlink", "hardlink"] as const)(
-    "refuses %s transcripts before any destructive operation",
+    "refuses a %s lock anchor before any destructive operation",
     (kind) => {
       const { target } = session();
-      const path = getSessionFilePath(target.cwd, target.sessionId);
+      const path = getSessionLockPath(target.cwd, target.sessionId);
       const preserved = join(target.cwd, "preserved");
-      renameSync(path, preserved);
+      writeFileSync(preserved, "outside storage");
       if (kind === "symlink") {
         symlinkSync(preserved, path);
       } else {
@@ -527,52 +521,33 @@ describe("storage link and replacement safety", () => {
     );
   });
 
-  it("preserves a replacement raced into staging, even with identical content", () => {
-    const { target } = session();
+  it("preserves a replaced artifact raced into staging, even with identical content", () => {
+    const { manager, target } = session();
+    const output = spill(manager.id, "output");
+    const owner = getSessionArtifactsDir(manager.id);
     const plan = planSessionMaintenance(target, "delete");
-    const transcript = sessionStorageIdentity(target).transcriptPath;
     race.beforeRename = (path) => {
-      expect(path).toBe(transcript);
-      const bytes = readFileSync(path);
-      renameSync(path, join(target.cwd, "original-preserved"));
-      writePrivateFileSync(path, bytes);
+      expect(path).toBe(owner);
+      const bytes = readFileSync(output);
+      renameSync(output, join(target.cwd, "original-preserved"));
+      writePrivateFileSync(output, bytes);
     };
     expect(() => execute(target, plan)).toThrow(SESSION_STORAGE_CHANGED);
     expect(existsSync(join(target.cwd, "original-preserved"))).toBe(true);
+    expect(SessionManager.open(target.cwd, target.sessionId).id).toBe(
+      manager.id,
+    );
+    const transcript = sessionStorageIdentity(target).transcriptPath;
     const quarantines = readdirSync(dirname(transcript)).filter((name) =>
       name.includes(".maintenance-"),
     );
     expect(quarantines).toHaveLength(1);
     expect(
-      readFileSync(join(dirname(transcript), quarantines[0], "0"), "utf8"),
-    ).toContain(target.sessionId);
-  });
-
-  it("preserves all staged sources when another session adds a reference during staging", () => {
-    const { manager, target } = session();
-    const output = spill(manager.id, "output");
-    const peer = session("peer");
-    const plan = planSessionMaintenance(target, "delete");
-    race.beforeRename = () => {
-      peer.manager.append({ role: "user", content: `New reference ${output}` });
-    };
-    expect(() => execute(target, plan)).toThrow(SESSION_STORAGE_CHANGED);
-    const transcript = sessionStorageIdentity(target).transcriptPath;
-    const quarantine = readdirSync(dirname(transcript)).find((name) =>
-      name.includes(".maintenance-"),
-    );
-    if (!quarantine) {
-      throw new Error("Missing quarantine");
-    }
-    expect(
-      readFileSync(join(dirname(transcript), quarantine, "0"), "utf8"),
-    ).toContain(manager.id);
-    expect(
       readFileSync(
         join(
           dirname(transcript),
-          quarantine,
-          "1",
+          quarantines[0],
+          "0",
           SPILL_DIR_NAME,
           "output.txt",
         ),
@@ -633,7 +608,7 @@ describe("cross-process run leases", () => {
       if (!lease) {
         throw new Error("Missing child lease");
       }
-      const path = `${getSessionFilePath(target.cwd, target.sessionId)}${SESSION_LEASE_SUFFIX}/${lease.ownerToken}.json`;
+      const path = `${getSessionLockPath(target.cwd, target.sessionId)}${SESSION_LEASE_SUFFIX}/${lease.ownerToken}.json`;
       utimesSync(path, new Date(0), new Date(0));
       expect(statSync(path).mode & 0o777).toBe(0o600);
       expect(() => execute(target, plan)).toThrow(SESSION_LEASE_ACTIVE);
@@ -670,7 +645,7 @@ describe("cross-process run leases", () => {
     try {
       await running.ready;
       const partial = join(
-        `${getSessionFilePath(target.cwd, target.sessionId)}${SESSION_LEASE_SUFFIX}`,
+        `${getSessionLockPath(target.cwd, target.sessionId)}${SESSION_LEASE_SUFFIX}`,
         `${running.child.pid}-${"a".repeat(64)}.pending`,
       );
       writePrivateFileSync(partial, '{"partial":');
@@ -694,7 +669,7 @@ describe("cross-process run leases", () => {
       const { target } = session();
       const handle = acquireSessionRunLease(target, "foreground");
       const path = join(
-        `${getSessionFilePath(target.cwd, target.sessionId)}${SESSION_LEASE_SUFFIX}`,
+        `${getSessionLockPath(target.cwd, target.sessionId)}${SESSION_LEASE_SUFFIX}`,
         `${handle.lease.ownerToken}.json`,
       );
       const preserved = join(target.cwd, "lease-preserved");
@@ -718,7 +693,7 @@ describe("cross-process run leases", () => {
     const { target } = session();
     const handle = acquireSessionRunLease(target, "foreground");
     const path = join(
-      `${getSessionFilePath(target.cwd, target.sessionId)}${SESSION_LEASE_SUFFIX}`,
+      `${getSessionLockPath(target.cwd, target.sessionId)}${SESSION_LEASE_SUFFIX}`,
       `${handle.lease.ownerToken}.json`,
     );
     writePrivateFileSync(

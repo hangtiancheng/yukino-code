@@ -1,13 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import z from "zod";
 
 import { createToolRegistry } from "@/bootstrap/tool-registry.js";
 import { buildToolGuidance } from "@/prompt/tools.js";
-import { sessionPath } from "@/storage/index.js";
+import { sharedTaskBoard, taskBoard } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import {
   cloneRegistryForTeammate,
   filterToolsForAgent,
@@ -60,6 +62,21 @@ function tool(registry: ToolRegistry) {
   }
   return result;
 }
+function storedBoard(key: string, shared: boolean) {
+  return withYukinoDatabase((database) =>
+    shared
+      ? database
+          .select({ payload: sharedTaskBoard.payload })
+          .from(sharedTaskBoard)
+          .where(eq(sharedTaskBoard.team, key))
+          .get()?.payload
+      : database
+          .select({ payload: taskBoard.payload })
+          .from(taskBoard)
+          .where(eq(taskBoard.sessionId, key))
+          .get()?.payload,
+  );
+}
 function fixture(board: string) {
   const store = new TaskStore("tracking");
   const list = new TaskList(store);
@@ -67,10 +84,7 @@ function fixture(board: string) {
   if (board === "shared") {
     manager.create("squad");
   }
-  const file =
-    board === "shared"
-      ? join(teamDir(cwd, "squad"), "tasks.json")
-      : sessionPath("tracking", "tasks.json");
+  const file = board === "shared" ? teamDir(cwd, "squad") : "tracking";
   const write = tool(tools);
   const execute = (args: Record<string, unknown>) =>
     write.execute({ cwd }, args);
@@ -182,7 +196,10 @@ describe("unified TODO tracking", () => {
           ? new SharedTaskStore(file).get("1")
           : new TaskList(new TaskStore("tracking")).get("1");
       expect(restored?.metadata).toEqual(expected);
-      expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+      const persisted: unknown = JSON.parse(
+        String(storedBoard(file, board === "shared")),
+      );
+      expect(persisted).toMatchObject({
         nextId: 3,
         tasks: [{ id: "1", metadata: expected }, { id: "2" }],
       });
@@ -217,9 +234,8 @@ describe("unified TODO tracking", () => {
           ? manager.getTaskStore("squad").subscribe(changed)
           : list.subscribe(changed);
       changed.mockClear();
-      const save = vi.spyOn(store, "save");
-      const before = readFileSync(file, "utf8");
-      const mtime = statSync(file).mtimeMs;
+      const save = vi.spyOn(store, "update");
+      const before = storedBoard(file, board === "shared");
       for (const args of [{}, { todos: [] }, { deleteIds: [] }]) {
         const result = await execute(args);
         expect(result.isError).toBe(false);
@@ -227,8 +243,7 @@ describe("unified TODO tracking", () => {
       }
       expect(save).not.toHaveBeenCalled();
       expect(changed).not.toHaveBeenCalled();
-      expect(readFileSync(file, "utf8")).toBe(before);
-      expect(statSync(file).mtimeMs).toBe(mtime);
+      expect(storedBoard(file, board === "shared")).toBe(before);
       unsubscribe();
     },
   );
@@ -238,7 +253,7 @@ describe("unified TODO tracking", () => {
     async (board) => {
       const { execute, file } = fixture(board);
       await execute({ todos: [{ subject: "original" }] });
-      const before = readFileSync(file, "utf8");
+      const before = storedBoard(file, board === "shared");
       const invalid = [
         { unknownField: true },
         { todos: [{ subject: "x", unknownField: true }] },
@@ -264,7 +279,7 @@ describe("unified TODO tracking", () => {
       ];
       for (const args of invalid) {
         expect((await execute(args)).isError).toBe(true);
-        expect(readFileSync(file, "utf8")).toBe(before);
+        expect(storedBoard(file, board === "shared")).toBe(before);
       }
       const next = await execute({ todos: [{ subject: "next" }] });
       expect(snapshot(next.output).todos[1].id).toBe("2");

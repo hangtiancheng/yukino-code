@@ -1,15 +1,9 @@
 import { spawn } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 
 import { recordInput } from "@/history/index.js";
@@ -22,7 +16,8 @@ import {
   SESSION_RUNTIME_STATE,
 } from "@/session/constants.js";
 import {
-  getSessionFilePath,
+  getSessionLockPath,
+  getTranscriptIndex,
   listSessions,
   loadSession,
   loadSessionEntries,
@@ -38,12 +33,16 @@ import { SessionManager } from "@/session/manager.js";
 import {
   SessionConflictError,
   parseSessionJsonl,
+  readSessionDocument,
   serializeDocument,
   SessionMessageSchema,
   SessionRuntimeStateSchema,
   type SessionRuntimeState,
 } from "@/session/records.js";
 import { getSessionsDir, getYukinoDir } from "@/storage/index.js";
+import { yukinoPath } from "@/storage/index.js";
+import { sessionRecords, sessions } from "@/storage/schema.js";
+import { withPrivateDatabase } from "@/storage/sqlite.js";
 
 function project(): string {
   const directory = join(dirname(getYukinoDir()), "project");
@@ -108,11 +107,29 @@ describe("incremental session snapshots", () => {
     const manager = SessionManager.create(project());
     manager.append({ role: "user", content: "before" });
     expect(listSessions(manager.cwd)[0]?.firstMessage).toBe("before");
-    const path = getSessionFilePath(manager.cwd, manager.id);
-    const original = readFileSync(path, "utf8");
-    const { atime, mtime } = statSync(path);
-    writeFileSync(path, original.replace("before", "after!"));
-    utimesSync(path, atime, mtime);
+    const path = getSessionLockPath(manager.cwd, manager.id);
+    const before = getTranscriptIndex(path);
+    const original = readSessionDocument(path)?.entries[0];
+    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+      database
+        .update(sessionRecords)
+        .set({
+          payload: Buffer.from(
+            JSON.stringify({
+              ...original,
+              message: { ...original?.message, content: "after!" },
+            }),
+          ),
+        })
+        .where(eq(sessionRecords.revision, 1))
+        .run();
+      database
+        .update(sessions)
+        .set({ generation: "replacement" })
+        .where(eq(sessions.key, path))
+        .run();
+    });
+    expect(getTranscriptIndex(path)?.size).toBe(before?.size);
     manager.refresh();
     expect(manager.getMessages()[0]?.content).toBe("after!");
     expect(listSessions(manager.cwd)[0]?.firstMessage).toBe("after!");
@@ -464,9 +481,10 @@ describe("append-only session tree", () => {
       content: "answer",
       timestamp: 2,
     });
-    const document = parseSessionJsonl(
-      readFileSync(getSessionFilePath(cwd, "session"), "utf8"),
-    );
+    const document = readSessionDocument(getSessionLockPath(cwd, "session"));
+    if (!document) {
+      throw new Error("Missing session database");
+    }
     expect(document.header).toMatchObject({
       format: SESSION_FORMAT,
       sessionId: "session",
@@ -558,7 +576,7 @@ describe("append-only session tree", () => {
     const clone = manager.clone();
     expect(clone.persistent).toBe(false);
     expect(existsSync(getSessionsDir(cwd))).toBe(false);
-    expect(existsSync(getSessionFilePath(cwd, manager.id))).toBe(false);
+    expect(existsSync(getSessionLockPath(cwd, manager.id))).toBe(false);
     expect(manager.getMessages()).toHaveLength(1);
   });
 
@@ -658,19 +676,16 @@ describe("append-only session tree", () => {
 });
 
 describe("strict validation and safe tool boundaries", () => {
-  it("explicitly refuses old linear data on both read and write, preserving every byte", () => {
+  it("ignores legacy transcript files and leaves their bytes intact", () => {
     const cwd = project();
-    const path = getSessionFilePath(cwd, "old");
+    const path = getSessionLockPath(cwd, "old") + ".sqlite";
     mkdirSync(dirname(path), { recursive: true });
-    const old =
-      JSON.stringify({ role: "user", content: "old", timestamp: 1 }) + "\n";
-    writeFileSync(path, old);
-    expect(() => loadSession(cwd, "old")).toThrow("Unsupported session format");
-    expect(() =>
-      saveMessage(cwd, "old", { role: "user", content: "new", timestamp: 2 }),
-    ).toThrow("Unsupported session format");
-    expect(readFileSync(path, "utf8")).toBe(old);
-    expect(listSessions(cwd)[0].error).toContain("Unsupported session format");
+    writeFileSync(path, "old transcript");
+    expect(loadSession(cwd, "old")).toEqual([]);
+    expect(listSessions(cwd)).toEqual([]);
+    saveMessage(cwd, "old", { role: "user", content: "new", timestamp: 2 });
+    expect(listSessions(cwd)[0].firstMessage).toBe("new");
+    expect(readFileSync(path, "utf8")).toBe("old transcript");
   });
 
   it("rejects malformed, partial, duplicate, cyclic and nonexistent references", () => {
@@ -722,43 +737,41 @@ describe("strict validation and safe tool boundaries", () => {
     const cwd = project();
     const manager = SessionManager.create(cwd);
     manager.append({ role: "user", content: "valid" });
-    const path = getSessionFilePath(cwd, manager.id);
-    const corrupted = readFileSync(path, "utf8") + "{broken\n";
-    writeFileSync(path, corrupted);
-    expect(() => loadSession(cwd, manager.id)).toThrow(
-      "Invalid session record",
-    );
+    const path = getSessionLockPath(cwd, manager.id);
+    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+      database
+        .insert(sessionRecords)
+        .values({ key: path, revision: 3, payload: Buffer.from("{broken") })
+        .run();
+    });
+    const databasePath = yukinoPath("yukino.sqlite");
+    const corrupted = readFileSync(databasePath);
+    expect(() => loadSession(cwd, manager.id)).toThrow();
     expect(() =>
-      manager.append({ role: "assistant", content: "unsafe" }),
+      SessionManager.open(cwd, manager.id).append({
+        role: "assistant",
+        content: "unsafe",
+      }),
     ).toThrow();
-    expect(readFileSync(path, "utf8")).toBe(corrupted);
+    expect(readFileSync(databasePath)).toEqual(corrupted);
   });
 
-  it("rejects a valid document stored under another filename without changing either identity", () => {
+  it("rejects a catalog row whose transcript header has a different identity", () => {
     const cwd = project();
     const manager = SessionManager.create(cwd);
     manager.append({ role: "user", content: "original" });
-    const original = readFileSync(getSessionFilePath(cwd, manager.id), "utf8");
-    const other = getSessionFilePath(cwd, "different-identity");
-    writeFileSync(other, original);
-    expect(() => SessionManager.open(cwd, "different-identity")).toThrow(
-      "filename",
+    const path = getSessionLockPath(cwd, manager.id);
+    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+      database
+        .update(sessions)
+        .set({ sessionId: "different-identity" })
+        .where(eq(sessions.key, path))
+        .run();
+    });
+    expect(() => SessionManager.open(cwd, manager.id)).toThrow(
+      "Invalid session record",
     );
-    expect(() =>
-      saveMessage(cwd, "different-identity", {
-        role: "user",
-        content: "unsafe",
-        timestamp: 1,
-      }),
-    ).toThrow("filename");
-    expect(
-      listSessions(cwd).find((session) => session.id === "different-identity")
-        ?.error,
-    ).toContain("filename");
-    expect(readFileSync(other, "utf8")).toBe(original);
-    expect(readFileSync(getSessionFilePath(cwd, manager.id), "utf8")).toBe(
-      original,
-    );
+    expect(listSessions(cwd)[0]?.error).toContain("Invalid session record");
   });
 
   it("orders by revisions and random identities even when clocks repeat or move backwards", () => {
@@ -772,9 +785,10 @@ describe("strict validation and safe tool boundaries", () => {
       clock.mockReturnValue(500);
       const b = first.append({ role: "assistant", content: "B" });
       expect(a).not.toBe(b);
-      const document = parseSessionJsonl(
-        readFileSync(getSessionFilePath(cwd, first.id), "utf8"),
-      );
+      const document = readSessionDocument(getSessionLockPath(cwd, first.id));
+      if (!document) {
+        throw new Error("Missing session database");
+      }
       expect(document.entries[1].timestamp).toBeLessThan(
         document.entries[0].timestamp,
       );
@@ -1007,10 +1021,15 @@ describe("path-local compaction and activity", () => {
     const manager = SessionManager.create(cwd);
     manager.append({ role: "user", content: "old" });
     manager.setMetadata({ name: "keep", archived: true });
-    const path = getSessionFilePath(cwd, manager.id);
-    const aged = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000);
-    utimesSync(path, aged, aged);
-    const before = statSync(path).mtimeMs;
+    const path = getSessionLockPath(cwd, manager.id);
+    const modifiedAt = Date.now() - 100 * 24 * 60 * 60 * 1000;
+    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+      database
+        .update(sessions)
+        .set({ modifiedAt })
+        .where(eq(sessions.key, path))
+        .run();
+    });
     loadSession(cwd, manager.id);
     loadSessionForResume(cwd, manager.id);
     SessionManager.open(cwd, manager.id).getTree();
@@ -1018,8 +1037,7 @@ describe("path-local compaction and activity", () => {
       name: "keep",
       archived: true,
     });
-    expect(statSync(path).mtimeMs).toBe(before);
-    expect(existsSync(path)).toBe(true);
+    expect(getTranscriptIndex(path)?.modifiedAt).toBe(modifiedAt);
   });
 });
 

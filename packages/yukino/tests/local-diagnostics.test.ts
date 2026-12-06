@@ -133,7 +133,6 @@ describe("bounded local diagnostics and explicit save preview", () => {
       expect(text).toContain('"httpStatus": 401');
       expect(text).toContain('"inputTokens": 12');
       expect(text).toContain('"warmingMode"');
-      expect(text).toContain('"notNewSpending": true');
       expect(text).toContain('"node"');
       expect(text).toContain('"terminal"');
       expect(text).not.toMatch(

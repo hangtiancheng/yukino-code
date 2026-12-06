@@ -4,16 +4,19 @@ import {
   mkdirSync,
   readFileSync,
   symlinkSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProviderConfigSchema } from "@/config/provider-config.js";
-import { getExecutionContext, withExecutionContext } from "@/cost/context.js";
 import type { LLMClient } from "@/llm/client.js";
+import {
+  getExecutionContext,
+  withExecutionContext,
+} from "@/runtime/context.js";
 import { createAgentRuntime } from "@/runtime/factory.js";
 import type { AgentRuntime, CreateRuntimeOptions } from "@/runtime/types.js";
 import { SESSION_LEASE_ACTIVE } from "@/session/constants.js";
@@ -23,8 +26,14 @@ import {
 } from "@/session/lease.js";
 import { planSessionMaintenance } from "@/session/maintenance.js";
 import { SessionManager } from "@/session/manager.js";
-import { getSessionFilePath, readSessionDocument } from "@/session/records.js";
+import {
+  getSessionLockPath,
+  getTranscriptIndex,
+  readSessionDocument,
+} from "@/session/records.js";
 import { getYukinoDir, sessionPath } from "@/storage/index.js";
+import { sessions, sessionRecords } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import { BUILTIN_AGENTS, TRANSCRIPT_FILENAME } from "@/subagent/constants.js";
 import { spawnSubagent } from "@/subagent/spawn.js";
 import { TaskManager } from "@/subagent/task-manager.js";
@@ -169,16 +178,16 @@ afterEach(async () => {
 describe("owned session execution leases", () => {
   it("creates only a valid empty header before the first lease and never overwrites existing storage", async () => {
     const handle = await runtime();
-    const path = getSessionFilePath(handle.cwd, handle.sessionId);
+    const path = getSessionLockPath(handle.cwd, handle.sessionId);
     expect(readSessionDocument(path)).toMatchObject({
       header: { sessionId: "custom-session" },
       records: [],
       revision: 0,
     });
     expect(listSessionRunLeases(target(handle))).toEqual([]);
-    const before = readFileSync(path);
+    const before = getTranscriptIndex(path);
     const other = await runtime();
-    expect(readFileSync(path)).toEqual(before);
+    expect(getTranscriptIndex(path)).toEqual(before);
     await other.dispose();
     await turn(handle);
     expect(
@@ -243,14 +252,22 @@ describe("owned session execution leases", () => {
           yield { type: "stream_end", stopReason: "end_turn", usage };
         },
       });
-      const path = getSessionFilePath(handle.cwd, handle.sessionId);
-      const bytes = readFileSync(path);
-      unlinkSync(path);
+      const path = getSessionLockPath(handle.cwd, handle.sessionId);
+      const bytes = Buffer.from("outside session storage");
+      withYukinoDatabase((database) => {
+        if (kind === "missing") {
+          database.delete(sessions).where(eq(sessions.key, path)).run();
+        }
+        if (kind === "invalid") {
+          database
+            .update(sessionRecords)
+            .set({ payload: Buffer.from("invalid row") })
+            .where(eq(sessionRecords.key, path))
+            .run();
+        }
+      });
       const source = join(handle.cwd, "source.jsonl");
       writeFileSync(source, bytes);
-      if (kind === "invalid") {
-        writeFileSync(path, "not a transcript\n");
-      }
       if (kind === "symlink") {
         symlinkSync(source, path);
       }
@@ -363,7 +380,7 @@ describe("owned session execution leases", () => {
     expect(
       readSessionDocument(sessionPath(child.id, TRANSCRIPT_FILENAME))?.header
         .sessionId,
-    ).toBe("transcript");
+    ).toBe(child.id);
     controller.abort();
     await settled;
     expect(listSessionRunLeases(target(handle))).toEqual([]);
@@ -415,7 +432,7 @@ describe("owned session execution leases", () => {
     );
     expect(existsSync(sessionPath("ephemeral-parent"))).toBe(false);
     expect(existsSync(sessionPath("ephemeral-child"))).toBe(false);
-    expect(existsSync(getSessionFilePath(handle.cwd, "ephemeral-child"))).toBe(
+    expect(existsSync(getSessionLockPath(handle.cwd, "ephemeral-child"))).toBe(
       false,
     );
     expect(listSessionRunLeases(target(handle))).toEqual([]);
@@ -484,7 +501,7 @@ describe("owned session execution leases", () => {
         codeMode: {
           stateKey: {},
           sessionId: manager.id,
-          transcriptPath: getSessionFilePath(cwd, manager.id),
+          transcriptPath: getSessionLockPath(cwd, manager.id),
           tools: () => [
             {
               name: "Gate",

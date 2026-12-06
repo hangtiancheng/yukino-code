@@ -1,5 +1,4 @@
 import type { ConversationManager, Message } from "@/conversation/index.js";
-import { getExecutionContext, type ExecutionContext } from "@/cost/context.js";
 import type { LLMClient } from "@/llm/client.js";
 import { createChildLogger } from "@/logger/index.js";
 import { MemoryConsolidator } from "@/memory/consolidation.js";
@@ -9,6 +8,10 @@ import {
   MIN_SUMMARY_LINE_CHARS,
 } from "@/memory/constants.js";
 import { MemoryExtractor } from "@/memory/extractor.js";
+import {
+  getExecutionContext,
+  type ExecutionContext,
+} from "@/runtime/context.js";
 import { contentToText } from "@/utils/index.js";
 
 const log = createChildLogger({ module: "memory" });

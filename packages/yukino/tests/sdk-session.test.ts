@@ -7,8 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { CacheWarmingScheduler } from "@/cache/warming.js";
-import { withExecutionContext } from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
 import { HookEngine } from "@/hooks/index.js";
 import { RateLimitError } from "@/llm/errors.js";
 import { MCPClient } from "@/mcp/client.js";
@@ -28,7 +26,7 @@ import {
   type StreamEvent,
   type Tool,
 } from "@/sdk/index.js";
-import { getSessionFilePath } from "@/session/records.js";
+import { getSessionLockPath } from "@/session/records.js";
 import { getYukinoDir, sessionPath } from "@/storage/index.js";
 
 const usage = {
@@ -330,8 +328,8 @@ describe("terminal-independent SDK", () => {
       [...events].map((_event, index) => index + 2),
     );
     expect(events.some((event) => event.type === "run_settled")).toBe(true);
-    expect(session.getStats().attempts).toBe(2);
-    expect(existsSync(getSessionFilePath(session.cwd, session.sessionId))).toBe(
+
+    expect(existsSync(getSessionLockPath(session.cwd, session.sessionId))).toBe(
       false,
     );
     expect(process.listenerCount("SIGINT")).toBe(handlersBefore);
@@ -644,13 +642,11 @@ describe("terminal-independent SDK", () => {
           cacheReadInputTokens: 0,
           cacheCreationInputTokens: 0,
         },
-        cost: { attempts: 0 },
       });
       expect(result.runId).not.toBe("");
       expect(client.calls).toEqual([]);
       expect(tool.execute).not.toHaveBeenCalled();
-      expect(session.getStats().attempts).toBe(0);
-      expect(session.getCostEntries()).toEqual([]);
+
       expect(events.filter((event) => event.type === "run_settled")).toEqual([
         expect.objectContaining({ runId: result.runId, payload: result }),
       ]);
@@ -658,11 +654,10 @@ describe("terminal-independent SDK", () => {
       expect(await session.prompt("next")).toMatchObject({
         status: "completed",
         text: "next answer",
-        cost: { attempts: 1 },
       });
       expect(client.calls).toHaveLength(1);
       expect(tool.execute).not.toHaveBeenCalled();
-      expect(session.getStats().attempts).toBe(1);
+
       expect(
         events.filter(
           (event) =>
@@ -705,7 +700,6 @@ describe("terminal-independent SDK", () => {
           await session.abort(scope);
         }
         expect(client.calls).toEqual([]);
-        expect(session.getStats().attempts).toBe(0);
       } finally {
         gate.resolve();
       }
@@ -718,12 +712,10 @@ describe("terminal-independent SDK", () => {
         stopReason: "interrupted",
         text: "",
         messages: [],
-        cost: { attempts: 0 },
       });
       expect(completed).toMatchObject({
         status: "completed",
         text: "answer 1",
-        cost: { attempts: 1 },
       });
       expect(completed.runId).not.toBe(aborted.runId);
       expect(client.calls).toHaveLength(1);
@@ -733,8 +725,7 @@ describe("terminal-independent SDK", () => {
           .map((message) => message.content),
       ).toEqual(["queued next"]);
       expect(tool.execute).not.toHaveBeenCalled();
-      expect(session.getCostEntries({ runId: aborted.runId })).toEqual([]);
-      expect(session.getStats().attempts).toBe(1);
+
       expect(session.getQueue()).toEqual([]);
       expect(
         events.filter(
@@ -805,12 +796,10 @@ describe("terminal-independent SDK", () => {
       expect(aborted).toMatchObject({
         status: "aborted",
         stopReason: "interrupted",
-        cost: { attempts: 1 },
       });
       expect(completed).toMatchObject({
         status: "completed",
         text: "answer 2",
-        cost: { attempts: 1 },
       });
       expect(client.calls).toHaveLength(2);
     } finally {
@@ -876,9 +865,7 @@ describe("terminal-independent SDK", () => {
       throw new Error("Missing real Agent reply");
     }
     await session.prompt("old branch");
-    const costsBeforeNavigation = session.getStats().attempts;
     await session.navigate(firstReply.entryId);
-    expect(session.getStats().attempts).toBe(costsBeforeNavigation);
     await session.prompt("new branch");
     expect(
       session
@@ -911,118 +898,6 @@ describe("terminal-independent SDK", () => {
       tags: ["sdk"],
     });
   });
-
-  it.each(["fork", "clone"] as const)(
-    "%s preserves unbilled root/workflow ancestry and historical attempts without recharging",
-    async (operation) => {
-      const manager = SessionManager.create(cwd(), { persist: false });
-      const userEntryId = manager.append({
-        role: "user",
-        content: "historical input",
-      });
-      const ledger = createCostLedger({ sessionId: manager.id });
-      const root = {
-        sessionId: manager.id,
-        runId: "unbilled-root",
-        agentId: "main",
-        purpose: "main" as const,
-        ledger,
-      };
-      const historicalProvider = {
-        name: "historical",
-        model: "historical-model",
-        protocol: "anthropic" as const,
-        base_url: "https://historical.invalid",
-        price: {
-          currency: "USD",
-          input: 10,
-          output: 2,
-          source: "historical-price",
-          effective_at: "2025-01-01T00:00:00Z",
-        },
-      };
-      withExecutionContext(root, () => {
-        withExecutionContext(
-          {
-            ...root,
-            runId: "unbilled-workflow",
-            parentRunId: root.runId,
-            purpose: "workflow",
-          },
-          () => {
-            const attempt = ledger.beginAttempt(
-              {
-                ...root,
-                runId: "paid-child",
-                parentRunId: "unbilled-workflow",
-                purpose: "subagent",
-              },
-              historicalProvider,
-            );
-            attempt.snapshot(usage);
-            attempt.finish("completed", true);
-          },
-        );
-      });
-      const history = ledger.getEntries();
-      const relations = ledger.getRuns();
-      const { session, client } = await make(new MockClient(), {
-        sessionManager: manager,
-        ledger,
-      });
-      if (operation === "fork") {
-        await session.fork(userEntryId);
-      } else {
-        await session.clone();
-      }
-      const copiedManager = session.sessionManager;
-      expect(session.sessionId).not.toBe(manager.id);
-      expect(client.calls).toEqual([]);
-      expect(session.getCostEntries()).toEqual(history);
-      expect(session.getStats({ sessionId: session.sessionId }).attempts).toBe(
-        0,
-      );
-      expect(
-        session.getStats({
-          sessionId: manager.id,
-          runId: root.runId,
-          includeDescendants: true,
-        }).attempts,
-      ).toBe(1);
-      expect(
-        session.getStats({
-          sessionId: manager.id,
-          runId: "unbilled-workflow",
-          includeDescendants: true,
-        }).attempts,
-      ).toBe(1);
-      expect(session.getCostEntries({ runId: root.runId })).toEqual([]);
-      expect(session.getStatus().history).toEqual([
-        { sessionId: manager.id, cost: ledger.summary() },
-      ]);
-      await session.switchSession(manager);
-      expect(ledger.getRuns()).toEqual(relations);
-      await session.switchSession(copiedManager);
-      expect(session.getCostEntries()).toEqual(history);
-      expect(
-        session.getStats({
-          sessionId: manager.id,
-          runId: root.runId,
-          includeDescendants: true,
-        }).attempts,
-      ).toBe(1);
-      expect(client.calls).toEqual([]);
-      await session.prompt("new paid work");
-      expect(client.calls).toHaveLength(1);
-      expect(session.getStats().attempts).toBe(2);
-      expect(session.getStats({ sessionId: session.sessionId }).attempts).toBe(
-        1,
-      );
-      expect(session.getCostEntries({ sessionId: manager.id })).toEqual(
-        history,
-      );
-    },
-  );
 
   it("persists and resumes through SessionManager without resetting the public handle", async () => {
     const { session } = await make(new MockClient(), { persist: true });

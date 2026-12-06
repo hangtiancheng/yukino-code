@@ -38,7 +38,7 @@ export const MCP_RESOURCE_PREVIEW_BYTES = 16 * 1024;
 export const MCP_RESOURCE_MAX_CONTENTS = 100;
 export const MCP_OAUTH_CALLBACK_TTL_MS = 5 * 60_000;
 export const MCP_OAUTH_REFRESH_SKEW_MS = 30_000;
-export const MCP_OAUTH_STORE_VERSION = 1;
+export const MCP_OAUTH_MAX_CREDENTIAL_BYTES = 64 * 1024;
 export const MCP_OAUTH_CALLBACK_PATH = "/mcp/oauth/callback";
 export const MCP_OAUTH_REQUIRED =
   "MCP OAuth login required; automatic login is disabled";

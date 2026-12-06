@@ -116,7 +116,7 @@ describe("global worktree storage", () => {
     mkdirSync(sessionPath("sess-1", "file-history"), {
       recursive: true,
     });
-    writeFileSync(join(getSessionsDir(repo), "s.jsonl"), "{}\n");
+    writeFileSync(join(getSessionsDir(repo), "s.sqlite"), "{}\n");
     writeFileSync(sessionPath("sess-1", "file-history", "img.png"), "x");
     mkdirSync(projectPath(repo), { recursive: true });
     writeFileSync(projectPath(repo, "permissions.yaml"), "rules: []\n");

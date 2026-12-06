@@ -5,14 +5,13 @@ import { join } from "node:path";
 
 import { afterEach, expect, it, vi } from "vitest";
 
+import type { LLMClient } from "@/llm/client.js";
+import { PermissionChecker } from "@/permissions/index.js";
 import {
   getExecutionContext,
   withExecutionContext,
   type ExecutionContext,
-} from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
-import type { LLMClient } from "@/llm/client.js";
-import { PermissionChecker } from "@/permissions/index.js";
+} from "@/runtime/context.js";
 import * as Subagent from "@/subagent/spawn.js";
 import {
   registerSessionStorageTarget,
@@ -187,20 +186,17 @@ it("does not run a worker in the parent directory when isolation fails", async (
 });
 
 it.each([false, true])(
-  "attributes actual workflow worker requests to the root ledger (nested=%s)",
+  "attributes actual workflow worker requests to the root scope (nested=%s)",
   async (nested) => {
     const f = fixture(false);
-    const ledger = createCostLedger({
-      sessionId: "root-session",
-      persist: false,
-    });
-    registerSessionStorageTarget(ledger, null);
+    const scope = { sessionId: "root-session" };
+    registerSessionStorageTarget(scope, null);
     const root: ExecutionContext = {
-      sessionId: ledger.sessionId,
+      sessionId: scope.sessionId,
       runId: "root-run",
       agentId: "leader",
       purpose: "main",
-      ledger,
+      scope,
     };
     if (nested) {
       writeFileSync(
@@ -225,7 +221,7 @@ it.each([false, true])(
     expect(f.service.store.get(run.runId)?.status).toBe("completed");
     expect(f.contexts).toHaveLength(2);
     for (const context of f.contexts) {
-      expect(context.ledger).toBe(ledger);
+      expect(context.scope).toBe(scope);
       expect(context).toMatchObject({
         sessionId: "root-session",
         purpose: "workflow",
@@ -285,16 +281,13 @@ it("routes worker writes through the inherited permission prompt", async () => {
 
 it("passes complete workflow attribution and explicit host persistence to the worker", async () => {
   const f = fixture(false);
-  const ledger = createCostLedger({
-    sessionId: "root-session",
-    persist: false,
-  });
+  const scope = { sessionId: "root-session" };
   const root: ExecutionContext = {
-    sessionId: ledger.sessionId,
+    sessionId: scope.sessionId,
     runId: "root-run",
     agentId: "leader",
     purpose: "main",
-    ledger,
+    scope,
   };
   const spawn = vi
     .spyOn(Subagent, "spawnSubagent")
@@ -338,6 +331,6 @@ it("passes complete workflow attribution and explicit host persistence to the wo
       purpose: "workflow",
     },
   });
-  expect(options?.executionContext?.ledger).toBe(ledger);
+  expect(options?.executionContext?.scope).toBe(scope);
   expect(f.registry.get("WriteFile")).toBeDefined();
 });

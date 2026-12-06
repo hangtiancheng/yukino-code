@@ -73,7 +73,6 @@ export const A2A_DEFAULT_PORT = 18890;
 export const DEFAULT_ADDRESS = `127.0.0.1:${String(A2A_DEFAULT_PORT)}`;
 export const AGENT_CARD_PATH = "/.well-known/agent-card.json";
 export const A2A_PROTOCOL_VERSION = "1.0";
-export const A2A_CONTEXTS_DIR_NAME = "a2a-contexts";
 
 export const DEFAULT_HISTORY_LENGTH = 10;
 export const REQUEST_BODY_LIMIT = 100 * 1024;

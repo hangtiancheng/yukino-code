@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 
 import { forceCompact } from "@/compact/compact.js";
 import { ConversationManager, type Message } from "@/conversation/index.js";
-import { createCostLedger } from "@/cost/ledger.js";
 import type { LLMClient } from "@/llm/client.js";
 import {
   generateBranchSummary,
@@ -230,9 +229,7 @@ describe("structured cumulative summary file operations", () => {
     });
     manager.append(fileResult([join(cwd, "read")], [join(cwd, "modified")]));
     const plan = prepareBranchSummary(manager, target);
-    const payload = await generateBranchSummary(plan, client, {
-      ledger: createCostLedger({ sessionId: manager.id, persist: false }),
-    });
+    const payload = await generateBranchSummary(plan, client, {});
     expect(payload?.details).toEqual({
       readFiles: [join(cwd, "read")],
       modifiedFiles: [join(cwd, "modified")],

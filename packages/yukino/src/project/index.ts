@@ -400,7 +400,7 @@ class ResolvedProjectContext implements ProjectContext {
 
   async revoke(): Promise<void> {
     try {
-      await removeProjectTrust(this.identity);
+      removeProjectTrust(this.identity);
     } finally {
       await Promise.all(
         [...(liveContexts.get(this.identity) ?? [])].map((context) =>
@@ -491,7 +491,7 @@ export async function resolveProjectConfig(
   const record =
     options.disabled || options.trust === "deny"
       ? undefined
-      : await readProjectTrust(discovery.identity);
+      : readProjectTrust(discovery.identity);
   const persisted =
     record?.cwd === discovery.cwd &&
     record.identity === discovery.identity &&
@@ -550,7 +550,7 @@ export async function resolveProjectConfig(
     trusted,
   );
   if (decision === "persistent") {
-    await writeProjectTrust(current.cwd, current.identity, current.fingerprint);
+    writeProjectTrust(current.cwd, current.identity, current.fingerprint);
   }
   const project = new ResolvedProjectContext(
     current,

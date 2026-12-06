@@ -15,7 +15,8 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import { ProviderConfigSchema } from "@/config/provider-config.js";
 import { createClient, type LLMClient } from "@/llm/client.js";
 import { MemoryConsolidator } from "@/memory/consolidation.js";
-import { getSessionsDir, projectPath } from "@/storage/index.js";
+import { saveMessage } from "@/session/index.js";
+import { projectPath } from "@/storage/index.js";
 
 const tempDirs = new Set<string>();
 
@@ -53,13 +54,12 @@ ${body}
 }
 
 function createSessions(dir: string, count: number) {
-  const sessDir = join(getSessionsDir(dir));
-  mkdirSync(sessDir, { recursive: true });
   for (let i = 0; i < count; i++) {
-    writeFileSync(
-      join(sessDir, `sess-${String(i)}.jsonl`),
-      `{"role":"user","content":"test ${String(i)}","ts":${String(Date.now())}}\n`,
-    );
+    saveMessage(dir, `sess-${String(i)}`, {
+      role: "user",
+      content: `test ${String(i)}`,
+      timestamp: Date.now(),
+    });
   }
 }
 

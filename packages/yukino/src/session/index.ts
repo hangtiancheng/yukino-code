@@ -1,6 +1,4 @@
-import { existsSync, readdirSync, lstatSync } from "node:fs";
-import { join } from "node:path";
-
+import { eq } from "drizzle-orm";
 import { LRUCache } from "lru-cache";
 
 import {
@@ -13,13 +11,12 @@ import {
   COMPACT_BOUNDARY,
   FIRST_MESSAGE_PREVIEW_CHARS,
   INPUT_SESSION_MISMATCH,
-  SESSION_FILE_EXTENSION,
   SESSION_LIST_CACHE_ENTRIES,
 } from "@/session/constants.js";
 import {
   appendTranscriptMessage,
   getEntryPath,
-  getSessionFilePath,
+  getSessionLockPath,
   hydrateMessage,
   readSessionDocument,
   type CompactBoundaryPayload,
@@ -27,7 +24,10 @@ import {
   type SessionMessage,
   type SessionMetadata,
 } from "@/session/records.js";
-import { getSessionsDir, projectKey } from "@/storage/index.js";
+import { getSessionsDir, projectKey, sessionPath } from "@/storage/index.js";
+import { sessions as sessionIndex } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
+import { TRANSCRIPT_FILENAME } from "@/subagent/constants.js";
 import { withFileSyncLock } from "@/teams/file-lock.js";
 import { contentToText } from "@/utils/index.js";
 import { canonicalPath } from "@/utils/paths.js";
@@ -77,7 +77,7 @@ export function saveMessage(
   message: SessionMessage,
 ): string {
   const entryId = appendTranscriptMessage(
-    getSessionFilePath(cwd, sessionId),
+    getSessionLockPath(cwd, sessionId),
     message,
   );
   registerProject(cwd);
@@ -113,7 +113,7 @@ export function saveCompactBoundary(
   payload: CompactBoundaryPayload,
 ): string {
   const entryId = saveTranscriptCompactBoundary(
-    getSessionFilePath(cwd, sessionId),
+    getSessionLockPath(cwd, sessionId),
     payload,
   );
   registerProject(cwd);
@@ -131,12 +131,12 @@ export function saveTranscriptCompactBoundary(
   });
 }
 export function loadSession(cwd: string, sessionId: string): SessionMessage[] {
-  return loadTranscript(getSessionFilePath(cwd, sessionId));
+  return loadTranscript(getSessionLockPath(cwd, sessionId));
+}
+export function loadSubagentTranscript(sessionId: string): SessionMessage[] {
+  return loadTranscript(sessionPath(sessionId, TRANSCRIPT_FILENAME));
 }
 export function loadTranscript(filePath: string): SessionMessage[] {
-  if (!existsSync(filePath)) {
-    return [];
-  }
   return withFileSyncLock(filePath, () => {
     const document = readSessionDocument(filePath);
     return document
@@ -157,36 +157,31 @@ export function loadSessionEntries(
   cwd: string,
   sessionId: string,
 ): SessionEntry[] {
-  const path = getSessionFilePath(cwd, sessionId);
-  if (!existsSync(path)) {
-    return [];
-  }
+  const path = getSessionLockPath(cwd, sessionId);
   return withFileSyncLock(path, () =>
     structuredClone(readSessionDocument(path)?.entries ?? []),
   );
 }
 
 export function listSessions(cwd: string): SessionInfo[] {
-  const directory = getSessionsDir(cwd);
-  if (!existsSync(directory)) {
-    return [];
-  }
+  const directory = canonicalPath(getSessionsDir(cwd));
+  const rows =
+    withYukinoDatabase((database) =>
+      database
+        .select()
+        .from(sessionIndex)
+        .where(eq(sessionIndex.directory, directory))
+        .all(),
+    ) ?? [];
   const sessions: SessionInfo[] = [];
-  for (const file of readdirSync(directory).filter((name) =>
-    name.endsWith(SESSION_FILE_EXTENSION),
-  )) {
-    const path = join(directory, file);
-    const id = file.slice(0, -SESSION_FILE_EXTENSION.length);
+  for (const row of rows) {
+    const { key: path, sessionId: id } = row;
+    const base = { id, size: row.size, modTime: new Date(row.modifiedAt) };
+    const signature = `${row.generation}:${row.revision}`;
     try {
       const info = withFileSyncLock(path, (): SessionInfo | null => {
-        const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
-        if (!stat) {
-          return null;
-        }
-        const base = { id, size: Number(stat.size), modTime: stat.mtime };
-        const signature = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
         const cached = sessionListCache.get(path);
-        if (stat.isFile() && cached?.signature === signature) {
+        if (cached?.signature === signature) {
           return structuredClone(cached.info);
         }
         try {
@@ -230,10 +225,7 @@ export function listSessions(cwd: string): SessionInfo[] {
           sessionListCache.set(path, { signature, info });
           return structuredClone(info);
         } catch (error) {
-          log.error(
-            { err: error, filePath: path },
-            "Session is unavailable; original file preserved",
-          );
+          log.error({ err: error, filePath: path }, "Session is unavailable");
           return {
             ...base,
             firstMessage: "",

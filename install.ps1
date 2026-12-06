@@ -17,7 +17,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $Package = "@yukino.js/yukino"
-$NodeRequirement = "22.19+ (23.x requires 23.5+)"
+$NodeRequirement = "22.19+ on the 22.x line or 24+"
 
 function Write-Info([string]$Message) { Write-Host "[info]  $Message" -ForegroundColor Cyan }
 function Write-WarnMsg([string]$Message) { Write-Host "[warn]  $Message" -ForegroundColor Yellow }
@@ -101,7 +101,7 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
 }
 
 $NodeVersion = & node -p "process.versions.node"
-$SupportsRuntime = & node -p '(() => { const [major,minor]=process.versions.node.split(".").map(Number); return (major > 22 || (major === 22 && minor >= 19)) && typeof require("node:module").registerHooks === "function"; })()'
+$SupportsRuntime = & node -p '(() => { const [major,minor]=process.versions.node.split(".").map(Number); return (major >= 24 || (major === 22 && minor >= 19)) && typeof require("node:module").registerHooks === "function"; })()'
 if ($SupportsRuntime -ne "true") {
 	Stop-Installer "Node.js $NodeVersion detected, need $NodeRequirement. Please upgrade."
 }

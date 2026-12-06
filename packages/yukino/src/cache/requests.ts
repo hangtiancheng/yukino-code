@@ -1,3 +1,4 @@
+import { snapshotPrice, type PriceSnapshot } from "@/cache/pricing.js";
 import {
   snapshotWarmingRequest,
   type WarmingRequest,
@@ -8,15 +9,14 @@ import {
   type ThinkingLevel,
 } from "@/config/provider-config.js";
 import type { ConversationManager } from "@/conversation/index.js";
+import type { LLMClient, LLMStreamOptions } from "@/llm/client.js";
+import type { StreamEvent, UsageInfo } from "@/llm/events.js";
+import { UsageSnapshotSchema } from "@/llm/usage.js";
 import {
   bindExecutionContext,
   getExecutionContext,
   type ExecutionContext,
-} from "@/cost/context.js";
-import { snapshotPrice, type PriceSnapshot } from "@/cost/pricing.js";
-import { UsageSnapshotSchema, type Money } from "@/cost/types.js";
-import type { LLMClient, LLMStreamOptions } from "@/llm/client.js";
-import type { StreamEvent, UsageInfo } from "@/llm/events.js";
+} from "@/runtime/context.js";
 import { assertBoundedJson } from "@/session/records.js";
 import { registerLlmClient } from "@/telemetry/instrumentation.js";
 import type { ProviderToolSchema } from "@/tools/types.js";
@@ -27,7 +27,6 @@ export interface MainRequestSnapshot extends WarmingRequest {
   completedAt?: number;
   usage?: UsageInfo;
   usageComplete: boolean;
-  providerAmount?: Money;
   price: PriceSnapshot | null;
   thinking?: ThinkingLevel;
 }
@@ -59,10 +58,6 @@ export class SessionRequestTracker {
   readonly client: LLMClient;
   private latest?: MainRequestSnapshot;
   private observation?: RequestObservation;
-  private observationSource?: {
-    context: ExecutionContext;
-    previousAttempts: Set<string>;
-  };
   private handlers?: RequestHandlers;
   private generation = 0;
   private sequence = 0;
@@ -87,9 +82,6 @@ export class SessionRequestTracker {
       {
         get protocol() {
           return options.provider.protocol;
-        },
-        get observesRequests() {
-          return client.observesRequests;
         },
         get supportsCacheWarming() {
           return client.supportsCacheWarming;
@@ -189,19 +181,6 @@ export class SessionRequestTracker {
         usageComplete: false,
       };
       this.observation = observation;
-      this.observationSource = {
-        context,
-        previousAttempts: new Set(
-          context.ledger
-            .getEntries({
-              sessionId: context.sessionId,
-              runId: context.runId,
-              purpose: "main",
-              agentId: "main",
-            })
-            .map((entry) => entry.attemptId),
-        ),
-      };
       try {
         const replay = snapshotWarmingRequest(
           conversation,
@@ -252,12 +231,8 @@ export class SessionRequestTracker {
         }
         if (event.type === "stream_end" && request) {
           try {
-            assertBoundedJson({
-              usage: event.usage,
-              providerAmount: event.providerAmount,
-            });
+            assertBoundedJson(event.usage);
             request.usage = structuredClone(event.usage);
-            request.providerAmount = structuredClone(event.providerAmount);
             request.usageComplete = event.usageComplete ?? true;
             request.completedAt = now();
           } catch {
@@ -287,24 +262,6 @@ export class SessionRequestTracker {
   }
   getObservation(): RequestObservation | undefined {
     const observation = this.observation;
-    const source = this.observationSource;
-    if (observation && source && !observation.usageComplete) {
-      const { context, previousAttempts } = source;
-      const entry = context.ledger
-        .getEntries({
-          sessionId: context.sessionId,
-          runId: context.runId,
-          purpose: "main",
-          agentId: "main",
-        })
-        .filter((attempt) => !previousAttempts.has(attempt.attemptId))
-        .at(-1);
-      if (entry?.usage) {
-        observation.usage = entry.usage;
-        observation.usageComplete = entry.usageComplete;
-        observation.observedAt = entry.endedAt ?? observation.observedAt;
-      }
-    }
     return observation ? structuredClone(observation) : undefined;
   }
   getLatest(): MainRequestSnapshot | undefined {

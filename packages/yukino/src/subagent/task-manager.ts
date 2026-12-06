@@ -1,6 +1,9 @@
-import { getExecutionContext, type ExecutionContext } from "@/cost/context.js";
-import type { ExecutionLedger } from "@/cost/ledger.js";
 import { createChildLogger } from "@/logger/index.js";
+import {
+  getExecutionContext,
+  type ExecutionContext,
+  type ExecutionScope,
+} from "@/runtime/context.js";
 import {
   acquireSessionRunLease,
   type SessionStorageTarget,
@@ -25,50 +28,50 @@ import { asErrorString } from "@/utils/index.js";
 const log = createChildLogger({ module: "tasks" });
 
 const storageTargets = new WeakMap<
-  ExecutionLedger,
+  ExecutionScope,
   SessionStorageTarget | null
 >();
 const sessionTargets = new WeakMap<
-  ExecutionLedger,
+  ExecutionScope,
   Map<string, SessionStorageTarget | null>
 >();
 
 export function registerSessionStorageTarget(
-  ledger: ExecutionLedger,
+  scope: ExecutionScope,
   target: SessionStorageTarget | null,
   ownerSessionId?: string,
 ): void {
   if (ownerSessionId) {
     const owners =
-      sessionTargets.get(ledger) ??
+      sessionTargets.get(scope) ??
       new Map<string, SessionStorageTarget | null>();
     owners.set(ownerSessionId, target ? Object.freeze({ ...target }) : null);
-    sessionTargets.set(ledger, owners);
+    sessionTargets.set(scope, owners);
     return;
   }
-  if (!storageTargets.has(ledger)) {
-    storageTargets.set(ledger, target ? Object.freeze({ ...target }) : null);
+  if (!storageTargets.has(scope)) {
+    storageTargets.set(scope, target ? Object.freeze({ ...target }) : null);
   }
 }
 
 export function hasEphemeralSessionStorage(context: ExecutionContext): boolean {
-  const owners = sessionTargets.get(context.ledger);
+  const owners = sessionTargets.get(context.scope);
   if (owners?.has(context.agentId)) {
     return owners.get(context.agentId) === null;
   }
-  return storageTargets.get(context.ledger) === null;
+  return storageTargets.get(context.scope) === null;
 }
 
 export function resolveSessionStorageTarget(
   target: { cwd: string; sessionId?: string },
   context: ExecutionContext | undefined = getExecutionContext(),
 ): SessionStorageTarget | undefined {
-  const owners = context ? sessionTargets.get(context.ledger) : undefined;
+  const owners = context ? sessionTargets.get(context.scope) : undefined;
   if (target.sessionId && owners?.has(target.sessionId)) {
     return owners.get(target.sessionId) ?? undefined;
   }
-  if (context && storageTargets.has(context.ledger)) {
-    return storageTargets.get(context.ledger) ?? undefined;
+  if (context && storageTargets.has(context.scope)) {
+    return storageTargets.get(context.scope) ?? undefined;
   }
   if (context && context.sessionId !== target.sessionId) {
     throw new Error("Root session storage target is required");
@@ -85,11 +88,11 @@ export function registeredSessionStorageTarget(
   if (!context) {
     return undefined;
   }
-  const owners = sessionTargets.get(context.ledger);
+  const owners = sessionTargets.get(context.scope);
   if (target.sessionId && owners?.has(target.sessionId)) {
     return owners.get(target.sessionId) ?? undefined;
   }
-  return storageTargets.get(context.ledger) ?? undefined;
+  return storageTargets.get(context.scope) ?? undefined;
 }
 
 let nextTaskId = 1;
@@ -112,7 +115,7 @@ export interface AgentTask {
   status: AgentTaskStatus;
   output: string;
   error?: string;
-  transcriptPath?: string;
+  transcriptId?: string;
   startedAt: number;
   completedAt?: number;
   cancel: () => void;
@@ -121,7 +124,7 @@ export interface AgentTask {
 
 interface CreateTaskOptions {
   context?: { cwd: string; sessionId?: string };
-  transcriptPath?: string;
+  transcriptId?: string;
   originToolCallId?: string;
   /** ID prefix; defaults to "agent" (background subagents). Bash background tasks use "bash"; PowerShell background tasks use "ps". */
   idPrefix?: string;
@@ -254,7 +257,7 @@ export class TaskManager {
       status: "running",
       output: "",
       startedAt: Date.now(),
-      transcriptPath: options.transcriptPath,
+      transcriptId: options.transcriptId,
       cancel,
       done: Promise.resolve(),
     };

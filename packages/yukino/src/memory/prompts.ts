@@ -1,4 +1,8 @@
-import { MAX_ENTRYPOINT_LINES, MEMORY_INDEX_NAME } from "@/memory/constants.js";
+import {
+  MAX_ENTRYPOINT_LINES,
+  MEMORY_INDEX_NAME,
+  SEARCH_TRANSCRIPTS_TOOL,
+} from "@/memory/constants.js";
 import type { MemoryHeader } from "@/memory/manager.js";
 import { memoryAgeDays } from "@/memory/memory-age.js";
 
@@ -38,7 +42,6 @@ export const RELEVANT_MEMORIES_PREAMBLE =
 export function buildConsolidationPrompt(
   memDir: string,
   userMemDir: string,
-  transcriptDir: string,
   sessionIDs: string[],
 ): string {
   const lines: string[] = [
@@ -48,7 +51,6 @@ export function buildConsolidationPrompt(
     "## Input",
     `Project memory directory: ${memDir}`,
     `User memory directory: ${userMemDir}`,
-    `Session transcripts: ${transcriptDir} (large JSONL; search narrowly, not whole-file reads)`,
     "",
     "## Constraints",
     "Use Glob, Grep, and ReadFile to inspect evidence. WriteFile/EditFile may change only Markdown files in the memory directories. Read existing files before changing them. Shell execution is unavailable.",
@@ -58,7 +60,7 @@ export function buildConsolidationPrompt(
     "Glob each memory directory; read MEMORY.md and relevant topic files to avoid duplicates.",
     "",
     "## Phase 2: Gather",
-    "Check suspected drift against current evidence. Search transcripts for specific missing context; do not exhaustively read them.",
+    `Check suspected drift against current evidence. Use ${SEARCH_TRANSCRIPTS_TOOL} to look up specific passages in the listed sessions.`,
     "",
     "## Phase 3: Consolidate",
     "Merge related facts into topic files with YAML frontmatter: name, description, metadata.type (user, feedback, project, or reference), then a Markdown body. Keep user/feedback in user memory and project/reference in project memory. Correct disproved claims at the source; age alone does not disprove a memory.",
@@ -165,3 +167,6 @@ export function memoryFreshnessText(mtimeMs: number): string {
   }
   return `Saved ${String(d)} days ago; not live state. Code behavior and file:line citations may be stale. Verify against current code before asserting facts.`;
 }
+
+export const SEARCH_TRANSCRIPTS_DESCRIPTION =
+  "Find a literal phrase in one of the listed sessions. Returns short excerpts with entry IDs and roles.";

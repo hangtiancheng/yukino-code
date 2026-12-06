@@ -18,15 +18,9 @@ import {
   type ThinkingLevel,
 } from "@/config/provider-config.js";
 import { ConversationManager, type Message } from "@/conversation/index.js";
-import { withExecutionContext } from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
-import { observeRequests } from "@/cost/requests.js";
-import {
-  measureClient,
-  type LLMClient,
-  type LLMStreamOptions,
-} from "@/llm/client.js";
+import { type LLMClient, type LLMStreamOptions } from "@/llm/client.js";
 import type { StreamEvent } from "@/llm/events.js";
+import { withExecutionContext } from "@/runtime/context.js";
 import type { AgentSession } from "@/sdk/agent-session.js";
 import * as sdkFactory from "@/sdk/factory.js";
 import { createAgentSession, type SessionEnvironment } from "@/sdk/factory.js";
@@ -164,13 +158,9 @@ function tracked(client: LLMClient, config = provider()) {
   const clock = new FakeClock();
   const conv = new ConversationManager();
   conv.addUserMessage("first");
-  const ledger = createCostLedger({
-    sessionId: "session",
-    clock: () => clock.now(),
-    persist: false,
-  });
+  const scope = { sessionId: "session" };
   const tracker = new SessionRequestTracker({
-    client: measureClient(client, config),
+    client: client,
     provider: config,
     conversation: conv,
     sessionId: "session",
@@ -186,7 +176,7 @@ function tracked(client: LLMClient, config = provider()) {
       runId: "wrong-static-parent",
       purpose: "main",
       agentId: "main",
-      ledger,
+      scope,
     },
   });
   tracker.setHandlers({
@@ -208,7 +198,7 @@ function tracked(client: LLMClient, config = provider()) {
         runId,
         agentId: purpose === "subagent" ? "child" : "main",
         purpose,
-        ledger,
+        scope,
       },
       () => collect(tracker.client.stream(conv, [], undefined, options)),
     );
@@ -219,7 +209,7 @@ function tracked(client: LLMClient, config = provider()) {
     }
     return request;
   };
-  return { tracker, scheduler, clock, conv, ledger, run, latest };
+  return { tracker, scheduler, clock, conv, scope, run, latest };
 }
 interface Call {
   messages: Message[];
@@ -323,7 +313,6 @@ describe("true SDK request replay", () => {
     expect(calls).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(10);
     expect(calls.filter((options) => options.warming)).toHaveLength(1);
-    expect(session.getStats().attempts).toBe(3);
     const runtimeDispose = vi.spyOn(first.runtime, "dispose");
     const trackerDispose = vi.spyOn(first.requests, "dispose");
     await session.newSession();
@@ -350,7 +339,6 @@ describe("true SDK request replay", () => {
     await session.prompt("rebuilt");
     await vi.advanceTimersByTimeAsync(10);
     expect(calls.filter((options) => options.warming)).toHaveLength(2);
-    const beforeRollback = session.getCostEntries();
     const secondDispose = vi.spyOn(second.runtime, "dispose");
     const secondTrackerDispose = vi.spyOn(second.requests, "dispose");
     await expect(
@@ -367,15 +355,13 @@ describe("true SDK request replay", () => {
     );
     expect(environments).toHaveLength(3);
     expect(handlers).toHaveBeenCalledTimes(3);
-    expect(session.getCostEntries()).toEqual(beforeRollback);
     await session.prompt("rollback continued");
     await vi.advanceTimersByTimeAsync(10);
     expect(calls.filter((options) => options.warming)).toHaveLength(3);
-    expect(session.getStats().attempts).toBe(beforeRollback.length + 2);
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("returns credential-free status snapshots while preserving ledger-backed stats", async () => {
+  it("returns credential-free status snapshots with token observations", async () => {
     const secret = "sdk-private-status-token";
     const config = provider("off");
     config.api_key = secret;
@@ -391,7 +377,7 @@ describe("true SDK request replay", () => {
     };
     const session = await sdk(client, config);
     expect(session.getStatus().request).toBeNull();
-    const result = await session.prompt(`private prompt ${secret}`);
+    await session.prompt(`private prompt ${secret}`);
     const status = session.getStatus();
     expect(status).toMatchObject({
       sessionId: session.sessionId,
@@ -401,29 +387,14 @@ describe("true SDK request replay", () => {
         cachePrefixTokens: 1000,
         contextTokens: 1008,
       },
-      run: {
-        runId: result.runId,
-        active: false,
-        cost: session.getStats({
-          runId: result.runId,
-          includeDescendants: true,
-        }),
-      },
-      session: { sessionId: session.sessionId, cost: session.getStats() },
-      history: [],
       cache: { warmingMode: "off" },
     });
     expect(JSON.stringify(status)).not.toContain(secret);
     expect(status.cache.warming).not.toHaveProperty("identity");
-    expect(session.getCostEntries()[0].provider.endpoint).toContain(secret);
     if (status.request?.usage) {
       status.request.usage.inputTokens = 999;
     }
-    if (status.session) {
-      status.session.cost.attempts = 999;
-    }
     expect(session.getStatus().request?.usage?.inputTokens).toBe(7);
-    expect(session.getStats().attempts).toBe(1);
     session.resumeWarming();
     expect(session.getStatus().cache.warmingMode).toBe("off");
   });
@@ -480,7 +451,6 @@ describe("true SDK request replay", () => {
     );
     expect(warm.tools).toEqual(calls[2].tools);
     const originalOptions = { ...calls[2].options };
-    delete originalOptions.attemptObserver;
     expect(warm.options).toMatchObject({
       ...originalOptions,
       systemPrompt: "actual system",
@@ -488,17 +458,12 @@ describe("true SDK request replay", () => {
       maxRetries: 0,
       warming: true,
     });
-    expect(warm.options?.attemptObserver).not.toBe(
-      calls[2].options?.attemptObserver,
-    );
+
     expect(warm.options?.cacheScope).toEqual(calls[2].options?.cacheScope);
     expect(session.getWarmingState().decision?.warmCost).toBeCloseTo(
       (105 * 0.1 + 2) / 1_000_000,
     );
-    expect(session.getCostEntries({ purpose: "main" })).toHaveLength(3);
-    expect(
-      session.getCostEntries({ purpose: "cache_warming" })[0],
-    ).toMatchObject({ parentRunId: result.runId, usage: { outputTokens: 1 } });
+
     expect(session.getMessages().at(-1)?.content).toBe("reply 3");
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -815,9 +780,7 @@ describe("session-local request tracking and scheduler clock", () => {
       },
     };
     const originalStream = Object.getOwnPropertyDescriptor(client, "stream");
-    const { run, latest, tracker, scheduler, clock, conv, ledger } =
-      tracked(client);
-    const observer = { start: vi.fn(), snapshot: vi.fn(), complete: vi.fn() };
+    const { run, latest, tracker, scheduler, clock, conv } = tracked(client);
     const main = run("actual-parent", "main", {
       systemPrompt: "request system",
       cacheMode: "long",
@@ -827,7 +790,6 @@ describe("session-local request tracking and scheduler clock", () => {
       maxOutputTokens: 300,
       answerReserveTokens: 70,
       maxRetries: 2,
-      attemptObserver: observer,
     });
     await started.promise;
     await clock.advance(7);
@@ -840,7 +802,7 @@ describe("session-local request tracking and scheduler clock", () => {
       usage: { inputTokens: 4, cacheReadInputTokens: 500 },
       price: provider().price,
     });
-    expect(request.options).not.toHaveProperty("attemptObserver");
+
     conv.addAssistantFull("reply must not be replayed", [], []);
     expect(scheduler.schedule(candidate(request)).allowed).toBe(true);
     await clock.advance(10);
@@ -851,14 +813,12 @@ describe("session-local request tracking and scheduler clock", () => {
       maxRetries: 0,
       warming: true,
     });
-    expect(calls[1].options?.attemptObserver).not.toBe(observer);
+
     expect(Object.getOwnPropertyDescriptor(client, "stream")).toEqual(
       originalStream,
     );
     expect(tracker.getLatest()).toBe(request);
-    expect(ledger.getEntries({ purpose: "cache_warming" })[0]).toMatchObject({
-      parentRunId: "actual-parent",
-    });
+
     await scheduler.dispose();
   });
 
@@ -882,14 +842,13 @@ describe("session-local request tracking and scheduler clock", () => {
     await scheduler.dispose();
   });
 
-  it("forwards native observation and controls without double ledger entries", async () => {
+  it("forwards provider controls", async () => {
     const config = provider();
     let thinking: ThinkingLevel = "low";
     const setSystemPrompt = vi.fn(),
       setMaxOutputTokens = vi.fn();
     const native: LLMClient = {
       protocol: "anthropic",
-      observesRequests: true,
       supportsCacheWarming: true,
       setSystemPrompt,
       setThinkingLevel: (level) => {
@@ -900,22 +859,13 @@ describe("session-local request tracking and scheduler clock", () => {
       getSupportedThinkingLevels: () => ["off", "low"],
       setMaxOutputTokens,
       getOutputBudget: () => ({ maxOutputTokens: 300, thinkingTokens: 100 }),
-      stream: (_conv, _tools, signal, options) =>
-        observeRequests(
-          config,
-          async function* (attempt) {
-            await Promise.resolve();
-            attempt.start();
-            yield end();
-          },
-          signal,
-          options,
-        ),
+      async *stream() {
+        await Promise.resolve();
+        yield end();
+      },
     };
-    const { run, tracker, ledger, scheduler } = tracked(native, config);
+    const { run, tracker, scheduler } = tracked(native, config);
     await run("native");
-    expect(ledger.getEntries()).toHaveLength(1);
-    expect(tracker.client.observesRequests).toBe(true);
     expect(tracker.client.protocol).toBe("anthropic");
     expect(tracker.client.getOutputBudget?.()).toEqual({
       maxOutputTokens: 300,

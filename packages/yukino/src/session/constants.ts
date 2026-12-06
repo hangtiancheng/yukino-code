@@ -24,9 +24,6 @@ export const BRANCH_SUMMARY_TOO_LARGE =
 export const UNKNOWN_SESSION_ENTRY = "Unknown session entry.";
 export const SESSION_FORMAT = "yukino-session-tree";
 export const SESSION_VERSION = 1;
-export const SESSION_APPEND_ROLLBACK_ERROR =
-  "Could not restore the session transcript after a failed append";
-export const SESSION_FILE_EXTENSION = ".jsonl";
 export const FIRST_MESSAGE_PREVIEW_CHARS = 100;
 export const INPUT_SESSION_MISMATCH =
   "User input does not belong to this project and session.";
@@ -50,6 +47,7 @@ export const UNOWNED_ARTIFACT =
 export const UNSAFE_ARTIFACT_LINK =
   "Export refuses symlink or hardlink artifacts.";
 export const MAX_SESSION_BYTES = 64 * 1024 * 1024;
+export const MAX_SESSION_DATABASE_BYTES = 2 * MAX_SESSION_BYTES;
 export const MAX_SESSION_RECORDS = 50_000;
 export const MAX_SESSION_DEPTH = 4096;
 export const MAX_JSON_DEPTH = 64;

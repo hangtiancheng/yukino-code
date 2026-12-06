@@ -169,7 +169,6 @@ const commandArgs = {
     command: text.min(1),
     excludeFromContext: z.boolean().default(false),
   }),
-  get_stats: empty,
   get_retry_state: empty,
   get_code_mode: empty,
   stop_code_mode: empty,

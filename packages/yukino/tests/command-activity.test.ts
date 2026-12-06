@@ -2,11 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createDefaultRegistry, resolve } from "@/commands/commands.js";
 import { CommandUsageTracker } from "@/commands/usage-tracker.js";
-import {
-  compactActivity,
-  getCommandUsage,
-  recordInput,
-} from "@/history/index.js";
+import { getCommandUsage, recordInput } from "@/history/index.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -24,7 +20,7 @@ describe("command activity", () => {
     expect(resolve("/unknown", registry)?.command).toBeUndefined();
   });
 
-  it("keeps usage frequency and recency scores after checkpointing", () => {
+  it("keeps usage frequency and recency scores in a fresh tracker", () => {
     let now = 1_000_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
     const record = (commandName: string | null) =>
@@ -43,7 +39,6 @@ describe("command activity", () => {
     const tracker = new CommandUsageTracker();
     expect(getCommandUsage().help.usageCount).toBe(2);
     expect(tracker.getRecentlyUsed()).toEqual(["status", "help"]);
-    compactActivity();
     expect(new CommandUsageTracker().getRecentlyUsed()).toEqual([
       "status",
       "help",

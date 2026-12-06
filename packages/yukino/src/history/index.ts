@@ -1,25 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, statSync, ftruncateSync, closeSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
+import { lte, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import {
-  ACTIVITY_FILE_NAME,
-  COMPACT_AFTER_RECORDS,
-  MAX_HISTORY_ENTRIES,
-  INVALID_PROJECT_MESSAGE,
-} from "@/history/constants.js";
-import { createChildLogger } from "@/logger/index.js";
-import { getYukinoDir, projectKey, yukinoPath } from "@/storage/index.js";
-import { writePrivateFileAtomicallySync } from "@/storage/private.js";
-import {
-  mkdirPrivateSync,
-  readPrivateFileSync,
-  appendPrivateFileSync,
-  openPrivateFileSync,
-} from "@/storage/private.js";
-import { withFileSyncLock } from "@/teams/file-lock.js";
+import { MAX_HISTORY_ENTRIES } from "@/history/constants.js";
+import { projectKey } from "@/storage/index.js";
+import { commandUsage, inputs, projects } from "@/storage/schema.js";
+import { withYukinoDatabase, type SqliteDatabase } from "@/storage/sqlite.js";
 import { canonicalPath } from "@/utils/paths.js";
 
 export * from "@/history/constants.js";
@@ -59,194 +47,34 @@ const CommandUsageSchema = z.strictObject({
   lastUsedAt: TimestampSchema,
 });
 export type CommandUsage = z.infer<typeof CommandUsageSchema>;
-const ActivityStateSchema = z.object({
-  projects: z.record(z.string(), ProjectInfoSchema),
-  inputs: z.array(InputEntrySchema).max(MAX_HISTORY_ENTRIES),
-  commandUsage: z.record(z.string(), CommandUsageSchema),
-});
-type ActivityState = z.infer<typeof ActivityStateSchema>;
-const ActivityRecordSchema = z.discriminatedUnion("type", [
-  ProjectInfoSchema.extend({ type: z.literal("project") }),
-  InputEntrySchema,
-  ActivityStateSchema.extend({ type: z.literal("checkpoint") }),
-]);
-type ActivityRecord = z.infer<typeof ActivityRecordSchema>;
-interface LoadedActivity {
-  signature: string;
-  state: ActivityState;
-  recordCount: number;
-  completeBytes: number;
+function activityStore<T>(
+  operation: (database: SqliteDatabase) => T,
+  create = false,
+): T | undefined {
+  return withYukinoDatabase(operation, create);
 }
-const log = createChildLogger({ module: "history" });
-const cachedActivity = new Map<string, LoadedActivity>();
 
-function emptyState(): ActivityState {
-  return { projects: {}, inputs: [], commandUsage: {} };
+function updateActivity(operation: (database: SqliteDatabase) => void): void {
+  activityStore((database) => {
+    database.transaction(operation, { behavior: "immediate" });
+  }, true);
 }
-function signature(filePath: string): string {
-  const stat = statSync(filePath);
-  return `${String(stat.ino)}:${String(stat.size)}:${String(stat.mtimeMs)}:${String(stat.ctimeMs)}`;
+
+function insertProject(database: SqliteDatabase, cwd: string): void {
+  database
+    .insert(projects)
+    .values({ projectKey: projectKey(cwd), cwd, createdAt: Date.now() })
+    .onConflictDoNothing({ target: projects.projectKey })
+    .run();
 }
-function applyRecord(
-  state: ActivityState,
-  record: ActivityRecord,
-): ActivityState {
-  if (record.type === "checkpoint") {
-    const projects: Record<string, ProjectInfo> = {};
-    for (const [key, project] of Object.entries(record.projects)) {
-      try {
-        if (key !== project.projectKey || projectKey(project.cwd) !== key) {
-          throw new Error(INVALID_PROJECT_MESSAGE);
-        }
-        projects[key] = project;
-      } catch (err) {
-        log.error({ err }, "parse activity project failed");
-      }
-    }
-    return {
-      projects,
-      inputs: record.inputs,
-      commandUsage: { ...record.commandUsage },
-    };
-  }
-  if (record.type === "project") {
-    if (projectKey(record.cwd) !== record.projectKey) {
-      throw new Error(INVALID_PROJECT_MESSAGE);
-    }
-    const { type: _type, ...project } = record;
-    state.projects[record.projectKey] ??= project;
-    return state;
-  }
-  state.inputs.push(record);
-  if (state.inputs.length > MAX_HISTORY_ENTRIES) {
-    state.inputs.splice(0, state.inputs.length - MAX_HISTORY_ENTRIES);
-  }
-  if (record.commandName !== null) {
-    const entry = Object.hasOwn(state.commandUsage, record.commandName)
-      ? state.commandUsage[record.commandName]
-      : undefined;
-    state.commandUsage = {
-      ...state.commandUsage,
-      [record.commandName]: {
-        usageCount: (entry?.usageCount ?? 0) + 1,
-        lastUsedAt: Math.max(entry?.lastUsedAt ?? 0, record.timestamp),
-      },
-    };
-  }
-  return state;
-}
-function readActivity(filePath: string): LoadedActivity {
-  if (!existsSync(filePath)) {
-    return {
-      signature: "",
-      state: emptyState(),
-      recordCount: 0,
-      completeBytes: 0,
-    };
-  }
-  const currentSignature = signature(filePath);
-  const cached = cachedActivity.get(filePath);
-  if (cached?.signature === currentSignature) {
-    return cached;
-  }
-  const content = readPrivateFileSync(filePath);
-  const completeBytes = content.lastIndexOf(10) + 1;
-  let state = emptyState();
-  let recordCount = 0;
-  for (const line of content
-    .subarray(0, completeBytes)
-    .toString("utf8")
-    .split("\n")) {
-    if (!line.trim()) {
-      continue;
-    }
-    recordCount++;
-    try {
-      const raw: unknown = JSON.parse(line);
-      state = applyRecord(state, ActivityRecordSchema.parse(raw));
-    } catch (err) {
-      log.error({ err }, "parse activity record failed");
-    }
-  }
-  const loaded = {
-    signature: signature(filePath),
-    state,
-    recordCount,
-    completeBytes,
-  };
-  cachedActivity.set(filePath, loaded);
-  return loaded;
-}
-function writeCheckpoint(filePath: string, loaded: LoadedActivity): void {
-  writePrivateFileAtomicallySync(
-    filePath,
-    JSON.stringify({ type: "checkpoint", ...loaded.state }) + "\n",
-  );
-  loaded.recordCount = 1;
-  loaded.completeBytes = statSync(filePath).size;
-}
-function updateActivity(
-  buildRecords: (state: ActivityState) => ActivityRecord[],
-  compact = false,
-): void {
-  mkdirPrivateSync(getYukinoDir());
-  const filePath = yukinoPath(ACTIVITY_FILE_NAME);
-  withFileSyncLock(filePath, () => {
-    try {
-      const loaded = readActivity(filePath);
-      const records = buildRecords(loaded.state);
-      if (
-        existsSync(filePath) &&
-        statSync(filePath).size !== loaded.completeBytes
-      ) {
-        const fd = openPrivateFileSync(filePath, "a");
-        try {
-          ftruncateSync(fd, loaded.completeBytes);
-        } finally {
-          closeSync(fd);
-        }
-      }
-      if (records.length > 0) {
-        const content = records
-          .map((record) => JSON.stringify(record) + "\n")
-          .join("");
-        appendPrivateFileSync(filePath, content);
-        for (const record of records) {
-          loaded.state = applyRecord(loaded.state, record);
-        }
-        loaded.recordCount += records.length;
-        loaded.completeBytes += Buffer.byteLength(content);
-      }
-      if (compact || loaded.recordCount >= COMPACT_AFTER_RECORDS) {
-        try {
-          writeCheckpoint(filePath, loaded);
-        } catch (err) {
-          if (records.length === 0) {
-            throw err;
-          }
-          log.error({ err }, "compact activity failed");
-        }
-      }
-      if (existsSync(filePath)) {
-        loaded.signature = signature(filePath);
-        cachedActivity.set(filePath, loaded);
-      }
-    } catch (error) {
-      cachedActivity.delete(filePath);
-      throw error;
-    }
-  });
-}
-function projectRecords(cwd: string, state: ActivityState): ActivityRecord[] {
-  const key = projectKey(cwd);
-  return state.projects[key]
-    ? []
-    : [{ type: "project", cwd, projectKey: key, createdAt: Date.now() }];
-}
+
 export function registerProject(cwd: string): void {
   const canonical = canonicalPath(cwd);
-  updateActivity((state) => projectRecords(canonical, state));
+  updateActivity((database) => {
+    insertProject(database, canonical);
+  });
 }
+
 export function recordInput(options: InputOptions): InputEntry {
   const input = InputEntrySchema.parse({
     ...options,
@@ -256,18 +84,52 @@ export function recordInput(options: InputOptions): InputEntry {
     cwd: canonicalPath(options.cwd),
     commandName: options.commandName ?? null,
   });
-  updateActivity((state) => [...projectRecords(input.cwd, state), input]);
-  return { ...input };
+  updateActivity((database) => {
+    insertProject(database, input.cwd);
+    const { type: _type, ...values } = input;
+    const row = database
+      .insert(inputs)
+      .values(values)
+      .returning({ seq: inputs.seq })
+      .get();
+    database
+      .delete(inputs)
+      .where(lte(inputs.seq, row.seq - MAX_HISTORY_ENTRIES))
+      .run();
+    if (input.commandName !== null) {
+      database
+        .insert(commandUsage)
+        .values({
+          name: input.commandName,
+          usageCount: 1,
+          lastUsedAt: input.timestamp,
+        })
+        .onConflictDoUpdate({
+          target: commandUsage.name,
+          set: {
+            usageCount: sql`${commandUsage.usageCount} + 1`,
+            lastUsedAt: sql`max(${commandUsage.lastUsedAt}, ${input.timestamp})`,
+          },
+        })
+        .run();
+    }
+  });
+  return input;
 }
-function query<T>(read: (state: ActivityState) => T): T {
-  const filePath = yukinoPath(ACTIVITY_FILE_NAME);
-  if (!existsSync(filePath)) {
-    return read(emptyState());
-  }
-  return withFileSyncLock(filePath, () => read(readActivity(filePath).state));
-}
+
 export function loadInputs(): InputEntry[] {
-  return query((state) => state.inputs.map((input) => ({ ...input })));
+  return (
+    activityStore((database) =>
+      database
+        .select()
+        .from(inputs)
+        .orderBy(inputs.seq)
+        .all()
+        .map(({ seq: _seq, ...row }) =>
+          InputEntrySchema.parse({ type: "input", ...row }),
+        ),
+    ) ?? []
+  );
 }
 export function loadInputTexts(): string[] {
   return loadInputs()
@@ -275,22 +137,30 @@ export function loadInputTexts(): string[] {
     .filter((text, index, texts) => index === 0 || text !== texts[index - 1]);
 }
 export function getCommandUsage(): Record<string, CommandUsage> {
-  return query((state) =>
-    Object.fromEntries(
-      Object.entries(state.commandUsage).map(([name, usage]) => [
-        name,
-        { ...usage },
-      ]),
-    ),
+  return (
+    activityStore((database) =>
+      Object.fromEntries(
+        database
+          .select()
+          .from(commandUsage)
+          .all()
+          .map(({ name, ...usage }) => [
+            z.string().parse(name),
+            CommandUsageSchema.parse(usage),
+          ]),
+      ),
+    ) ?? {}
   );
 }
 export function listProjects(): ProjectInfo[] {
-  return query((state) =>
-    Object.values(state.projects)
-      .map((project) => ({ ...project }))
-      .sort((a, b) => a.projectKey.localeCompare(b.projectKey)),
+  return (
+    activityStore((database) =>
+      database
+        .select()
+        .from(projects)
+        .orderBy(projects.projectKey)
+        .all()
+        .map((row) => ProjectInfoSchema.parse(row)),
+    ) ?? []
   );
-}
-export function compactActivity(): void {
-  updateActivity(() => [], true);
 }

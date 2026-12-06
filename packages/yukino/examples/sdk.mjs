@@ -87,7 +87,7 @@ try {
       status: "ok",
       calls,
       events: events.length,
-      attempts: session.getStats().attempts,
+      usage: session.getStatus().request?.usage,
     }) + "\n",
   );
 } finally {

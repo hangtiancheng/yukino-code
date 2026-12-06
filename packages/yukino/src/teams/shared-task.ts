@@ -1,19 +1,14 @@
-import { existsSync } from "node:fs";
-import { dirname } from "node:path";
-
+import { eq } from "drizzle-orm";
 import z, { parse } from "zod";
 
 import { createChildLogger } from "@/logger/index.js";
-import { writePrivateFileAtomicallySync } from "@/storage/private.js";
-import {
-  readPrivateFileSync as readFileSync,
-  mkdirPrivateSync as mkdirSync,
-} from "@/storage/private.js";
+import { sharedTaskBoard } from "@/storage/schema.js";
+import type { SqliteDatabase } from "@/storage/sqlite.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import {
   SHARED_TASK_INVALID_ID_COUNTER_ERROR,
   SHARED_TASK_UNREADABLE_ERROR,
 } from "@/teams/constants.js";
-import { withFileSyncLock } from "@/teams/file-lock.js";
 import { validateTaskDependencies } from "@/todo/dependencies.js";
 import type { Task } from "@/todo/index.js";
 import { StoredTaskSchema, TaskSnapshotSchema } from "@/todo/store.js";
@@ -44,19 +39,12 @@ export interface SharedTodoWriteOptions {
   validateOwner?: (owner: string) => void;
 }
 
-/**
- * Shared task store: persisted as a JSON file (tasks.json), readable and writable by all members of the same team.
- * Every mutation runs under an exclusive file lock (see file-lock.ts) and reloads from disk inside
- * the lock, so cross-process teammates cannot collide on IDs or overwrite each other's changes.
- */
 export class SharedTaskStore {
-  private path: string;
   private nextId = 1;
   private tasks: SharedTask[] = [];
   private listeners = new Set<(tasks: SharedTask[]) => void>();
 
-  constructor(path: string) {
-    this.path = path;
+  constructor(private readonly path: string) {
     this.load();
   }
 
@@ -67,57 +55,68 @@ export class SharedTaskStore {
     };
   }
 
-  private load(): void {
-    if (!existsSync(this.path)) {
-      this.tasks = [];
-      this.nextId = 1;
-      return;
-    }
+  private load(database?: SqliteDatabase): void {
+    const read = (db: SqliteDatabase) =>
+      db
+        .select({ payload: sharedTaskBoard.payload })
+        .from(sharedTaskBoard)
+        .where(eq(sharedTaskBoard.team, this.path))
+        .get()?.payload;
     try {
-      const raw: unknown = JSON.parse(readFileSync(this.path, "utf-8"));
-      const data = parse(StoreDataSchema, raw);
-      const tasks = data.tasks;
-      validateTaskDependencies(tasks);
-      if (tasks.some((task) => Number(task.id) >= data.nextId)) {
+      const payload = database ? read(database) : withYukinoDatabase(read);
+      if (payload === undefined) {
+        this.tasks = [];
+        this.nextId = 1;
+        return;
+      }
+      const data = parse(StoreDataSchema, JSON.parse(payload));
+      validateTaskDependencies(data.tasks);
+      if (data.tasks.some((task) => Number(task.id) >= data.nextId)) {
         throw new Error(SHARED_TASK_INVALID_ID_COUNTER_ERROR);
       }
       this.nextId = data.nextId;
-      this.tasks = tasks;
+      this.tasks = data.tasks;
     } catch (error) {
-      throw new Error(SHARED_TASK_UNREADABLE_ERROR, {
-        cause: error,
-      });
+      throw new Error(SHARED_TASK_UNREADABLE_ERROR, { cause: error });
     }
   }
 
-  private save(): void {
-    mkdirSync(dirname(this.path));
-    const data: StoreData = {
-      nextId: this.nextId,
-      tasks: this.tasks,
-    };
-    writePrivateFileAtomicallySync(this.path, JSON.stringify(data, null, 2));
+  private save(database: SqliteDatabase): void {
+    const data: StoreData = { nextId: this.nextId, tasks: this.tasks };
+    const payload = JSON.stringify(data);
+    database
+      .insert(sharedTaskBoard)
+      .values({ team: this.path, payload })
+      .onConflictDoUpdate({ target: sharedTaskBoard.team, set: { payload } })
+      .run();
   }
 
   private mutate<T>(operation: () => T): T {
-    const result = withFileSyncLock(this.path, () => {
-      this.load();
-      const previousTasks = this.tasks;
-      const previousId = this.nextId;
-      this.tasks = structuredClone(previousTasks);
-      try {
-        const result = operation();
-        if (result !== undefined && result !== false) {
-          validateTaskDependencies(this.tasks);
-          this.save();
-        }
-        return structuredClone(result);
-      } catch (error) {
-        this.tasks = previousTasks;
-        this.nextId = previousId;
-        throw error;
-      }
-    });
+    const { result } = withYukinoDatabase(
+      (database) =>
+        database.transaction(
+          (transaction) => {
+            this.load(transaction);
+            const previousTasks = this.tasks;
+            const previousId = this.nextId;
+            this.tasks = structuredClone(previousTasks);
+            try {
+              const value = operation();
+              if (value !== undefined && value !== false) {
+                validateTaskDependencies(this.tasks);
+                this.save(transaction);
+              }
+              return { result: structuredClone(value) };
+            } catch (error) {
+              this.tasks = previousTasks;
+              this.nextId = previousId;
+              throw error;
+            }
+          },
+          { behavior: "immediate" },
+        ),
+      true,
+    );
     if (result !== undefined && result !== false) {
       for (const listener of this.listeners) {
         try {

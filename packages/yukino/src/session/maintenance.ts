@@ -15,16 +15,14 @@ import {
   resolve,
 } from "node:path";
 
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { COST_DIRECTORY } from "@/cost/constants.js";
-import { LedgerRecordSchema } from "@/cost/types.js";
 import { FILE_HISTORY_DIR_NAME } from "@/file-history/constants.js";
 import {
   MAX_JSON_DEPTH,
   MAX_JSON_REFERENCES,
-  SESSION_FILE_EXTENSION,
-  SESSION_LEASE_SUFFIX,
+  MAX_SESSION_DATABASE_BYTES,
   SESSION_MAINTENANCE_CONFIRMATION,
   SESSION_MAINTENANCE_LIMIT,
   SESSION_MAINTENANCE_MAX_BYTES,
@@ -52,11 +50,11 @@ import {
 } from "@/session/lease.js";
 import type { SessionManager } from "@/session/manager.js";
 import {
-  appendDocumentRecords,
+  extendValidatedSession,
   assertBoundedJson,
   decodeArtifact,
   getSessionArtifactsDir,
-  parseSessionJsonl,
+  readSessionDocument,
   SessionConflictError,
   type SessionDocument,
   type SessionMetadata,
@@ -68,6 +66,14 @@ import {
 } from "@/storage/constants.js";
 import { getYukinoDir } from "@/storage/index.js";
 import { mkdirPrivateSync } from "@/storage/private.js";
+import {
+  backgroundTasks,
+  fileHistory,
+  taskBoard,
+  sessions,
+} from "@/storage/schema.js";
+import { withYukinoDatabase, type SqliteDatabase } from "@/storage/sqlite.js";
+import { TRANSCRIPT_FILENAME } from "@/subagent/constants.js";
 import { SPILL_DIR_NAME } from "@/tool-result/constants.js";
 import { canonicalPath, isPathWithin } from "@/utils/paths.js";
 
@@ -79,6 +85,7 @@ const PlanBodySchema = z.strictObject({
   sessionId: z.string().regex(SESSION_ID_RE),
   revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   operation: z.enum(SESSION_MAINTENANCE_OPERATIONS),
+  transcriptBytes: z.number().int().nonnegative(),
   roots: z
     .array(z.string().min(1))
     .max(SESSION_MAINTENANCE_MAX_FILES)
@@ -145,7 +152,11 @@ function inspectTree(
   path: string,
   inspection: Inspection,
 ): void {
-  const inspected = inspectSessionStoragePath(identity.storageRoot, path);
+  const inspected = inspectSessionStoragePath(
+    identity.storageRoot,
+    path,
+    MAX_SESSION_DATABASE_BYTES,
+  );
   if (!inspected) {
     return;
   }
@@ -170,13 +181,10 @@ function documentAt(
   identity: SessionStorageIdentity,
   path: string,
 ): SessionDocument {
-  const inspected = inspectSessionStoragePath(identity.storageRoot, path);
-  if (!inspected?.bytes) {
+  assertSessionStoragePath(identity.storageRoot, path);
+  const document = readSessionDocument(path);
+  if (!document) {
     throw new Error(SESSION_NOT_FOUND);
-  }
-  const document = parseSessionJsonl(inspected.bytes.toString("utf8"));
-  if (document.header.sessionId !== basename(path, SESSION_FILE_EXTENSION)) {
-    throw new Error(SESSION_MAINTENANCE_UNKNOWN);
   }
   return document;
 }
@@ -256,184 +264,149 @@ function assertKnownOwner(
     return;
   }
   for (const name of readdirSync(owner)) {
-    if (![SPILL_DIR_NAME, FILE_HISTORY_DIR_NAME].includes(name)) {
+    if (name !== SPILL_DIR_NAME && name !== FILE_HISTORY_DIR_NAME) {
       throw new Error(SESSION_MAINTENANCE_UNKNOWN);
     }
-    const child = inspectSessionStoragePath(
-      identity.storageRoot,
-      join(owner, name),
-    );
-    if (child?.fingerprint.kind !== "directory") {
+    assertSessionStoragePath(identity.storageRoot, join(owner, name));
+    if (!lstatSync(join(owner, name)).isDirectory()) {
       throw new Error(SESSION_MAINTENANCE_UNKNOWN);
     }
   }
 }
 
+function artifactStrings(inspection: Inspection): string[] {
+  return stringsIn(
+    [...inspection.contents.values()].map((bytes) => bytes.toString("utf8")),
+  );
+}
+
+function statePayloads(database: SqliteDatabase, sessionId: string): string[] {
+  return database
+    .select({ payload: taskBoard.payload })
+    .from(taskBoard)
+    .where(eq(taskBoard.sessionId, sessionId))
+    .unionAll(
+      database
+        .select({ payload: backgroundTasks.payload })
+        .from(backgroundTasks)
+        .where(eq(backgroundTasks.sessionId, sessionId)),
+    )
+    .unionAll(
+      database
+        .select({ payload: fileHistory.payload })
+        .from(fileHistory)
+        .where(eq(fileHistory.sessionId, sessionId)),
+    )
+    .all()
+    .map(({ payload }) => payload);
+}
+
 function referenceCatalog(
   identity: SessionStorageIdentity,
-  staging?: string,
+  database: SqliteDatabase,
 ): {
   proof: string;
   references: Map<string, string[]>;
 } {
-  const sessions = join(identity.storageRoot, SESSIONS_DIR_NAME);
-  assertSessionStoragePath(identity.storageRoot, sessions);
-  const documents: { path: string; document: SessionDocument }[] = [];
+  const root = join(identity.storageRoot, SESSIONS_DIR_NAME);
+  const artifacts = join(root, ARTIFACTS_DIR_NAME);
+  assertSessionStoragePath(identity.storageRoot, artifacts);
+  const rows = database.select().from(sessions).orderBy(sessions.key).all();
   const inspection: Inspection = { paths: [], contents: new Map(), bytes: 0 };
-  const catalog: string[] = [];
-  for (const key of readdirSync(sessions).sort()) {
-    if (key === ARTIFACTS_DIR_NAME) {
-      continue;
-    }
-    if (!SHA256_RE.test(key)) {
-      throw new Error(SESSION_MAINTENANCE_UNKNOWN);
-    }
-    const directory = join(sessions, key);
-    const directoryInfo = inspectSessionStoragePath(
-      identity.storageRoot,
-      directory,
-    );
-    if (directoryInfo?.fingerprint.kind !== "directory") {
-      throw new Error(SESSION_MAINTENANCE_UNKNOWN);
-    }
-    inspection.paths.push(directoryInfo.fingerprint);
-    const names = readdirSync(directory).sort();
-    for (const name of names) {
-      const path = join(directory, name);
-      if (path === staging) {
-        continue;
-      }
-      if (name.endsWith(SESSION_FILE_EXTENSION)) {
-        catalog.push(path);
-        if (path !== identity.transcriptPath) {
-          inspectTree(identity, path, inspection);
-          const bytes = inspection.contents.get(path);
-          if (!bytes) {
-            throw new Error(SESSION_MAINTENANCE_UNKNOWN);
-          }
-          const document = parseSessionJsonl(bytes.toString("utf8"));
-          if (
-            document.header.sessionId !== basename(path, SESSION_FILE_EXTENSION)
-          ) {
-            throw new Error(SESSION_MAINTENANCE_UNKNOWN);
-          }
-          documents.push({ path, document });
-        }
-      } else if (
-        !name.endsWith(`${SESSION_FILE_EXTENSION}.lock`) &&
-        !name.endsWith(`${SESSION_FILE_EXTENSION}${SESSION_LEASE_SUFFIX}`)
-      ) {
-        throw new Error(SESSION_MAINTENANCE_UNKNOWN);
-      }
+  const references = new Map<string, string[]>();
+  const owners = new Map<string, string[]>();
+  const catalog: unknown[] = [];
+  function checkLimits() {
+    if (
+      catalog.length + inspection.paths.length >
+        SESSION_MAINTENANCE_MAX_FILES ||
+      inspection.bytes > SESSION_MAINTENANCE_MAX_BYTES
+    ) {
+      throw new Error(SESSION_MAINTENANCE_LIMIT);
     }
   }
-  const references = new Map<string, string[]>();
-  for (const { path, document } of documents) {
+  for (const row of rows) {
+    const project =
+      dirname(row.directory) === root &&
+      SHA256_RE.test(basename(row.directory));
+    const child =
+      dirname(row.directory) === artifacts &&
+      basename(row.key) === TRANSCRIPT_FILENAME;
+    if (!project && !child) {
+      continue;
+    }
+    catalog.push(row);
+    const own =
+      row.key === identity.transcriptPath ||
+      (child && row.directory === artifactOwner(identity));
+    if (own) {
+      continue;
+    }
+    const document = documentAt(identity, row.key);
     if (document.header.sessionId === identity.sessionId) {
       throw new Error(SESSION_MAINTENANCE_REFERENCED);
     }
-    references.set(path, documentStrings(document));
+    inspection.bytes += row.size;
+    checkLimits();
+    const texts = owners.get(row.sessionId) ?? [];
+    texts.push(...documentStrings(document));
+    owners.set(row.sessionId, texts);
+    references.set(row.key, texts);
   }
-  const artifacts = join(sessions, ARTIFACTS_DIR_NAME);
-  assertSessionStoragePath(identity.storageRoot, artifacts);
   if (lstatSync(artifacts, { throwIfNoEntry: false })) {
     for (const id of readdirSync(artifacts).sort()) {
       if (!SESSION_ID_RE.test(id)) {
         throw new Error(SESSION_MAINTENANCE_UNKNOWN);
       }
-      const owner = join(artifacts, id);
       if (id === identity.sessionId) {
         continue;
       }
-      const documentsForOwner = documents.filter(
-        (item) => item.document.header.sessionId === id,
-      );
-      if (!documentsForOwner.length) {
+      const texts = owners.get(id);
+      if (!texts) {
         throw new Error(SESSION_MAINTENANCE_UNKNOWN);
       }
+      const owner = join(artifacts, id);
       assertKnownOwner(identity, owner);
       const other: Inspection = { paths: [], contents: new Map(), bytes: 0 };
       inspectTree(identity, owner, other);
       inspection.paths.push(...other.paths);
       inspection.bytes += other.bytes;
-      if (
-        inspection.paths.length > SESSION_MAINTENANCE_MAX_FILES ||
-        inspection.bytes > SESSION_MAINTENANCE_MAX_BYTES
-      ) {
-        throw new Error(SESSION_MAINTENANCE_LIMIT);
-      }
-      for (const { path } of documentsForOwner) {
-        references
-          .get(path)
-          ?.push(
-            ...stringsIn(
-              [...other.contents.values()].map((bytes) =>
-                bytes.toString("utf8"),
-              ),
-            ),
-          );
-      }
+      checkLimits();
+      texts.push(...artifactStrings(other));
     }
   }
-  if (staging && !catalog.includes(identity.transcriptPath)) {
-    catalog.push(identity.transcriptPath);
+  for (const [id, texts] of owners) {
+    const payloads = statePayloads(database, id);
+    catalog.push([id, digest(payloads)]);
+    inspection.bytes += payloads.reduce(
+      (sum, payload) => sum + Buffer.byteLength(payload),
+      0,
+    );
+    checkLimits();
+    texts.push(...stringsIn(payloads));
   }
-  if (
-    inspection.paths.length > SESSION_MAINTENANCE_MAX_FILES ||
-    inspection.bytes > SESSION_MAINTENANCE_MAX_BYTES
-  ) {
-    throw new Error(SESSION_MAINTENANCE_LIMIT);
-  }
-  return { proof: digest([catalog.sort(), inspection.paths]), references };
+  return { proof: digest([catalog, inspection.paths]), references };
 }
 
 function buildPlan(
   identity: SessionStorageIdentity,
   operation: SessionMaintenancePlan["operation"],
+  database: SqliteDatabase,
 ): SessionMaintenancePlan {
   assertNoSessionRunLeasesUnderLock(identity);
   const document = documentAt(identity, identity.transcriptPath);
   const owner = artifactOwner(identity);
   assertKnownOwner(identity, owner);
-  const cost = join(
-    identity.storageRoot,
-    COST_DIRECTORY,
-    identity.projectKey,
-    `${createHash("sha256").update(identity.sessionId).digest("hex")}${SESSION_FILE_EXTENSION}`,
-  );
-  const roots =
-    operation === "delete" ? [identity.transcriptPath, owner, cost] : [owner];
+  const roots = [owner];
   const inspection: Inspection = { paths: [], contents: new Map(), bytes: 0 };
-  for (const path of roots) {
-    inspectTree(identity, path, inspection);
-  }
-  const costBytes = inspection.contents.get(cost);
-  if (costBytes) {
-    const text = costBytes.toString("utf8");
-    if (text && !text.endsWith("\n")) {
-      throw new Error(SESSION_MAINTENANCE_UNKNOWN);
-    }
-    for (const [index, line] of text.split("\n").filter(Boolean).entries()) {
-      const raw: unknown = JSON.parse(line);
-      const record = LedgerRecordSchema.parse(raw);
-      if (
-        record.revision !== index + 1 ||
-        (record.type === "run"
-          ? record.run.sessionId
-          : record.entry.sessionId) !== identity.sessionId
-      ) {
-        throw new Error(SESSION_MAINTENANCE_UNKNOWN);
-      }
-    }
-  }
-  const { proof, references } = referenceCatalog(identity);
+  inspectTree(identity, owner, inspection);
+  const { proof, references } = referenceCatalog(identity, database);
   for (const texts of references.values()) {
     if (
       texts.some(
         (text) =>
           text.includes(identity.sessionId) ||
           referencesPath(text, owner) ||
-          referencesPath(text, cost) ||
           referencesPath(text, identity.transcriptPath),
       )
     ) {
@@ -442,17 +415,14 @@ function buildPlan(
   }
   const ownStrings = [
     ...documentStrings(document),
-    ...stringsIn(
-      [...inspection.contents]
-        .filter(([path]) => path !== identity.transcriptPath && path !== cost)
-        .map(([, bytes]) => bytes.toString("utf8")),
-    ),
+    ...artifactStrings(inspection),
+    ...stringsIn(statePayloads(database, identity.sessionId)),
   ];
   const referencePreview: z.infer<
     typeof PlanBodySchema
   >["referencePreview"][number][] = [];
   for (const entry of inspection.paths) {
-    if (entry.kind !== "file" || entry.path === identity.transcriptPath) {
+    if (entry.kind !== "file") {
       continue;
     }
     const referenced = ownStrings.some((text) =>
@@ -502,6 +472,20 @@ function buildPlan(
       selectedRoots = selectedPaths.map((entry) => entry.path);
     }
   }
+  const transcriptBytes =
+    operation === "delete"
+      ? database
+          .select({ size: sessions.size })
+          .from(sessions)
+          .where(
+            inArray(sessions.key, [
+              identity.transcriptPath,
+              join(owner, TRANSCRIPT_FILENAME),
+            ]),
+          )
+          .all()
+          .reduce((sum, row) => sum + row.size, 0)
+      : 0;
   const body = PlanBodySchema.parse({
     version: SESSION_MAINTENANCE_VERSION,
     cwd: identity.cwd,
@@ -510,6 +494,7 @@ function buildPlan(
     sessionId: identity.sessionId,
     revision: document.revision,
     operation,
+    transcriptBytes,
     roots: selectedRoots,
     paths: selectedPaths,
     referencePreview,
@@ -522,9 +507,17 @@ export function planSessionMaintenance(
   target: SessionStorageTarget,
   operation: SessionMaintenancePlan["operation"],
 ): SessionMaintenancePlan {
-  return withSessionStorageLock(target, (identity) =>
-    buildPlan(identity, operation),
-  );
+  return withSessionStorageLock(target, (identity) => {
+    const plan = withYukinoDatabase((database) =>
+      database.transaction((transaction) =>
+        buildPlan(identity, operation, transaction),
+      ),
+    );
+    if (!plan) {
+      throw new Error(SESSION_NOT_FOUND);
+    }
+    return plan;
+  });
 }
 
 function removeVerifiedTree(
@@ -543,7 +536,11 @@ function removeVerifiedTree(
     throw new Error(SESSION_STORAGE_CHANGED);
   }
   for (const entry of [...inspection.paths].reverse()) {
-    const current = inspectSessionStoragePath(identity.storageRoot, entry.path);
+    const current = inspectSessionStoragePath(
+      identity.storageRoot,
+      entry.path,
+      MAX_SESSION_DATABASE_BYTES,
+    );
     if (!current || digest(current.fingerprint) !== digest(entry)) {
       throw new Error(SESSION_STORAGE_CHANGED);
     }
@@ -582,75 +579,112 @@ export function executeSessionMaintenance(
     if (document.revision !== plan.revision) {
       throw new SessionConflictError(plan.revision, document.revision);
     }
-    const recomputed = buildPlan(current, plan.operation);
-    if (digest(recomputed) !== digest(plan)) {
-      throw new Error(SESSION_MAINTENANCE_STALE);
-    }
-    if (!recomputed.roots.length) {
-      return Object.freeze({
-        operation: plan.operation,
-        sessionId: plan.sessionId,
-        deletedPaths: Object.freeze([]),
-        deletedBytes: 0,
-      });
-    }
     const staging = `${current.transcriptPath}${SESSION_MAINTENANCE_SUFFIX}${randomBytes(32).toString("hex")}`;
-    mkdirPrivateSync(staging);
     const moved: {
       original: string;
       path: string;
       expected: SessionStorageFingerprint[];
     }[] = [];
+    let staged = false;
     try {
-      for (const [index, original] of recomputed.roots.entries()) {
-        assertSessionStoragePath(current.storageRoot, original);
-        const path = join(staging, String(index));
-        renameSync(original, path);
-        assertSessionStoragePath(current.storageRoot, path);
-        const expected = recomputed.paths.filter((entry) =>
-          isPathWithin(original, entry.path),
-        );
-        moved.push({ original, path, expected });
-        const inspected: Inspection = {
-          paths: [],
-          contents: new Map(),
-          bytes: 0,
-        };
-        inspectTree(current, path, inspected);
-        const remapped = inspected.paths.map((entry) => ({
-          ...entry,
-          path: join(original, relative(path, entry.path)),
-        }));
-        if (digest(remapped) !== digest(expected)) {
-          throw new Error(SESSION_STORAGE_CHANGED);
-        }
-      }
-      assertNoSessionRunLeasesUnderLock(current);
-      if (
-        referenceCatalog(current, staging).proof !== recomputed.referenceProof
-      ) {
-        throw new Error(SESSION_MAINTENANCE_STALE);
+      const result = withYukinoDatabase((database) =>
+        database.transaction(
+          (transaction) => {
+            const recomputed = buildPlan(current, plan.operation, transaction);
+            if (digest(recomputed) !== digest(plan)) {
+              throw new Error(SESSION_MAINTENANCE_STALE);
+            }
+            if (recomputed.roots.length) {
+              mkdirPrivateSync(staging);
+              staged = true;
+            }
+            for (const [index, original] of recomputed.roots.entries()) {
+              assertSessionStoragePath(current.storageRoot, original);
+              const path = join(staging, String(index));
+              renameSync(original, path);
+              const expected = recomputed.paths.filter((entry) =>
+                isPathWithin(original, entry.path),
+              );
+              moved.push({ original, path, expected });
+              const inspected: Inspection = {
+                paths: [],
+                contents: new Map(),
+                bytes: 0,
+              };
+              inspectTree(current, path, inspected);
+              const remapped = inspected.paths.map((entry) => ({
+                ...entry,
+                path: join(original, relative(path, entry.path)),
+              }));
+              if (digest(remapped) !== digest(expected)) {
+                throw new Error(SESSION_STORAGE_CHANGED);
+              }
+            }
+            assertNoSessionRunLeasesUnderLock(current);
+            if (
+              staged &&
+              referenceCatalog(current, transaction).proof !==
+                recomputed.referenceProof
+            ) {
+              throw new Error(SESSION_MAINTENANCE_STALE);
+            }
+            if (plan.operation === "delete") {
+              transaction
+                .delete(sessions)
+                .where(
+                  inArray(sessions.key, [
+                    current.transcriptPath,
+                    join(artifactOwner(current), TRANSCRIPT_FILENAME),
+                  ]),
+                )
+                .run();
+              transaction
+                .delete(taskBoard)
+                .where(eq(taskBoard.sessionId, current.sessionId))
+                .run();
+              transaction
+                .delete(fileHistory)
+                .where(eq(fileHistory.sessionId, current.sessionId))
+                .run();
+              transaction
+                .delete(backgroundTasks)
+                .where(eq(backgroundTasks.sessionId, current.sessionId))
+                .run();
+            }
+            return Object.freeze({
+              operation: plan.operation,
+              sessionId: plan.sessionId,
+              deletedPaths: Object.freeze(
+                recomputed.paths.map((entry) => entry.path),
+              ),
+              deletedBytes: recomputed.paths.reduce(
+                (total, entry) => total + entry.size,
+                recomputed.transcriptBytes,
+              ),
+            });
+          },
+          { behavior: "immediate" },
+        ),
+      );
+      if (!result) {
+        throw new Error(SESSION_NOT_FOUND);
       }
       for (const item of moved) {
         removeVerifiedTree(current, item.path, item.original, item.expected);
       }
-      rmdirSync(staging);
+      if (staged) {
+        rmdirSync(staging);
+      }
+      return result;
     } catch (error) {
-      // A raced replacement is preserved in quarantine, never recursively removed.
+      if (!staged) {
+        throw error;
+      }
       throw new Error(
         `${SESSION_STORAGE_CHANGED} Preserved remaining storage at ${staging}`,
         { cause: error },
       );
     }
-    return Object.freeze({
-      operation: plan.operation,
-      sessionId: plan.sessionId,
-      deletedPaths: Object.freeze(recomputed.paths.map((entry) => entry.path)),
-      deletedBytes: recomputed.paths.reduce(
-        (total, entry) => total + entry.size,
-        0,
-      ),
-    });
   });
 }
 
@@ -688,9 +722,11 @@ function setArchived(
         throw new SessionConflictError(expectedRevision, document.revision);
       }
       const metadata = { ...document.metadata, archived };
-      appendDocumentRecords(identity.transcriptPath, document, [
-        { type: "metadata", revision: document.revision + 1, metadata },
-      ]);
+      extendValidatedSession(
+        document,
+        [{ type: "metadata", revision: document.revision + 1, metadata }],
+        identity.transcriptPath,
+      );
       return metadata;
     },
   );

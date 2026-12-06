@@ -88,10 +88,11 @@ export class TaskList implements TaskBoard {
     if (!parsed.todos?.length && !parsed.deleteIds?.length) {
       return this.list();
     }
-    const result = applyTodoWrite(this.tasks, this.nextId, parsed, {
-      createTask: (task) => task,
-    });
-    this.store?.save(result.tasks, result.nextId);
+    const apply = ({ tasks, nextId }: { tasks: Task[]; nextId: number }) =>
+      applyTodoWrite(tasks, nextId, parsed, { createTask: (task) => task });
+    const result = this.store
+      ? this.store.update(apply)
+      : apply({ tasks: this.tasks, nextId: this.nextId });
     this.tasks = result.tasks;
     this.nextId = result.nextId;
     this.emitChange();

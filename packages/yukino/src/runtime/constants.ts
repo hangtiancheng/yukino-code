@@ -7,3 +7,13 @@ export const RUNTIME_PROVIDER_PROTOCOL_ERROR =
   "Client and provider protocols differ";
 export const RUNTIME_PROVIDER_CLIENT_ERROR =
   "Provider updates require a new untracked client";
+
+export const EXECUTION_PURPOSES = [
+  "main",
+  "subagent",
+  "teammate",
+  "workflow",
+  "memory",
+  "compaction",
+  "cache_warming",
+] as const;

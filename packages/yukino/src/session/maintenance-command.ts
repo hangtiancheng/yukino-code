@@ -33,6 +33,7 @@ function preview(plan: SessionMaintenancePlan): string {
     `Session: ${plan.sessionId}`,
     `Project: ${plan.cwd}`,
     `Revision: ${String(plan.revision)} · operation: ${plan.operation}`,
+    `Transcript bytes: ${String(plan.transcriptBytes)}`,
     `Owned paths: ${String(plan.paths.length)} · ${String(bytes)} bytes`,
     ...plan.paths.map(
       (path) =>

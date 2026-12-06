@@ -1,13 +1,11 @@
 import type { ProviderConfig } from "@/config/provider-config.js";
-import {
-  getExecutionContext,
-  registerExecutionContext,
-  type ExecutionContext,
-} from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
 import type { LLMClient } from "@/llm/client.js";
 import { createChildLogger } from "@/logger/index.js";
 import { PermissionChecker } from "@/permissions/index.js";
+import {
+  getExecutionContext,
+  type ExecutionContext,
+} from "@/runtime/context.js";
 import type { SessionStorageTarget } from "@/session/lease.js";
 import { BUILTIN_AGENTS } from "@/subagent/constants.js";
 import { loadAgentDefinitions } from "@/subagent/loader.js";
@@ -63,13 +61,9 @@ export function createYukinoBackend(
         throw new Error("Invalid Yukino workflow host");
       }
       const host = bundle.context;
-      const rootLedger =
-        bundle.executionContext?.ledger ??
-        createCostLedger({
-          sessionId: host.sessionId ?? context.runId,
-          cwd: host.cwd,
-          persist: false,
-        });
+      const rootScope = bundle.executionContext?.scope ?? {
+        sessionId: host.sessionId ?? context.runId,
+      };
       const provider = options.getProvider();
       const client = options.getClient();
       const definitions = loadAgentDefinitions();
@@ -132,18 +126,14 @@ export function createYukinoBackend(
             }
           }
         }
-        if (bundle.executionContext) {
-          registerExecutionContext(bundle.executionContext);
-        }
         const executionContext: ExecutionContext = {
-          sessionId: rootLedger.sessionId,
+          sessionId: rootScope.sessionId,
           runId: context.runId,
           parentRunId: bundle.executionContext?.runId,
           agentId: String(context.agentId),
           purpose: "workflow",
-          ledger: rootLedger,
+          scope: rootScope,
         };
-        registerExecutionContext(executionContext);
         const output = await spawnSubagent(
           definition,
           [

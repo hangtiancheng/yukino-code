@@ -104,7 +104,7 @@ const EnvSchema = z.object({
     .default(path.resolve(homedir(), ".yukino", "docs")),
   YUKINO_INDEX_DB: z
     .string()
-    .default(path.resolve(homedir(), ".yukino", "index.sqlite")),
+    .default(path.resolve(homedir(), ".yukino", "yukino.sqlite")),
   GITHUB_TOKEN: z.string().optional(),
   GH_TOKEN: z.string().optional(),
   GITHUB_BASE_URL: z.string().optional(),

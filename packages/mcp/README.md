@@ -21,7 +21,7 @@ including `docs_tool` and `github_tool`.
 Semantic (embedding-based) RAG search over the local Yukino knowledge base,
 built from the Markdown/text documents in `YUKINO_DOCS_DIR` (default
 `~/.yukino/docs`). Embeddings are stored in a local SQLite index
-(`YUKINO_INDEX_DB`, default `~/.yukino/index.sqlite`) and retrieved with cosine
+(`YUKINO_INDEX_DB`, default `~/.yukino/yukino.sqlite`) and retrieved with cosine
 similarity scoring — no external service is required.
 
 - **Input** — `query` (natural language), `top_k` (1–10, default 3).
@@ -362,57 +362,57 @@ Legacy librdkafka configuration keys are rejected.
 
 ## Configuration
 
-| Environment variable      | Description                                                        | Default                  |
-| ------------------------- | ------------------------------------------------------------------ | ------------------------ |
-| `EMBEDDING_PROTOCOL`      | Embedding provider protocol (`openai` is the only supported value) | `openai`                 |
-| `EMBEDDING_MODEL`         | Embedding model id (e.g. `text-embedding-v4`)                      | —                        |
-| `EMBEDDING_BASE_URL`      | OpenAI-compatible `embeddings` endpoint base URL                   | —                        |
-| `EMBEDDING_API_KEY`       | API key (falls back to `OPENAI_API_KEY`)                           | —                        |
-| `REDIS_URL`               | Redis connection string (used only by `redis_tool`)                | `redis://localhost:6379` |
-| `YUKINO_DOCS_DIR`         | Local docs directory to index                                      | `~/.yukino/docs`         |
-| `YUKINO_INDEX_DB`         | SQLite file holding the docs vector index                          | `~/.yukino/index.sqlite` |
-| `GITHUB_TOKEN`            | Optional GitHub CLI token (gh also supports stored login)          | —                        |
-| `GH_TOKEN`                | Native GitHub CLI token; takes precedence over `GITHUB_TOKEN`      | —                        |
-| `GITHUB_BASE_URL`         | Legacy API URL; its hostname is used when `GH_HOST` is unset       | —                        |
-| `POSTGRES_URL`            | PostgreSQL connection URL for `postgres_tool`                      | —                        |
-| `POSTGRESQL_URL`          | Fallback for `POSTGRES_URL`                                        | —                        |
-| `DATABASE_URL`            | Final PostgreSQL connection URL fallback                           | —                        |
-| `MYSQL_URL`               | MySQL connection URL for `mysql_tool`                              | —                        |
-| `MONGODB_URL`             | MongoDB connection URL for `mongodb_tool`                          | —                        |
-| `MONGODB_DATABASE`        | Default MongoDB database (otherwise uses the URL database)         | —                        |
-| `PROMETHEUS_BASE_URL`     | Prometheus HTTP base URL                                           | —                        |
-| `PROMETHEUS_URL`          | Fallback for `PROMETHEUS_BASE_URL`                                 | —                        |
-| `PROMETHEUS_TOKEN`        | Optional Prometheus bearer token                                   | —                        |
-| `PROMETHEUS_USERNAME`     | Optional Prometheus basic-auth username                            | —                        |
-| `PROMETHEUS_PASSWORD`     | Optional Prometheus basic-auth password                            | —                        |
-| `GRAFANA_BASE_URL`        | Grafana HTTP base URL for `grafana_tool` (`GRAFANA_URL` fallback)  | —                        |
-| `GRAFANA_TOKEN`           | Grafana bearer token (service-account token or API key)            | —                        |
-| `GRAFANA_API_KEY`         | Fallback for `GRAFANA_TOKEN`                                       | —                        |
-| `GRAFANA_USERNAME`        | Grafana basic-auth username                                        | —                        |
-| `GRAFANA_PASSWORD`        | Grafana basic-auth password                                        | —                        |
-| `MINIO_URL`               | MinIO/S3 endpoint for `minio_tool` (`S3_ENDPOINT` fallback)        | —                        |
-| `MINIO_ACCESS_KEY`        | S3 access key (`AWS_ACCESS_KEY_ID` fallback)                       | —                        |
-| `MINIO_SECRET_KEY`        | S3 secret key (`AWS_SECRET_ACCESS_KEY` fallback)                   | —                        |
-| `MINIO_REGION`            | S3 signing region (`AWS_REGION`/`AWS_DEFAULT_REGION` fallback)     | `us-east-1`              |
-| `MINIO_SESSION_TOKEN`     | Optional S3 session token (`AWS_SESSION_TOKEN` fallback)           | —                        |
-| `CLICKHOUSE_URL`          | ClickHouse HTTP URL for `clickhouse_tool` (`CLICKHOUSE_HTTP_URL`)  | —                        |
-| `CLICKHOUSE_USER`         | ClickHouse user                                                    | —                        |
-| `CLICKHOUSE_PASSWORD`     | ClickHouse password                                                | —                        |
-| `CLICKHOUSE_DATABASE`     | Default ClickHouse database                                        | —                        |
-| `ETCD_URL`                | etcd v3 gateway URL for `etcd_tool` (`ETCD_ENDPOINTS` fallback)    | —                        |
-| `MILVUS_URL`              | Milvus REST URL for `milvus_tool` (`MILVUS_ADDRESS` fallback)      | —                        |
-| `MILVUS_TOKEN`            | Milvus bearer token (or `MILVUS_USERNAME`/`MILVUS_PASSWORD`)       | —                        |
-| `MILVUS_DATABASE`         | Default Milvus database                                            | —                        |
-| `KAFKA_BROKERS`           | Kafka broker CSV for `kafka_tool`                                  | `localhost:9092`         |
-| `KAFKA_CLIENT_ID`         | Kafka client id                                                    | `yukino-mcp`             |
-| `KAFKA_SECURITY_PROTOCOL` | Kafka `security.protocol` (e.g. `SASL_SSL`)                        | —                        |
-| `KAFKA_SASL_MECHANISM`    | Kafka `sasl.mechanisms` (e.g. `SCRAM-SHA-512`)                     | —                        |
-| `KAFKA_USERNAME`          | Kafka SASL username                                                | —                        |
-| `KAFKA_PASSWORD`          | Kafka SASL password                                                | —                        |
-| `GH_HOST`                 | Optional GitHub CLI Enterprise hostname                            | —                        |
-| `GH_ENTERPRISE_TOKEN`     | Optional GitHub CLI Enterprise token                               | —                        |
-| `HOST`                    | HTTP transport bind address                                        | `127.0.0.1`              |
-| `PORT`                    | HTTP transport port                                                | `3300`                   |
+| Environment variable      | Description                                                        | Default                   |
+| ------------------------- | ------------------------------------------------------------------ | ------------------------- |
+| `EMBEDDING_PROTOCOL`      | Embedding provider protocol (`openai` is the only supported value) | `openai`                  |
+| `EMBEDDING_MODEL`         | Embedding model id (e.g. `text-embedding-v4`)                      | —                         |
+| `EMBEDDING_BASE_URL`      | OpenAI-compatible `embeddings` endpoint base URL                   | —                         |
+| `EMBEDDING_API_KEY`       | API key (falls back to `OPENAI_API_KEY`)                           | —                         |
+| `REDIS_URL`               | Redis connection string (used only by `redis_tool`)                | `redis://localhost:6379`  |
+| `YUKINO_DOCS_DIR`         | Local docs directory to index                                      | `~/.yukino/docs`          |
+| `YUKINO_INDEX_DB`         | SQLite file holding the docs vector index                          | `~/.yukino/yukino.sqlite` |
+| `GITHUB_TOKEN`            | Optional GitHub CLI token (gh also supports stored login)          | —                         |
+| `GH_TOKEN`                | Native GitHub CLI token; takes precedence over `GITHUB_TOKEN`      | —                         |
+| `GITHUB_BASE_URL`         | Legacy API URL; its hostname is used when `GH_HOST` is unset       | —                         |
+| `POSTGRES_URL`            | PostgreSQL connection URL for `postgres_tool`                      | —                         |
+| `POSTGRESQL_URL`          | Fallback for `POSTGRES_URL`                                        | —                         |
+| `DATABASE_URL`            | Final PostgreSQL connection URL fallback                           | —                         |
+| `MYSQL_URL`               | MySQL connection URL for `mysql_tool`                              | —                         |
+| `MONGODB_URL`             | MongoDB connection URL for `mongodb_tool`                          | —                         |
+| `MONGODB_DATABASE`        | Default MongoDB database (otherwise uses the URL database)         | —                         |
+| `PROMETHEUS_BASE_URL`     | Prometheus HTTP base URL                                           | —                         |
+| `PROMETHEUS_URL`          | Fallback for `PROMETHEUS_BASE_URL`                                 | —                         |
+| `PROMETHEUS_TOKEN`        | Optional Prometheus bearer token                                   | —                         |
+| `PROMETHEUS_USERNAME`     | Optional Prometheus basic-auth username                            | —                         |
+| `PROMETHEUS_PASSWORD`     | Optional Prometheus basic-auth password                            | —                         |
+| `GRAFANA_BASE_URL`        | Grafana HTTP base URL for `grafana_tool` (`GRAFANA_URL` fallback)  | —                         |
+| `GRAFANA_TOKEN`           | Grafana bearer token (service-account token or API key)            | —                         |
+| `GRAFANA_API_KEY`         | Fallback for `GRAFANA_TOKEN`                                       | —                         |
+| `GRAFANA_USERNAME`        | Grafana basic-auth username                                        | —                         |
+| `GRAFANA_PASSWORD`        | Grafana basic-auth password                                        | —                         |
+| `MINIO_URL`               | MinIO/S3 endpoint for `minio_tool` (`S3_ENDPOINT` fallback)        | —                         |
+| `MINIO_ACCESS_KEY`        | S3 access key (`AWS_ACCESS_KEY_ID` fallback)                       | —                         |
+| `MINIO_SECRET_KEY`        | S3 secret key (`AWS_SECRET_ACCESS_KEY` fallback)                   | —                         |
+| `MINIO_REGION`            | S3 signing region (`AWS_REGION`/`AWS_DEFAULT_REGION` fallback)     | `us-east-1`               |
+| `MINIO_SESSION_TOKEN`     | Optional S3 session token (`AWS_SESSION_TOKEN` fallback)           | —                         |
+| `CLICKHOUSE_URL`          | ClickHouse HTTP URL for `clickhouse_tool` (`CLICKHOUSE_HTTP_URL`)  | —                         |
+| `CLICKHOUSE_USER`         | ClickHouse user                                                    | —                         |
+| `CLICKHOUSE_PASSWORD`     | ClickHouse password                                                | —                         |
+| `CLICKHOUSE_DATABASE`     | Default ClickHouse database                                        | —                         |
+| `ETCD_URL`                | etcd v3 gateway URL for `etcd_tool` (`ETCD_ENDPOINTS` fallback)    | —                         |
+| `MILVUS_URL`              | Milvus REST URL for `milvus_tool` (`MILVUS_ADDRESS` fallback)      | —                         |
+| `MILVUS_TOKEN`            | Milvus bearer token (or `MILVUS_USERNAME`/`MILVUS_PASSWORD`)       | —                         |
+| `MILVUS_DATABASE`         | Default Milvus database                                            | —                         |
+| `KAFKA_BROKERS`           | Kafka broker CSV for `kafka_tool`                                  | `localhost:9092`          |
+| `KAFKA_CLIENT_ID`         | Kafka client id                                                    | `yukino-mcp`              |
+| `KAFKA_SECURITY_PROTOCOL` | Kafka `security.protocol` (e.g. `SASL_SSL`)                        | —                         |
+| `KAFKA_SASL_MECHANISM`    | Kafka `sasl.mechanisms` (e.g. `SCRAM-SHA-512`)                     | —                         |
+| `KAFKA_USERNAME`          | Kafka SASL username                                                | —                         |
+| `KAFKA_PASSWORD`          | Kafka SASL password                                                | —                         |
+| `GH_HOST`                 | Optional GitHub CLI Enterprise hostname                            | —                         |
+| `GH_ENTERPRISE_TOKEN`     | Optional GitHub CLI Enterprise token                               | —                         |
+| `HOST`                    | HTTP transport bind address                                        | `127.0.0.1`               |
+| `PORT`                    | HTTP transport port                                                | `3300`                    |
 
 Both **stdio** (default) and **HTTP** transports are supported: `--http` (or
 `MCP_TRANSPORT=http`) starts `startHttpServer`, which serves the same tools over

@@ -23,11 +23,7 @@ import { FileHistory } from "@/file-history/index.js";
 import * as history from "@/history/index.js";
 import { closeLogger, initLogger } from "@/logger/index.js";
 import { createPlanPath, savePlan } from "@/plan-file/index.js";
-import {
-  getSessionFilePath,
-  loadSession,
-  saveMessage,
-} from "@/session/index.js";
+import { loadSession, saveMessage } from "@/session/index.js";
 import { SessionManager } from "@/session/manager.js";
 import { getYukinoDir, projectPath, yukinoPath } from "@/storage/index.js";
 import {
@@ -152,19 +148,17 @@ describe.skipIf(process.platform === "win32")(
       expect(mode(source)).toBe(0o644);
     });
 
-    it("tightens transcript and log permissions on read or append", () => {
-      const session = getSessionFilePath(directory, "existing");
+    it("tightens shared database permissions on read or append", () => {
+      const log = yukinoPath("yukino.sqlite");
       saveMessage(directory, "existing", {
         role: "user",
         content: "test",
         timestamp: 1,
       });
-      chmodSync(session, 0o644);
+      chmodSync(log, 0o644);
       expect(loadSession(directory, "existing")).toHaveLength(1);
-      expect(mode(session)).toBe(0o600);
-      const log = yukinoPath("logs", "existing.jsonl");
-      mkdirSync(dirname(log), { recursive: true, mode: 0o755 });
-      writeFileSync(log, "", { mode: 0o644 });
+      expect(mode(log)).toBe(0o600);
+      chmodSync(log, 0o644);
       initLogger({
         sessionId: "existing",
         mode: "terminal",

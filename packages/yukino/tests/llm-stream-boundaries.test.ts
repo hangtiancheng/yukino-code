@@ -371,18 +371,22 @@ describe("Responses terminal events", () => {
       const events = await collect(
         new OpenAIClient(config("openai"), "system"),
       );
-      expect(events).toEqual([
-        {
-          type: "stream_end",
-          stopReason: type === "response.completed" ? "end_turn" : "max_tokens",
-          usage: {
-            inputTokens: 15,
-            outputTokens: 7,
-            cacheReadInputTokens: 5,
-            cacheCreationInputTokens: 0,
+      expect(events.filter((event) => event.type !== "usage_snapshot")).toEqual(
+        [
+          {
+            type: "stream_end",
+            usageComplete: true,
+            stopReason:
+              type === "response.completed" ? "end_turn" : "max_tokens",
+            usage: {
+              inputTokens: 15,
+              outputTokens: 7,
+              cacheReadInputTokens: 5,
+              cacheCreationInputTokens: 0,
+            },
           },
-        },
-      ]);
+        ],
+      );
     },
   );
 
@@ -685,9 +689,10 @@ describe("Chat Completions terminal boundaries", () => {
     const events = await collect(
       new OpenAICompatClient(config("openai-compat"), "system"),
     );
-    expect(events).toEqual([
+    expect(events.filter((event) => event.type !== "usage_snapshot")).toEqual([
       {
         type: "stream_end",
+        usageComplete: true,
         stopReason: "end_turn",
         usage: {
           inputTokens: 15,

@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { CacheIdentityTracker, createCacheIdentity } from "@/cache/identity.js";
 import { resolveCachePolicy } from "@/cache/policy.js";
+import { snapshotPrice } from "@/cache/pricing.js";
 import {
   CacheWarmingScheduler,
   warmingBenefit,
@@ -13,8 +14,6 @@ import {
   type ProviderConfig,
 } from "@/config/provider-config.js";
 import { ConversationManager } from "@/conversation/index.js";
-import { createCostLedger } from "@/cost/ledger.js";
-import { snapshotPrice } from "@/cost/pricing.js";
 import { createClient, type LLMClient } from "@/llm/client.js";
 import type { StreamEvent } from "@/llm/events.js";
 import type { ProviderToolSchema } from "@/tools/types.js";
@@ -108,10 +107,7 @@ class FakeClock implements WarmingClock {
 }
 function setup(config = provider(), client?: LLMClient) {
   const clock = new FakeClock();
-  const ledger = createCostLedger({
-    sessionId: "session",
-    clock: () => clock.now(),
-  });
+  const scope = { sessionId: "session" };
   const calls: { options: unknown; tools: unknown; messages: unknown }[] = [];
   const mock: LLMClient = client ?? {
     supportsCacheWarming: true,
@@ -146,7 +142,7 @@ function setup(config = provider(), client?: LLMClient) {
       runId: "parent",
       agentId: "agent",
       purpose: "main",
-      ledger,
+      scope,
     },
     clock,
   });
@@ -166,7 +162,7 @@ function setup(config = provider(), client?: LLMClient) {
     lastActivityAt: epoch,
     price: snapshotPrice(config, epoch),
   };
-  return { scheduler, clock, ledger, calls, candidate, conv };
+  return { scheduler, clock, scope, calls, candidate, conv };
 }
 
 describe("capability-gated cache protocol", () => {
@@ -354,7 +350,7 @@ describe("capability-gated cache protocol", () => {
           ),
         ),
       );
-      const { scheduler, clock, ledger, candidate } = setup(
+      const { scheduler, clock, candidate } = setup(
         config,
         await createClient(config, "system"),
       );
@@ -381,7 +377,7 @@ describe("capability-gated cache protocol", () => {
       if (protocol !== "anthropic") {
         expect(body.store).toBe(false);
       }
-      expect(ledger.getEntries()[0].purpose).toBe("cache_warming");
+
       await scheduler.dispose();
     },
   );
@@ -466,8 +462,8 @@ describe("standalone default-off warming", () => {
     expect(calls).toHaveLength(0);
     await scheduler.dispose();
   });
-  it("uses an isolated replay, max one output, zero retries and warming ledger purpose", async () => {
-    const { scheduler, clock, calls, ledger, candidate, conv } = setup();
+  it("uses an isolated replay, max one output, zero retries and disables retries", async () => {
+    const { scheduler, clock, calls, candidate, conv } = setup();
     expect(scheduler.schedule(candidate).allowed).toBe(true);
     expect(scheduler.schedule(candidate).reason).toBe("deduplicated");
     await clock.advance(10);
@@ -479,13 +475,7 @@ describe("standalone default-off warming", () => {
       systemPrompt: "system",
     });
     expect(conv.getMessages()).toEqual([{ role: "user", content: "original" }]);
-    expect(ledger.getEntries()[0]).toMatchObject({
-      purpose: "cache_warming",
-      parentRunId: "parent",
-      usage: { outputTokens: 1 },
-    });
-    expect(scheduler.cost().attempts).toBe(1);
-    expect(scheduler.getStatus().lastCost?.attempts).toBe(1);
+
     await scheduler.dispose();
     await clock.advance(1000);
     expect(calls).toHaveLength(1);
@@ -557,8 +547,7 @@ describe("standalone default-off warming", () => {
     const client: LLMClient = {
       supportsCacheWarming: true,
       setSystemPrompt() {},
-      async *stream(_conv, _tools, signal, options) {
-        options?.attemptObserver?.snapshot({ inputTokens: 12 });
+      async *stream(_conv, _tools, signal, _options) {
         await new Promise<void>((_resolve, reject) => {
           signal?.addEventListener(
             "abort",
@@ -571,18 +560,12 @@ describe("standalone default-off warming", () => {
         yield { type: "text_delta", text: "unreachable" };
       },
     };
-    const { scheduler, candidate, clock, ledger } = setup(provider(), client);
+    const { scheduler, candidate, clock } = setup(provider(), client);
     scheduler.schedule(candidate);
     await clock.advance(10);
     expect(scheduler.getStatus().state).toBe("running");
     await scheduler.dispose();
     await clock.advance(1000);
     expect(scheduler.getStatus().state).toBe("disposed");
-    expect(ledger.getEntries()).toHaveLength(1);
-    expect(ledger.getEntries()[0]).toMatchObject({
-      outcome: "aborted",
-      usage: { inputTokens: 12 },
-      purpose: "cache_warming",
-    });
   });
 });

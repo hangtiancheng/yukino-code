@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -25,7 +25,8 @@ import { createAgentSession } from "@/sdk/factory.js";
 import type { CreateAgentSessionOptions } from "@/sdk/types.js";
 import { SessionManager } from "@/session/manager.js";
 import {
-  getSessionFilePath,
+  getSessionLockPath,
+  readSessionDocument,
   type SessionRuntimeState,
 } from "@/session/records.js";
 import { yukinoPath } from "@/storage/index.js";
@@ -128,9 +129,7 @@ beforeEach(() => {
   );
   configuredClientFactory
     .mockReset()
-    .mockImplementation((target) =>
-      Promise.resolve(clients.measureClient(new MockClient(), target)),
-    );
+    .mockImplementation(() => Promise.resolve(new MockClient()));
 });
 afterEach(async () => {
   await Promise.allSettled(
@@ -170,7 +169,7 @@ describe("SDK branch runtime state", () => {
     expect(a.calls).toHaveLength(2);
     expect(b.calls).toHaveLength(1);
     expect(clients.createClient).not.toHaveBeenCalled();
-    expect(session.getStats().attempts).toBe(3);
+
     expect(
       [...a.calls, ...b.calls]
         .flat()
@@ -340,7 +339,7 @@ describe("SDK branch runtime state", () => {
       expect.any(String),
     );
     expect(configuredClientFactory).toHaveBeenCalledTimes(3);
-    expect(session.getStats().attempts).toBe(0);
+
     expect(config.providers).toEqual(
       [a, b].map(
         (target) => AppConfigSchema.parse({ providers: [target] }).providers[0],
@@ -357,7 +356,6 @@ describe("SDK branch runtime state", () => {
     await session.navigate(leafA);
     expect(session.getModel()).toMatchObject({ name: "a", model: "A" });
     expect(configuredClientFactory).toHaveBeenCalledTimes(3);
-    expect(session.getStats().attempts).toBe(0);
   });
 
   it("does not reuse price or cache metadata from a different configured model", async () => {
@@ -396,7 +394,6 @@ describe("SDK branch runtime state", () => {
       expect.objectContaining({ model: "A", api_key: "current-secret" }),
       expect.any(String),
     );
-    expect(session.getStats().attempts).toBe(0);
   });
 
   it("restores configured references after process restart using fresh credentials without autoload work", async () => {
@@ -420,9 +417,8 @@ describe("SDK branch runtime state", () => {
       throw new Error("Missing A leaf");
     }
     await session.navigate(aLeaf);
-    const serialized = readFileSync(
-      getSessionFilePath(cwd, session.sessionId),
-      "utf8",
+    const serialized = JSON.stringify(
+      readSessionDocument(getSessionLockPath(cwd, session.sessionId)),
     );
     expect(serialized).not.toMatch(/old-secret|https:\/\/EXAMPLE/);
     await session.dispose();
@@ -447,7 +443,7 @@ describe("SDK branch runtime state", () => {
       expect.objectContaining({ model: "A", api_key: "new-secret" }),
       expect.any(String),
     );
-    expect(resumed.session.getStats().attempts).toBe(1);
+
     expect(runtimes.at(-1)?.client).toBeDefined();
     expect(fresh.providers[0].api_key).toBe("new-secret");
     expect(existsSync(yukinoPath("config.yaml"))).toBe(false);
@@ -485,7 +481,6 @@ describe("SDK branch runtime state", () => {
       await session.navigate(oldLeaf);
       expect(session.getModel().model).toBe("A");
       expect(session.getThinking()).toBe("max");
-      expect(session.getStats().attempts).toBe(0);
     },
   );
 
@@ -590,7 +585,6 @@ describe("SDK branch runtime state", () => {
     expect(sessionManager.getRuntimeState()?.discovered).toEqual(["Match"]);
     expect(runtimes.at(-1)?.registry.get("Changed")).toBe(changed);
     expect(runtimes.at(-1)?.registry.canInvoke("New", "dispatch")).toBe(false);
-    expect(session.getStats().attempts).toBe(0);
   });
 
   it("bounds borrowed bindings and never substitutes the current client after eviction", async () => {
@@ -636,7 +630,6 @@ describe("SDK branch runtime state", () => {
     expect(sessionManager.leafId).toBe(leafB);
     expect(session.getModel().model).toBe("B");
     expect(session.getMetadata().name).toBe("concurrent update");
-    expect(session.getStats().attempts).toBe(1);
   });
 
   it("keeps branch and current thinking when restore initialization fails or is cancelled", async () => {

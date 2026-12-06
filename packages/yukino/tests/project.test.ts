@@ -30,6 +30,8 @@ import {
   type ProjectResourceHooks,
 } from "@/project/index.js";
 import { yukinoPath } from "@/storage/index.js";
+import { trustGrants } from "@/storage/schema.js";
+import { withPrivateDatabase } from "@/storage/sqlite.js";
 
 let cwd: string;
 const contexts: ProjectContext[] = [];
@@ -829,10 +831,20 @@ describe("persistent identity, review and revocation", () => {
   it("stores private atomic grants, resumes only the exact canonical project, and revokes", async () => {
     writeMcp({ repo: { command: "binary" } });
     const first = await resolve({ trust: "persistent" });
-    const store = yukinoPath("project-trust", `${first.project.identity}.json`);
+    const store = yukinoPath("yukino.sqlite");
     expect(lstatSync(store).mode & 0o777).toBe(0o600);
-    expect(lstatSync(yukinoPath("project-trust")).mode & 0o777).toBe(0o700);
-    expect(JSON.parse(readFileSync(store, "utf8"))).toMatchObject({
+    expect(lstatSync(yukinoPath()).mode & 0o777).toBe(0o700);
+    expect(
+      withPrivateDatabase(store, (database) =>
+        database
+          .select({
+            cwd: trustGrants.cwd,
+            fingerprint: trustGrants.fingerprint,
+          })
+          .from(trustGrants)
+          .get(),
+      ),
+    ).toMatchObject({
       cwd: realpathSync(cwd),
       fingerprint: first.project.fingerprint,
     });
@@ -842,7 +854,14 @@ describe("persistent identity, review and revocation", () => {
     expect(first.project.trusted).toBe(false);
     expect(second.project.trusted).toBe(false);
     expect(second.config.mcp_servers).toEqual([]);
-    expect(existsSync(store)).toBe(false);
+    expect(
+      withPrivateDatabase(store, (database) =>
+        database
+          .select({ identity: trustGrants.identity })
+          .from(trustGrants)
+          .all(),
+      ),
+    ).toEqual([]);
     expect((await resolve()).project.trusted).toBe(false);
   });
 
@@ -932,14 +951,11 @@ describe("persistent identity, review and revocation", () => {
 
   it("rejects symlinked trust directories/files without altering their targets", async () => {
     writeMcp({ repo: { command: "binary" } });
-    const project = (await resolve({ trust: "once" })).project;
+    await resolve({ trust: "once" });
     const outside = join(cwd, "outside.json");
     writeFileSync(outside, "keep", { mode: 0o600 });
     mkdirSync(yukinoPath("project-trust"), { recursive: true, mode: 0o700 });
-    symlinkSync(
-      outside,
-      yukinoPath("project-trust", `${project.identity}.json`),
-    );
+    symlinkSync(outside, yukinoPath("yukino.sqlite"));
     await expect(resolve({ trust: "persistent" })).rejects.toThrow(/symlinks/);
     expect(readFileSync(outside, "utf8")).toBe("keep");
   });

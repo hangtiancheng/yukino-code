@@ -4,17 +4,16 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { AgentEvent } from "@/agent/events.js";
+import type { LLMClient } from "@/llm/client.js";
+import type { StreamEvent } from "@/llm/events.js";
 import {
   getExecutionContext,
   withExecutionContext,
   type ExecutionContext,
-} from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
-import type { LLMClient } from "@/llm/client.js";
-import type { StreamEvent } from "@/llm/events.js";
+} from "@/runtime/context.js";
 import { createAgentRuntime } from "@/runtime/factory.js";
 import { CUSTOM_PROVIDER } from "@/sdk/constants.js";
-import { getSessionFilePath } from "@/session/records.js";
+import { getSessionLockPath } from "@/session/records.js";
 import { getYukinoDir, sessionPath } from "@/storage/index.js";
 import type { Tool } from "@/tools/types.js";
 
@@ -80,10 +79,10 @@ describe("extracted headless runtime", () => {
         type: "loop_complete",
         stopReason: "end_turn",
       });
-      expect(existsSync(getSessionFilePath(cwd, runtime.sessionId))).toBe(
+      expect(existsSync(getSessionLockPath(cwd, runtime.sessionId))).toBe(
         false,
       );
-      expect(existsSync(join(getYukinoDir(), "activity.jsonl"))).toBe(false);
+      expect(existsSync(join(getYukinoDir(), "yukino.sqlite"))).toBe(false);
       expect([
         process.listenerCount("SIGINT"),
         process.listenerCount("SIGTERM"),
@@ -136,7 +135,7 @@ describe("extracted headless runtime", () => {
       expect(seen.slice(0, 2).every((context) => !context.parentRunId)).toBe(
         true,
       );
-      expect(seen[0].ledger).toBe(initial?.ledger);
+      expect(seen[0].scope).toBe(initial?.scope);
       expect(seen[1].sessionId).toBe(seen[0].sessionId);
       const inherited = {
         ...seen[0],
@@ -153,14 +152,6 @@ describe("extracted headless runtime", () => {
       await drain(runtime.run("standalone again", callbacks));
       expect(seen[3]).toMatchObject({ agentId: "main", purpose: "main" });
       expect(seen[3].parentRunId).toBeUndefined();
-      const entries = seen[0].ledger.getEntries();
-      expect(entries).toHaveLength(4);
-      expect(new Set(entries.map((entry) => entry.runId)).size).toBe(4);
-      for (const context of seen) {
-        expect(context.ledger.summary({ runId: context.runId }).attempts).toBe(
-          1,
-        );
-      }
     } finally {
       await runtime.dispose();
     }
@@ -169,14 +160,14 @@ describe("extracted headless runtime", () => {
   it("refreshes intentionally delegated standalone runs without losing their parent or role", async () => {
     const cwd = join(dirname(getYukinoDir()), "runtime-project");
     mkdirSync(cwd);
-    const ledger = createCostLedger({ sessionId: "delegated-session" });
+    const scope = { sessionId: "delegated-session" };
     const delegated: ExecutionContext = {
-      sessionId: ledger.sessionId,
+      sessionId: scope.sessionId,
       runId: "delegated-template",
       parentRunId: "leader-turn",
       agentId: "worker",
       purpose: "teammate",
-      ledger,
+      scope,
     };
     const seen: ExecutionContext[] = [];
     const raw = mockClient();
@@ -201,11 +192,11 @@ describe("extracted headless runtime", () => {
       memoryEnabled: false,
       enableCoordinatorMode: false,
     });
-    const foreignLedger = createCostLedger({ sessionId: "foreign" });
+    const foreignScope = { sessionId: "foreign" };
     try {
       for (const prompt of ["first", "second"]) {
         const iterator = withExecutionContext(
-          { ...delegated, sessionId: "foreign", ledger: foreignLedger },
+          { ...delegated, sessionId: "foreign", scope: foreignScope },
           () =>
             runtime.run(prompt, {
               onPermissionRequest: () => Promise.resolve("deny"),
@@ -226,15 +217,8 @@ describe("extracted headless runtime", () => {
           agentId: delegated.agentId,
           purpose: delegated.purpose,
         });
-        expect(context.ledger).toBe(ledger);
+        expect(context.scope).toBe(scope);
       }
-      expect(
-        ledger.summary({
-          runId: delegated.parentRunId,
-          includeDescendants: true,
-        }).attempts,
-      ).toBe(2);
-      expect(foreignLedger.summary().attempts).toBe(0);
     } finally {
       await runtime.dispose();
     }
@@ -277,7 +261,7 @@ describe("extracted headless runtime", () => {
         /* drain */
       }
       expect(existsSync(sessionPath(runtime.sessionId))).toBe(true);
-      expect(existsSync(getSessionFilePath(cwd, runtime.sessionId))).toBe(
+      expect(existsSync(getSessionLockPath(cwd, runtime.sessionId))).toBe(
         false,
       );
     } finally {

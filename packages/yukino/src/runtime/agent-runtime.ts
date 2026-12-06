@@ -15,16 +15,9 @@ import {
   ProviderConfigSchema,
   type ThinkingLevel,
 } from "@/config/provider-config.js";
-import {
-  bindExecutionContext,
-  getExecutionContext,
-  withExecutionContext,
-} from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
 import { FileHistory } from "@/file-history/index.js";
 import { GoalManager, handleGoalCommand } from "@/goal/index.js";
 import * as historyMod from "@/history/index.js";
-import { measureClient } from "@/llm/client.js";
 import { createChildLogger } from "@/logger/index.js";
 import { syncMcpInstructions } from "@/mcp/instructions.js";
 import { BackgroundMemoryTasks } from "@/memory/background.js";
@@ -36,6 +29,11 @@ import {
   RUNTIME_PROVIDER_CLIENT_ERROR,
   RUNTIME_PROVIDER_PROTOCOL_ERROR,
 } from "@/runtime/constants.js";
+import {
+  bindExecutionContext,
+  getExecutionContext,
+  withExecutionContext,
+} from "@/runtime/context.js";
 import { getRuntimeStatus } from "@/runtime/status.js";
 import type {
   AgentRuntime,
@@ -43,7 +41,7 @@ import type {
   RunCallbacks,
 } from "@/runtime/types.js";
 import {
-  getSessionFilePath,
+  getSessionLockPath,
   newSessionId,
   saveUserMessage,
 } from "@/session/index.js";
@@ -240,21 +238,17 @@ export class AgentRuntimeImpl implements AgentRuntime {
       runId: randomUUID(),
       agentId: "main",
       purpose: "main" as const,
-      ledger: createCostLedger({
-        sessionId: this.sessionId,
-        cwd: this.cwd,
-        persist: this.options.persist !== false,
-      }),
+      scope: { sessionId: this.sessionId },
     };
     this.executionContext = context;
     registerSessionStorageTarget(
-      context.ledger,
+      context.scope,
       this.options.persist === false
         ? null
         : { cwd: this.cwd, sessionId: this.sessionId },
     );
     registerSessionStorageTarget(
-      context.ledger,
+      context.scope,
       this.options.persist === false
         ? null
         : (resolveSessionStorageTarget(
@@ -289,7 +283,7 @@ export class AgentRuntimeImpl implements AgentRuntime {
         if (this.options.persist === false) {
           return requestBranch === this.sessionId;
         }
-        const path = getSessionFilePath(this.cwd, this.sessionId);
+        const path = getSessionLockPath(this.cwd, this.sessionId);
         const release = tryAcquireFileSyncLock(path);
         if (!release) {
           return false;
@@ -361,15 +355,14 @@ export class AgentRuntimeImpl implements AgentRuntime {
       if (isTrackedRequestClient(client)) {
         throw new Error(RUNTIME_PROVIDER_CLIENT_ERROR);
       }
-      const measured = measureClient(client, next);
       if (this.systemPrompt !== undefined) {
-        measured.setSystemPrompt(this.systemPrompt);
+        client.setSystemPrompt(this.systemPrompt);
       }
-      measured.setMaxOutputTokens?.(getMaxOutputTokens(next));
+      client.setMaxOutputTokens?.(getMaxOutputTokens(next));
       if (next.thinking !== undefined) {
-        measured.setThinkingLevel?.(next.thinking);
+        client.setThinkingLevel?.(next.thinking);
       }
-      const cache = this.createCache(next, measured);
+      const cache = this.createCache(next, client);
       try {
         await this.cache.dispose();
         await this.stopMemoryTasks();
@@ -378,7 +371,7 @@ export class AgentRuntimeImpl implements AgentRuntime {
         }
         this.provider = next;
         this.contextWindow = getContextWindow(next);
-        this.providerClient = measured;
+        this.providerClient = client;
         this.cache = cache;
         this.client = cache.client;
         return this.client;
@@ -446,28 +439,22 @@ export class AgentRuntimeImpl implements AgentRuntime {
     callbacks: RunCallbacks,
   ): AsyncGenerator<AgentEvent> {
     const inherited = getExecutionContext();
-    const ledger =
-      this.executionContext?.ledger ??
-      inherited?.ledger ??
-      createCostLedger({
-        sessionId: this.sessionId,
-        cwd: this.cwd,
-        persist: this.options.persist !== false,
-      });
+    const scope = this.executionContext?.scope ??
+      inherited?.scope ?? { sessionId: this.sessionId };
     const standalone =
-      this.standaloneExecutionContext?.ledger === ledger
+      this.standaloneExecutionContext?.scope === scope
         ? this.standaloneExecutionContext
         : this.executionContext;
     const context =
-      inherited?.ledger === ledger && inherited.sessionId === ledger.sessionId
+      inherited?.scope === scope && inherited.sessionId === scope.sessionId
         ? inherited
         : {
-            sessionId: ledger.sessionId,
+            sessionId: scope.sessionId,
             runId: randomUUID(),
             parentRunId: standalone?.parentRunId,
             agentId: standalone?.agentId ?? "main",
             purpose: standalone?.purpose ?? "main",
-            ledger,
+            scope,
           };
     const iterator = this.runLoop(text, callbacks, context);
     return withExecutionContext(context, () =>
@@ -787,7 +774,6 @@ export class AgentRuntimeImpl implements AgentRuntime {
     await this.providerUpdateTail;
     await this.cache.dispose();
     await this.runClosed;
-    const previousLedger = this.executionContext?.ledger;
     await Promise.all([
       this.stopMemoryTasks(),
       this.backgroundTaskManager.stopAll(),
@@ -798,20 +784,12 @@ export class AgentRuntimeImpl implements AgentRuntime {
       throw new Error(RUNTIME_DISPOSED_ERROR);
     }
     const sessionId = newSessionId();
-    const ledger = createCostLedger({
-      sessionId,
-      cwd: this.cwd,
-      persist: this.options.persist !== false,
-    });
-    if (previousLedger) {
-      ledger.replay(previousLedger.getEntries(), previousLedger.getRuns());
-    }
     this.executionContext = {
       sessionId,
       runId: randomUUID(),
       agentId: "main",
       purpose: "main",
-      ledger,
+      scope: { sessionId },
     };
     this.standaloneExecutionContext = this.executionContext;
     if (this.options.persist !== false) {

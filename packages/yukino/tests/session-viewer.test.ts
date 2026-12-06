@@ -164,7 +164,6 @@ describe("fixed offline session viewer", () => {
           content: "old",
           timestamp: 1,
           historical: true,
-          cost: { amount: 1 },
         },
       },
       entry("new", "root", "new", 3),
@@ -210,9 +209,7 @@ describe("fixed offline session viewer", () => {
         .map((_, node) => page(node).attr("value"))
         .get(),
     ).toEqual(["", "old", "schema"]);
-    expect(page("#entry-old").text()).toContain(
-      "historical usage, not a new charge",
-    );
+
     expect(page('[data-tree-entry="root"] button').attr("aria-expanded")).toBe(
       "true",
     );

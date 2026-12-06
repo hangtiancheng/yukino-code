@@ -240,6 +240,7 @@ const cliConfig: Options = {
   },
   platform: "node",
   target: "node22",
+  removeNodeProtocol: false,
   outDir: "dist",
   clean: ["!lib/**"],
   minify: true,
@@ -276,6 +277,7 @@ const libConfig: Options = {
   format: ["esm"],
   platform: "node",
   target: "node22",
+  removeNodeProtocol: false,
   env: {
     NODE_ENV: "production",
   },

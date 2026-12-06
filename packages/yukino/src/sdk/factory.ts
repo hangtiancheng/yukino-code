@@ -14,8 +14,7 @@ import {
   resolveDefaultProvider,
   type ProviderConfig,
 } from "@/config/provider-config.js";
-import { createCostLedger, type ExecutionLedger } from "@/cost/ledger.js";
-import { measureClient, type LLMClient } from "@/llm/client.js";
+import type { LLMClient } from "@/llm/client.js";
 import { initializeMCPServers } from "@/mcp/startup.js";
 import { decideAndApply } from "@/mcp/strategy.js";
 import { PermissionChecker } from "@/permissions/index.js";
@@ -52,7 +51,6 @@ export interface SessionEnvironment {
   project: ProjectContext;
   projectAccess: { current: ProjectContext };
   lifecycleGuard: () => string | undefined;
-  ledger: ExecutionLedger;
   warming: CacheWarmingScheduler;
   requests: SessionRequestTracker;
   client?: LLMClient;
@@ -176,21 +174,9 @@ export async function buildSessionEnvironment(
       options.permissions instanceof PermissionChecker
         ? options.permissions.forCwd(manager.cwd)
         : new PermissionChecker(manager.cwd, options.permissions ?? "default");
-    const client = suppliedClient
-      ? measureClient(suppliedClient, provider)
-      : undefined;
-    const ledger =
-      options.ledger?.sessionId === manager.id
-        ? options.ledger
-        : createCostLedger({
-            sessionId: manager.id,
-            cwd: manager.cwd,
-            persist: manager.persistent,
-          });
     runtime = await createAgentRuntime({
       provider,
-      client,
-      ledger,
+      client: suppliedClient,
       cwd: manager.cwd,
       systemPrompt: options.systemPrompt,
       sessionId: manager.id,
@@ -325,7 +311,6 @@ export async function buildSessionEnvironment(
       lifecycleGuard,
       runtime,
       project,
-      ledger,
       warming,
       requests,
       client: suppliedClient,

@@ -2,7 +2,6 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   symlinkSync,
   unlinkSync,
@@ -34,6 +33,8 @@ import type { AgentSession } from "@/sdk/agent-session.js";
 import { createAgentSession } from "@/sdk/factory.js";
 import { SessionManager } from "@/session/manager.js";
 import { yukinoPath } from "@/storage/index.js";
+import { trustGrants } from "@/storage/schema.js";
+import { withPrivateDatabase } from "@/storage/sqlite.js";
 
 const sessions: AgentSession[] = [];
 const environments: RuntimeEnvironment[] = [];
@@ -238,11 +239,11 @@ describe("SDK project authorization across rebuilds", () => {
         trust: "once",
       });
       projects.push(originalProject.project);
-      const record = yukinoPath(
-        "project-trust",
-        `${originalProject.project.identity}.json`,
-      );
-      expect(existsSync(record)).toBe(trust === "persistent");
+      const hasGrant = () =>
+        Boolean(
+          projectTrust.readProjectTrust(originalProject.project.identity),
+        );
+      expect(hasGrant()).toBe(trust === "persistent");
       expect(
         (await session.readMCPResource("repo", "docs://repo")).output,
       ).toContain("repo-resource");
@@ -271,7 +272,7 @@ describe("SDK project authorization across rebuilds", () => {
       expect(activations()).toEqual(["initial"]);
       expect(connections).toEqual(initialConnections);
       expect(approval).not.toHaveBeenCalled();
-      expect(existsSync(record)).toBe(false);
+      expect(hasGrant()).toBe(false);
       await Promise.all(
         runtimes
           .slice(0, -1)
@@ -307,7 +308,7 @@ describe("SDK project authorization across rebuilds", () => {
       ).toBe("completed");
       await session.setModel("after-revoke", client);
       expect(activations()).toEqual(["initial"]);
-      expect(existsSync(record)).toBe(false);
+      expect(hasGrant()).toBe(false);
       if (mcpManager) {
         expect(mcpManager.connectedServers()).toEqual(["unrelated"]);
       }
@@ -332,7 +333,14 @@ describe("SDK project authorization across rebuilds", () => {
       "completed",
     );
     expect(readFileSync(join(cwd, "cleanups"), "utf8")).toBe("cleanup\n");
-    expect(readdirSync(yukinoPath("project-trust"))).toEqual([]);
+    expect(
+      withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) =>
+        database
+          .select({ identity: trustGrants.identity })
+          .from(trustGrants)
+          .all(),
+      ),
+    ).toEqual([]);
   });
 
   it.each([false, true])(
@@ -351,7 +359,14 @@ describe("SDK project authorization across rebuilds", () => {
       );
       await expect(session.revokeProjectTrust()).rejects.toBe(primary);
       expect(activations()).toEqual(["initial"]);
-      expect(readdirSync(yukinoPath("project-trust"))).toEqual([]);
+      expect(
+        withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) =>
+          database
+            .select({ identity: trustGrants.identity })
+            .from(trustGrants)
+            .all(),
+        ),
+      ).toEqual([]);
       await expect(
         session.readMCPResource("repo", "docs://repo"),
       ).rejects.toThrow();
@@ -365,7 +380,14 @@ describe("SDK project authorization across rebuilds", () => {
         "completed",
       );
       expect(activations()).toEqual(["initial"]);
-      expect(readdirSync(yukinoPath("project-trust"))).toEqual([]);
+      expect(
+        withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) =>
+          database
+            .select({ identity: trustGrants.identity })
+            .from(trustGrants)
+            .all(),
+        ),
+      ).toEqual([]);
       if (mcpManager) {
         expect(mcpManager.connectedServers()).toEqual(["unrelated"]);
       }
@@ -405,8 +427,9 @@ describe("SDK project authorization across rebuilds", () => {
       expect(activations()).toEqual(["initial", "initial"]);
       expect(connections).toEqual(["repo", "extension", "repo", "extension"]);
       const request = approval.mock.calls[1][0];
-      const record = yukinoPath("project-trust", `${request.identity}.json`);
-      expect(readFileSync(record, "utf8")).toContain(request.fingerprint);
+      expect(projectTrust.readProjectTrust(request.identity)?.fingerprint).toBe(
+        request.fingerprint,
+      );
       await session.setModel("unchanged", client);
       expect(approval).toHaveBeenCalledTimes(2);
     },
@@ -518,10 +541,6 @@ describe("SDK project authorization across rebuilds", () => {
     const { session, sessionManager } = await make("persistent");
     const approved = await resolveProjectConfig(cwd, config);
     projects.push(approved.project);
-    const record = yukinoPath(
-      "project-trust",
-      `${approved.project.identity}.json`,
-    );
     const user = sessionManager.append({
       role: "user",
       content: "original leaf",
@@ -543,7 +562,9 @@ describe("SDK project authorization across rebuilds", () => {
       expect(write).not.toHaveBeenCalled();
       expect(sessionManager.leafId).toBe(user);
       expect(session.getModel().model).toBe("original");
-      expect(existsSync(record)).toBe(true);
+      expect(
+        projectTrust.readProjectTrust(approved.project.identity),
+      ).toBeDefined();
       expect(session.getMCPState().connectedServers).toEqual([
         "repo",
         "extension",

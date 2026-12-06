@@ -264,12 +264,7 @@ export async function navigateSessionTree(
     return manager.navigate(entryId);
   }
   const plan = prepareBranchSummary(manager, entryId);
-  const ledger = runtime.executionContext?.ledger;
-  if (!ledger) {
-    throw new Error("Branch summary requires an initialized execution ledger.");
-  }
   const payload = await generateBranchSummary(plan, runtime.client, {
-    ledger,
     description: summary,
     signal,
   });

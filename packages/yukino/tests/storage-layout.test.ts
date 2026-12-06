@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  readdirSync,
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,12 +11,11 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { createCostLedger } from "@/cost/ledger.js";
 import { FileHistory } from "@/file-history/index.js";
 import { recordInput, loadInputTexts } from "@/history/index.js";
 import { createPlanPath } from "@/plan-file/index.js";
 import {
-  getSessionFilePath,
+  getSessionLockPath,
   listSessions,
   saveMessage,
 } from "@/session/index.js";
@@ -46,7 +46,7 @@ describe("global storage", () => {
       expect(listSessions(second).map((session) => session.id)).toEqual([
         "second-session",
       ]);
-      expect(getSessionFilePath(first, "first-session")).toContain(
+      expect(getSessionLockPath(first, "first-session")).toContain(
         getYukinoDir(),
       );
       recordInput({
@@ -62,32 +62,13 @@ describe("global storage", () => {
         source: "cli",
       });
       expect(loadInputTexts()).toEqual(["First prompt", "Second prompt"]);
-      const firstLedger = createCostLedger({
-        sessionId: "shared-name",
-        cwd: first,
-        persist: true,
-      });
-      const secondLedger = createCostLedger({
-        sessionId: "shared-name",
-        cwd: second,
-        persist: true,
-      });
-      firstLedger.registerRun({ sessionId: "shared-name", runId: "first-run" });
-      secondLedger.registerRun({
-        sessionId: "shared-name",
-        runId: "second-run",
-      });
-      expect(firstLedger.path).toContain(getYukinoDir());
-      expect(secondLedger.path).toContain(getYukinoDir());
-      expect(firstLedger.path).not.toBe(secondLedger.path);
-      expect(firstLedger.getRuns().map((run) => run.runId)).toEqual([
-        "first-run",
-      ]);
-      expect(secondLedger.getRuns().map((run) => run.runId)).toEqual([
-        "second-run",
-      ]);
       new FileHistory("first-session");
-      new TaskStore("first-session").save([], 1);
+      new TaskStore("first-session").update(() => ({ nextId: 1, tasks: [] }));
+      expect(
+        readdirSync(getYukinoDir(), { recursive: true }).filter((file) =>
+          String(file).endsWith(".sqlite"),
+        ),
+      ).toEqual(["yukino.sqlite"]);
       expect(createPlanPath()).toContain(getYukinoDir());
       expect(existsSync(join(first, ".yukino"))).toBe(false);
       expect(existsSync(join(second, ".yukino"))).toBe(false);
@@ -104,18 +85,8 @@ describe("global storage", () => {
       mkdirSync(project);
       symlinkSync(project, alias, "dir");
       expect(projectKey(alias)).toBe(projectKey(project));
-      expect(
-        createCostLedger({
-          sessionId: "alias-session",
-          cwd: alias,
-          persist: true,
-        }).path,
-      ).toBe(
-        createCostLedger({
-          sessionId: "alias-session",
-          cwd: project,
-          persist: true,
-        }).path,
+      expect(getSessionLockPath(alias, "alias-session")).toBe(
+        getSessionLockPath(project, "alias-session"),
       );
     } finally {
       rmSync(root, { recursive: true, force: true });

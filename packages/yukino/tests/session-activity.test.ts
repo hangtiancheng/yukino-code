@@ -1,17 +1,13 @@
-import {
-  mkdirSync,
-  realpathSync,
-  statSync,
-  utimesSync,
-  appendFileSync,
-} from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { recordInput, registerProject } from "@/history/index.js";
 import {
-  getSessionFilePath,
+  getSessionLockPath,
+  getTranscriptIndex,
   listAllSessions,
   listSessions,
   loadSession,
@@ -22,6 +18,8 @@ import {
 } from "@/session/index.js";
 import { SessionManager } from "@/session/manager.js";
 import { getYukinoDir } from "@/storage/index.js";
+import { sessions, sessionRecords } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -106,14 +104,20 @@ describe("session activity ordering", () => {
     const cwd = project("one");
     submit(cwd, "older", "older", 1000);
     submit(cwd, "newer", "newer", 2000);
-    const path = getSessionFilePath(cwd, "older");
+    const path = getSessionLockPath(cwd, "older");
     const aged = new Date(Date.now() - 100_000);
-    utimesSync(path, aged, aged);
-    const before = statSync(path).mtimeMs;
+    withYukinoDatabase((database) =>
+      database
+        .update(sessions)
+        .set({ modifiedAt: aged.getTime() })
+        .where(eq(sessions.key, path))
+        .run(),
+    );
+    const before = getTranscriptIndex(path)?.modifiedAt;
     loadSession(cwd, "older");
-    expect(statSync(path).mtimeMs).toBe(before);
+    expect(getTranscriptIndex(path)?.modifiedAt).toBe(before);
     loadSessionForResume(cwd, "older");
-    expect(statSync(path).mtimeMs).toBe(before);
+    expect(getTranscriptIndex(path)?.modifiedAt).toBe(before);
     expect(listSessions(cwd).map((entry) => entry.id)).toEqual([
       "newer",
       "older",
@@ -177,7 +181,13 @@ describe("session activity ordering", () => {
     const cwd = project("one");
     registerProject(join(cwd, "missing"));
     submit(cwd, "valid", "real", 1000);
-    appendFileSync(getSessionFilePath(cwd, "valid"), "corrupt line\n");
+    withYukinoDatabase((database) =>
+      database
+        .update(sessionRecords)
+        .set({ payload: Buffer.from("broken") })
+        .where(eq(sessionRecords.key, getSessionLockPath(cwd, "valid")))
+        .run(),
+    );
     expect(listAllSessions().map((entry) => entry.id)).toEqual(["valid"]);
   });
 });

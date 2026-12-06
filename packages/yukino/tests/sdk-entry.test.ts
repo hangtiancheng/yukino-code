@@ -5,13 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import type {
-  AgentSession,
-  CostEntry,
-  CostSummary,
-  RunRelation,
-  RuntimeStatus,
-} from "@/sdk/index.js";
+import type { AgentSession, RuntimeStatus } from "@/sdk/index.js";
 import { getYukinoDir } from "@/storage/index.js";
 
 function runExample(
@@ -49,21 +43,10 @@ function runExample(
 }
 
 describe("published SDK entry without a TTY", () => {
-  it("exports safe status and ledger history types", () => {
+  it("exports the runtime status type", () => {
     expectTypeOf<
       AgentSession["getStatus"]
     >().returns.toEqualTypeOf<RuntimeStatus>();
-    expectTypeOf<
-      AgentSession["getStats"]
-    >().returns.toEqualTypeOf<CostSummary>();
-    expectTypeOf<AgentSession["getCostEntries"]>().returns.toEqualTypeOf<
-      CostEntry[]
-    >();
-    expectTypeOf<RunRelation>().toExtend<{
-      sessionId: string;
-      runId: string;
-      parentRunId?: string;
-    }>();
   });
 
   it("runs the formal-package mock example in a clean HOME and exits naturally", async () => {

@@ -672,9 +672,16 @@ describe("unattended memory permissions", () => {
     expect(
       consolidator.check("Glob", "read", {
         path: getSessionsDir(directory),
-        pattern: "**/*.jsonl",
+        pattern: "**/*.sqlite",
       }).effect,
-    ).toBe("allow");
+    ).toBe("deny");
+    const search = { session_id: "example", query: "topic" };
+    expect(consolidator.check("SearchTranscripts", "read", search).effect).toBe(
+      "allow",
+    );
+    expect(checker.check("SearchTranscripts", "read", search).effect).toBe(
+      "deny",
+    );
     expect(
       checker.check("Grep", "read", { path: memory, pattern: "../(a|b)" })
         .effect,

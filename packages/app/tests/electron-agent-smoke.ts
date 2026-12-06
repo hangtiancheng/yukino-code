@@ -390,14 +390,11 @@ async function run(): Promise<void> {
     await expect(
       transcript.getByText("Recall before delivery", { exact: true }),
     ).toHaveCount(0);
-    assert.ok(
-      (
-        await page.evaluate(() => window.electronApi.getAgentState())
-      ).attempts.some(
-        (attempt) =>
-          attempt.model === "native-fixture" && attempt.outcome === "completed",
-      ),
+    const request = await page.evaluate(
+      async () => (await window.electronApi.getAgentState()).status.request,
     );
+    assert.equal(request?.model, "native-fixture");
+    assert.equal(request?.usage?.outputTokens, 1);
 
     await desktop.evaluate(
       async ({ clipboard, nativeImage, ClipboardItem }) => {

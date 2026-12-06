@@ -33,10 +33,8 @@ export type {
 export { ToolRegistry } from "@/tools/registry.js";
 export { PermissionChecker } from "@/permissions/index.js";
 export { MCPManager } from "@/mcp/manager.js";
-export { ExecutionLedger } from "@/cost/ledger.js";
 export type { PermissionMode } from "@/permissions/index.js";
 export type { ProjectTrustRequest, TrustDecision } from "@/project/types.js";
-export type { CostEntry, CostSummary, RunRelation } from "@/cost/types.js";
 export type { RuntimeStatus } from "@/runtime/status.js";
 
 export type {

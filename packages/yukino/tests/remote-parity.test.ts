@@ -20,7 +20,6 @@ import {
   type ProviderConfig,
 } from "@/config/provider-config.js";
 import * as providerLogin from "@/config/provider-login.js";
-import { getExecutionContext } from "@/cost/context.js";
 import * as historyMod from "@/history/index.js";
 import { MCPClient } from "@/mcp/client.js";
 import { RemoteServer } from "@/remote/server.js";
@@ -1053,10 +1052,7 @@ describe("remote terminal-UI parity", () => {
         async function* (_conversation, tools, _signal, options) {
           expect(tools).toEqual([]);
           expect(options?.cacheMode).toBe("off");
-          expect(getExecutionContext()).toMatchObject({
-            purpose: "branch_summary",
-            ledger: handle.executionContext?.ledger,
-          });
+
           yield await Promise.resolve({
             type: "text_delta" as const,
             text: "Retain the earlier decision.",

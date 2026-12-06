@@ -53,7 +53,7 @@ describe("NameRegistry", () => {
 });
 describe("SharedTaskStore", () => {
   test("create assigns string ids and pending status", () => {
-    const store = new SharedTaskStore(join(tempDir(), "tasks.json"));
+    const store = new SharedTaskStore(join(tempDir(), "team"));
     const t1 = store
       .write(
         {
@@ -92,7 +92,7 @@ describe("SharedTaskStore", () => {
     expect(t2.owner).toBe("alice");
   });
   test("get and list with filters", () => {
-    const store = new SharedTaskStore(join(tempDir(), "tasks.json"));
+    const store = new SharedTaskStore(join(tempDir(), "team"));
     store.write(
       {
         todos: [
@@ -131,7 +131,7 @@ describe("SharedTaskStore", () => {
     expect(store.listTasks("completed", "alice").length).toBe(0);
   });
   test("update changes fields and dedups dependencies", () => {
-    const store = new SharedTaskStore(join(tempDir(), "tasks.json"));
+    const store = new SharedTaskStore(join(tempDir(), "team"));
     const t = store
       .write(
         {
@@ -176,7 +176,7 @@ describe("SharedTaskStore", () => {
     ).toThrow("not found");
   });
   test("persists across instances and reloads latest", () => {
-    const path = join(tempDir(), "tasks.json");
+    const path = join(tempDir(), "team");
     const s1 = new SharedTaskStore(path);
     s1.write(
       {
@@ -211,7 +211,7 @@ describe("SharedTaskStore", () => {
     expect(s1.get("2")?.subject).toBe("from-teammate");
   });
   test("initEmpty clears and resets ids", () => {
-    const store = new SharedTaskStore(join(tempDir(), "tasks.json"));
+    const store = new SharedTaskStore(join(tempDir(), "team"));
     store.write(
       {
         todos: [

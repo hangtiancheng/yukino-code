@@ -13,12 +13,10 @@ import {
   ProviderConfigSchema,
 } from "@/config/provider-config.js";
 import { ConversationManager } from "@/conversation/index.js";
-import { getExecutionContext } from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
 import { FileHistory } from "@/file-history/index.js";
 import { registerProject } from "@/history/index.js";
 import { HookEngine, validate as validateHooks } from "@/hooks/index.js";
-import { createClient, measureClient } from "@/llm/client.js";
+import { createClient } from "@/llm/client.js";
 import { createChildLogger } from "@/logger/index.js";
 import { MCPManager } from "@/mcp/manager.js";
 import {
@@ -32,6 +30,7 @@ import { MemoryManager } from "@/memory/manager.js";
 import { buildSystemPrompt, detectEnvironment } from "@/prompt/builder.js";
 import { AgentRuntimeImpl } from "@/runtime/agent-runtime.js";
 import { RUNTIME_PROVIDER_PROTOCOL_ERROR } from "@/runtime/constants.js";
+import { getExecutionContext } from "@/runtime/context.js";
 import { bindBorrowedMcpView } from "@/runtime/mcp-view.js";
 import { configureRuntimeShell } from "@/runtime/preferences.js";
 import type { AgentRuntime, CreateRuntimeOptions } from "@/runtime/types.js";
@@ -83,19 +82,16 @@ export async function createAgentRuntime(
     throw new Error(RUNTIME_PROVIDER_PROTOCOL_ERROR);
   }
   const inherited = opts.executionContext ?? getExecutionContext();
-  const ledger =
-    opts.ledger ??
-    inherited?.ledger ??
-    createCostLedger({ sessionId, cwd, persist: opts.persist !== false });
+  const scope = inherited?.scope ?? { sessionId };
   const executionContext =
-    inherited?.ledger === ledger
+    inherited?.scope === scope
       ? inherited
       : {
-          sessionId: ledger.sessionId,
+          sessionId: scope.sessionId,
           runId: randomUUID(),
           agentId: "main",
           purpose: "main" as const,
-          ledger,
+          scope,
         };
   const hookError = validateHooks(opts.hooks ?? []);
   if (hookError) {
@@ -171,9 +167,8 @@ export async function createAgentRuntime(
       env.model = provider.model;
       systemPrompt = buildSystemPrompt(env);
     }
-    const client = opts.client
-      ? measureClient(opts.client, provider)
-      : await createClient(provider, systemPrompt ?? "");
+    const client =
+      opts.client ?? (await createClient(provider, systemPrompt ?? ""));
     if (opts.client && opts.systemPrompt !== undefined) {
       client.setSystemPrompt(opts.systemPrompt);
     }

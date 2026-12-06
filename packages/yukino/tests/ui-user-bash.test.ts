@@ -642,7 +642,7 @@ describe("user Bash executor boundaries", () => {
     expect(tasks.drainNotifications()).toEqual([]);
     expect(conversation.getMessages()).toEqual([]);
     expect(existsSync(getSessionsDir(directory))).toBe(false);
-    expect(readdirSync(yukinoPath("sessions", "artifacts"))).toEqual([
+    expect(readdirSync(yukinoPath("session-data", "artifacts"))).toEqual([
       "local-test",
     ]);
     expect(bash.backgroundForegroundTasks()).toBe(0);

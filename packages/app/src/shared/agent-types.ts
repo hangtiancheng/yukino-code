@@ -3,7 +3,6 @@ import type {
   MCPExposure,
   MCPServerConfig,
   PreferencesPatch,
-  CostEntry,
   SessionMetadata,
   WorkflowInput,
 } from "@yukino.js/yukino";
@@ -13,19 +12,6 @@ export type QueuedMessage = Omit<
   ReturnType<AgentSession["getQueue"]>[number],
   "attachments"
 > & { attachmentCount: number };
-export type RequestAttempt = Pick<
-  CostEntry,
-  | "attempt"
-  | "attemptId"
-  | "purpose"
-  | "startedAt"
-  | "endedAt"
-  | "outcome"
-  | "usage"
-  | "estimate"
-  | "providerAmount"
-> & { model: string };
-
 export interface AgentState {
   sessionId: string;
   busy: boolean;
@@ -42,8 +28,6 @@ export interface AgentState {
   queueModes: ReturnType<AgentSession["getQueueModes"]>;
   retry: ReturnType<AgentSession["getRetryState"]>;
   status: ReturnType<AgentSession["getStatus"]>;
-  stats: ReturnType<AgentSession["getStats"]>;
-  attempts: RequestAttempt[];
   codeMode: ReturnType<AgentSession["getCodeModeState"]>;
   mcp: ReturnType<AgentSession["getMCPState"]>;
   sources: ReturnType<AgentSession["getProjectSources"]>;

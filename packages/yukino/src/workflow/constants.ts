@@ -31,10 +31,7 @@ export const MAX_TOTAL_AGENTS = 1000;
 export const MAX_ITEMS_PER_CALL = 4096;
 
 export const RUN_ID_RE = /^[a-zA-Z0-9][\w-]{0,127}$/u;
-export const JOURNAL_FILENAME = "journal.jsonl";
 export const SCRIPT_FILENAME = "script.js";
-export const REQUEST_FILENAME = "request.json";
-export const STATE_FILENAME = "state.json";
 export const MAX_VISIBLE_RUNS = 20;
 export const MAX_WORKFLOW_LOGS = 100;
 export const WORKFLOW_COMMAND_DESCRIPTION =

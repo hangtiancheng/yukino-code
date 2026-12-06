@@ -152,9 +152,7 @@ describe("tool and UI TODO synchronization", () => {
     expect(frame).toContain("DONE 1/1");
     advance(5000);
     expect(frame).toBe("");
-    const external = new SharedTaskStore(
-      join(teamDir(cwd, "squad"), "tasks.json"),
-    );
+    const external = new SharedTaskStore(teamDir(cwd, "squad"));
     external.write({ todos: [{ subject: "teammate work" }] });
     advance(500);
     expect(frame).toContain("DONE 1/2");

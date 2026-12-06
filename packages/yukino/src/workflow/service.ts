@@ -3,8 +3,8 @@ import { readFile, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import type { CommandRegistry } from "@/commands/commands.js";
-import { getExecutionContext } from "@/cost/context.js";
 import { createChildLogger } from "@/logger/index.js";
+import { getExecutionContext } from "@/runtime/context.js";
 import { acquireSessionRunLease } from "@/session/lease.js";
 import { loadAgentDefinitions } from "@/subagent/loader.js";
 import { TaskFailure, type TaskManager } from "@/subagent/task-manager.js";
@@ -18,13 +18,12 @@ import {
 } from "@/workflow/backend.js";
 import { clampMaxConcurrency } from "@/workflow/concurrency.js";
 import {
-  SCRIPT_FILENAME,
   WORKFLOW_DIR_NAME,
   WORKFLOW_RUNNING_ERROR,
   WORKFLOW_TIMEOUT_MS,
 } from "@/workflow/constants.js";
 import {
-  createFileJournalStore,
+  createSqliteJournalStore,
   rebuildWorkflowJournal,
   workflowFingerprint,
 } from "@/workflow/journal.js";
@@ -114,11 +113,30 @@ export class WorkflowService {
       ? acquireSessionRunLease(target, "background")
       : undefined;
     this.active.set(runId, active);
+    let releaseJournal: (() => void) | undefined;
+    let taskOwnsJournal = false;
     try {
-      const previous = input.resumeFromRunId
-        ? await this.persistence.readRequest(runId)
+      const memoryEntries: Awaited<ReturnType<JournalStore["read"]>> = [];
+      const durableJournal = target
+        ? createSqliteJournalStore(this.persistence.directory)
         : undefined;
-      const source = await this.resolveSource(input);
+      releaseJournal = durableJournal?.acquire?.(runId);
+      const journalStore: JournalStore = durableJournal
+        ? {
+            read: (id) => durableJournal.read(id),
+            append: (id, entry) => durableJournal.append(id, entry),
+          }
+        : {
+            read: () => Promise.resolve([...memoryEntries]),
+            append: (_id, entry) => {
+              memoryEntries.push(structuredClone(entry));
+              return Promise.resolve();
+            },
+          };
+      const previous = input.resumeFromRunId
+        ? this.persistence.readRequest(runId)
+        : undefined;
+      const source = await this.resolveSource(input, previous?.source);
       const parsed = parseScript(source);
       const workflowName =
         input.name ??
@@ -141,16 +159,6 @@ export class WorkflowService {
         policy: this.options.registry.getPolicy(),
         agents: loadAgentDefinitions(),
       });
-      const memoryEntries: Awaited<ReturnType<JournalStore["read"]>> = [];
-      const journalStore: JournalStore = target
-        ? createFileJournalStore(this.persistence.directory)
-        : {
-            read: () => Promise.resolve([...memoryEntries]),
-            append: (_id, entry) => {
-              memoryEntries.push(structuredClone(entry));
-              return Promise.resolve();
-            },
-          };
       if (input.resumeFromRunId) {
         const root = rebuildWorkflowJournal(await journalStore.read(runId)).get(
           "root",
@@ -195,7 +203,7 @@ export class WorkflowService {
         async () => {
           try {
             if (target) {
-              await this.persistence.writeState(this.requireRun(runId));
+              this.persistence.writeState(this.requireRun(runId));
             }
             const outcome = await runWorkflow({
               script: source,
@@ -235,7 +243,7 @@ export class WorkflowService {
             const run = this.requireRun(runId);
             const output = formatWorkflowResult(run);
             if (target) {
-              await this.persistence.writeState(run);
+              this.persistence.writeState(run);
             }
             if (run.status === "failed") {
               throw new TaskFailure(output);
@@ -256,17 +264,15 @@ export class WorkflowService {
             this.store.apply(event);
             const run = this.requireRun(runId);
             if (target) {
-              await this.persistence
-                .writeState(run)
-                .catch((persistError: unknown) => {
-                  log.error(
-                    { err: persistError },
-                    "workflow state write failed",
-                  );
-                });
+              try {
+                this.persistence.writeState(run);
+              } catch (persistError) {
+                log.error({ err: persistError }, "workflow state write failed");
+              }
             }
             throw new TaskFailure(formatWorkflowResult(run));
           } finally {
+            releaseJournal?.();
             this.active.delete(runId);
           }
         },
@@ -280,6 +286,7 @@ export class WorkflowService {
           originToolCallId: context.toolCallId,
         },
       );
+      taskOwnsJournal = true;
       active.taskId = task.id;
       const persisted = this.store.get(runId);
       this.store.set({
@@ -307,6 +314,9 @@ export class WorkflowService {
       this.active.delete(runId);
       throw error;
     } finally {
+      if (!taskOwnsJournal) {
+        releaseJournal?.();
+      }
       lease?.release();
     }
   }
@@ -318,7 +328,10 @@ export class WorkflowService {
     }
     return run;
   }
-  private async resolveSource(input: WorkflowInput): Promise<string> {
+  private async resolveSource(
+    input: WorkflowInput,
+    savedSource?: string,
+  ): Promise<string> {
     if (input.script !== undefined) {
       return input.script;
     }
@@ -351,13 +364,10 @@ export class WorkflowService {
       }
       return readFile(path, "utf8");
     }
-    if (!input.resumeFromRunId) {
+    if (savedSource === undefined) {
       throw new Error("Workflow source is required");
     }
-    return readFile(
-      this.persistence.path(input.resumeFromRunId, SCRIPT_FILENAME),
-      "utf8",
-    );
+    return savedSource;
   }
 
   kill(runId: string): boolean {

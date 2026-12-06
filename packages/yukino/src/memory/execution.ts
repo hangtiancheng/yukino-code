@@ -1,21 +1,18 @@
 import { randomUUID } from "node:crypto";
 
-import type { ExecutionContext } from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
+import type { ExecutionContext } from "@/runtime/context.js";
 import { newSessionId } from "@/session/index.js";
 
 export function memoryExecutionContext(
   parent?: ExecutionContext,
 ): ExecutionContext {
-  const ledger =
-    parent?.ledger ??
-    createCostLedger({ sessionId: newSessionId(), persist: false });
+  const scope = parent?.scope ?? { sessionId: newSessionId() };
   return {
-    sessionId: ledger.sessionId,
+    sessionId: scope.sessionId,
     runId: randomUUID(),
     parentRunId: parent?.runId,
     agentId: parent?.agentId ?? "memory",
     purpose: "memory",
-    ledger,
+    scope,
   };
 }

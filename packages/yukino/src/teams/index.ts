@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
 
 import { createChildLogger } from "@/logger/index.js";
 import type { PermissionChecker } from "@/permissions/index.js";
@@ -24,7 +23,6 @@ import {
   buildTeamNotFoundError,
   EMPTY_TEAMMATE_PLAN_MESSAGE,
   IDLE_POLL_INTERVAL_MS,
-  INBOXES_DIR_NAME,
   LEADER_NAME,
   MAX_LAST_MESSAGE_CHARS,
   MAX_RETAINED_TERMINATED_MEMBERS,
@@ -76,6 +74,7 @@ import {
 } from "@/teams/protocol.js";
 import { getNameRegistry } from "@/teams/registry.js";
 import { SharedTaskStore } from "@/teams/shared-task.js";
+import { deleteTeamState } from "@/teams/state.js";
 import {
   listTeamNames,
   readTeamFile,
@@ -86,7 +85,6 @@ import {
   type TeamFile,
   type TeamMemberEntry,
 } from "@/teams/team-file.js";
-import { TASKS_FILENAME } from "@/todo/constants.js";
 import { asErrorString } from "@/utils/index.js";
 import { canonicalPath } from "@/utils/paths.js";
 
@@ -126,7 +124,7 @@ export interface Member {
   pendingPlanApproval?: { request: FileMailMessage; responded: boolean };
 
   // The following fields are metadata for persistence; they do not participate in
-  // runtime scheduling and are only used when writing config.json or restoring
+  // runtime scheduling and are only used when persisting the roster or restoring
   // the team from disk.
   agentId?: string;
   agentType?: string;
@@ -160,14 +158,11 @@ export class Team {
     name: string,
     cwd: string,
     readonly requiresLeaderPlanApproval = false,
+    private readonly onRoundIdle?: () => void,
   ) {
     this.name = name;
     this.cwd = cwd;
-    // Mailboxes live in a dedicated inboxes/ subdirectory, separate from
-    // config.json and tasks.json at the team root, keeping the layout clean
-    // as membership grows.
-    this.mailboxDir = join(teamDir(cwd, name), INBOXES_DIR_NAME);
-    mkdirPrivateSync(this.mailboxDir);
+    this.mailboxDir = teamDir(cwd, name);
     this.leaderMailbox = new FileMailbox(this.mailboxDir, LEADER_NAME);
   }
 
@@ -371,6 +366,7 @@ export class Team {
             (member.planApprovalRequired || member.pendingPlanApproval)
           ) {
             uiState.status = "idle";
+            this.onRoundIdle?.();
             const next = await this.runPlanApproval(
               member,
               this.readPlan(member, result),
@@ -384,6 +380,7 @@ export class Team {
 
           uiState.status = "idle";
           await this.leaderMailbox.send(name, buildIdleAvailableMessage(name));
+          this.onRoundIdle?.();
 
           const pollResult = await this.waitForNextPromptOrShutdown(member);
           if (pollResult.shutdown || !member.active) {
@@ -686,9 +683,7 @@ export class Team {
 
   releaseMemberTasks(member: Member): void {
     try {
-      const store = new SharedTaskStore(
-        join(teamDir(this.cwd, this.name), TASKS_FILENAME),
-      );
+      const store = new SharedTaskStore(teamDir(this.cwd, this.name));
       const tasks = store.releaseOwner(member.name);
       if (tasks.length) {
         this.leaderMailbox.sendSync(
@@ -881,12 +876,14 @@ export class TeamManager {
       throw error;
     }
 
-    const team = new Team(name, this.cwd, this.coordinatorMode);
+    const team = new Team(name, this.cwd, this.coordinatorMode, () => {
+      this.emitChange();
+    });
     team.permissionMode = this.permissionChecker?.mode ?? "default";
     team.leaderAgentId = opts.leaderAgentId ?? "";
     team.description = opts.description;
     this.teams.set(key, team);
-    const store = new SharedTaskStore(join(this.teamDir(name), TASKS_FILENAME));
+    const store = new SharedTaskStore(teamDir(this.cwd, name));
     store.initEmpty();
     this.taskStores.set(key, store);
     team.persist();
@@ -906,7 +903,9 @@ export class TeamManager {
       return undefined;
     }
 
-    const team = new Team(tf.name, this.cwd, this.coordinatorMode);
+    const team = new Team(tf.name, this.cwd, this.coordinatorMode, () => {
+      this.emitChange();
+    });
     team.leaderAgentId = tf.leaderAgentId;
     team.permissionMode = this.permissionChecker?.mode ?? tf.permissionMode;
     team.description = tf.description;
@@ -936,16 +935,14 @@ export class TeamManager {
     }
   }
 
-  /** Retrieves the team's shared task store, loading tasks.json after restoration. */
+  /** Retrieves the team's shared task store, loading its SQLite state after restoration. */
   getTaskStore(teamName: string): SharedTaskStore {
     const key = this.teamKey(teamName);
     const cached = this.taskStores.get(key);
     if (cached) {
       return cached;
     }
-    const store = new SharedTaskStore(
-      join(this.teamDir(teamName), TASKS_FILENAME),
-    );
+    const store = new SharedTaskStore(teamDir(this.cwd, teamName));
     this.taskStores.set(key, store);
     return store;
   }
@@ -1000,10 +997,9 @@ export class TeamManager {
       this.teams.delete(key);
     }
     this.taskStores.delete(key);
-    // The project-scoped team directory contains config.json, tasks.json,
-    // mailboxes (inboxes/), and teammate logs (logs/). Remove only this team's
-    // namespace so another project with the same team slug stays untouched.
-    rmSync(this.teamDir(name), { recursive: true, force: true });
+    const directory = this.teamDir(name);
+    deleteTeamState(directory);
+    rmSync(directory, { recursive: true, force: true });
     this.emitChange();
   }
 

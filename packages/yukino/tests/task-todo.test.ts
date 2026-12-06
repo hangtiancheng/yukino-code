@@ -8,13 +8,16 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { eq } from "drizzle-orm";
 import { renderToString } from "ink";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createToolRegistry } from "@/bootstrap/tool-registry.js";
 import { PermissionChecker } from "@/permissions/index.js";
-import { sessionPath } from "@/storage/index.js";
+import { yukinoPath } from "@/storage/index.js";
+import { sharedTaskBoard, taskBoard } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import { TaskManager } from "@/subagent/task-manager.js";
 import {
   cloneRegistryForTeammate,
@@ -50,7 +53,7 @@ describe("atomic task/TODO list", () => {
     const second = list
       .write({ todos: [{ subject: "second", description: "two" }] })
       .slice(-1)[0];
-    const save = vi.spyOn(store, "save");
+    const save = vi.spyOn(store, "update");
     const result = await new TodoWriteTool(list).execute(
       { cwd },
       {
@@ -243,7 +246,7 @@ describe("atomic task/TODO list", () => {
   it("does not mutate memory or consume IDs when persistence fails", () => {
     const store = new TaskStore("s");
     const list = new TaskList(store);
-    const save = vi.spyOn(store, "save").mockImplementation(() => {
+    const save = vi.spyOn(store, "update").mockImplementation(() => {
       throw new Error("disk full");
     });
     expect(
@@ -257,7 +260,7 @@ describe("atomic task/TODO list", () => {
         .id,
     ).toBe("1");
     const before = list.list();
-    vi.spyOn(store, "save").mockImplementation(() => {
+    vi.spyOn(store, "update").mockImplementation(() => {
       throw new Error("disk full");
     });
     expect(() =>
@@ -287,8 +290,8 @@ describe("atomic task/TODO list", () => {
     expect(received).toHaveBeenCalledTimes(2);
   });
   it("refuses corrupt stores rather than overwriting their contents", () => {
-    mkdirSync(sessionPath("s"), { recursive: true });
-    const path = sessionPath("s", "tasks.json");
+    mkdirSync(yukinoPath(), { recursive: true });
+    const path = yukinoPath("yukino.sqlite");
     writeFileSync(path, "broken");
     expect(() => new TaskList(new TaskStore("s"))).toThrow("unreadable");
     expect(readFileSync(path, "utf8")).toBe("broken");
@@ -438,11 +441,11 @@ describe("strict shared task transactions", () => {
   it.each(["blocks", "blockedBy"] as const)(
     "rejects forward references in %s at creation and never auto-links later tasks",
     (direction) => {
-      const path = join(temporaryDirectory(), "tasks.json");
+      const path = join(temporaryDirectory(), "team");
       const firstHost = new SharedTaskStore(path);
       const secondHost = new SharedTaskStore(path);
       firstHost.write({ todos: [{ subject: "first" }] });
-      const before = readFileSync(path, "utf8");
+      const before = readBoardPayload(path);
       for (const dependency of ["2", "3"]) {
         expect(
           () =>
@@ -461,7 +464,7 @@ describe("strict shared task transactions", () => {
               })
               .slice(-1)[0],
         ).toThrow();
-        expect(readFileSync(path, "utf8")).toBe(before);
+        expect(readBoardPayload(path)).toBe(before);
       }
       expect(
         firstHost.write({ todos: [{ subject: "second" }] }).slice(-1)[0].id,
@@ -478,7 +481,7 @@ describe("strict shared task transactions", () => {
   it.each(["blocks", "blockedBy"] as const)(
     "rolls back partial %s links and honors the latest board across hosts",
     (field) => {
-      const path = join(temporaryDirectory(), "tasks.json");
+      const path = join(temporaryDirectory(), "team");
       const leader = new SharedTaskStore(path);
       const teammate = new SharedTaskStore(path);
       const first = leader
@@ -487,7 +490,7 @@ describe("strict shared task transactions", () => {
       const second = teammate
         .write({ todos: [{ subject: "second" }] })
         .slice(-1)[0];
-      const before = readFileSync(path, "utf8");
+      const before = readBoardPayload(path);
       expect(() =>
         leader
           .write({
@@ -503,7 +506,7 @@ describe("strict shared task transactions", () => {
           })
           .find((task) => task.id === first.id),
       ).toThrow("Unknown dependency");
-      expect(readFileSync(path, "utf8")).toBe(before);
+      expect(readBoardPayload(path)).toBe(before);
       expect(teammate.get(first.id)).toEqual(first);
       expect(teammate.get(second.id)).toEqual(second);
       teammate.write({ todos: [{ subject: "third" }] });
@@ -532,7 +535,7 @@ describe("strict shared task transactions", () => {
     },
   );
   it("rejects missing, self and cyclic dependencies without changing disk or scalar fields", () => {
-    const path = join(temporaryDirectory(), "tasks.json");
+    const path = join(temporaryDirectory(), "team");
     const store = new SharedTaskStore(path);
     const a = store.write({ todos: [{ subject: "a" }] }).slice(-1)[0];
     const b = store
@@ -548,7 +551,7 @@ describe("strict shared task transactions", () => {
         ],
       })
       .slice(-1)[0];
-    const before = readFileSync(path, "utf8");
+    const before = readBoardPayload(path);
     for (const dependency of [a.id, b.id, "missing"]) {
       expect(() =>
         store
@@ -566,7 +569,7 @@ describe("strict shared task transactions", () => {
           })
           .find((task) => task.id === b.id),
       ).toThrow();
-      expect(readFileSync(path, "utf8")).toBe(before);
+      expect(readBoardPayload(path)).toBe(before);
       expect(store.get(b.id)).toMatchObject({
         status: "pending",
         owner: "",
@@ -593,7 +596,7 @@ describe("strict shared task transactions", () => {
     );
   });
   it("supports cancellation and removes reciprocal links on deletion", () => {
-    const path = join(temporaryDirectory(), "tasks.json");
+    const path = join(temporaryDirectory(), "team");
     const store = new SharedTaskStore(path);
     const a = store.write({ todos: [{ subject: "a" }] }).slice(-1)[0];
     const b = store
@@ -637,7 +640,7 @@ describe("strict shared task transactions", () => {
     ).toBe("4");
   });
   it("returns snapshots that cannot mutate cached or persisted records", () => {
-    const store = new SharedTaskStore(join(temporaryDirectory(), "tasks.json"));
+    const store = new SharedTaskStore(join(temporaryDirectory(), "team"));
     const created = store.write({ todos: [{ subject: "a" }] }).slice(-1)[0];
     created.subject = "uncommitted";
     created.blocks.push("missing");
@@ -656,11 +659,11 @@ describe("strict shared task transactions", () => {
     expect(store.get(created.id)?.description).toBe("saved");
   });
   it("rolls back memory, counters and links on persistence failure", () => {
-    const path = join(temporaryDirectory(), "tasks.json");
+    const path = join(temporaryDirectory(), "team");
     const store = new SharedTaskStore(path);
     const a = store.write({ todos: [{ subject: "a" }] }).slice(-1)[0];
     const b = store.write({ todos: [{ subject: "b" }] }).slice(-1)[0];
-    const before = readFileSync(path, "utf8");
+    const before = readBoardPayload(path);
     const save: unknown = Reflect.get(store, "save");
     Reflect.set(store, "save", () => {
       throw new Error("disk full");
@@ -680,14 +683,14 @@ describe("strict shared task transactions", () => {
       { id: a.id, status: "pending", blocks: [] },
       { id: b.id, blockedBy: [] },
     ]);
-    expect(readFileSync(path, "utf8")).toBe(before);
+    expect(readBoardPayload(path)).toBe(before);
     Reflect.set(store, "save", save);
     expect(store.write({ todos: [{ subject: "c" }] }).slice(-1)[0].id).toBe(
       "3",
     );
   });
   it("reports corrupt boards on reads too and never repairs invalid stored dependencies", () => {
-    const path = join(temporaryDirectory(), "tasks.json");
+    const path = join(temporaryDirectory(), "team");
     const store = new SharedTaskStore(path);
     store.write({ todos: [{ subject: "a" }] });
     const corrupt = JSON.stringify({
@@ -706,7 +709,7 @@ describe("strict shared task transactions", () => {
         },
       ],
     });
-    writeFileSync(path, corrupt);
+    writeBoardPayload(path, corrupt, true);
     for (const operation of [
       () => store.listTasks(),
       () => store.get("1"),
@@ -716,15 +719,15 @@ describe("strict shared task transactions", () => {
       },
     ]) {
       expect(operation).toThrow("unreadable");
-      expect(readFileSync(path, "utf8")).toBe(corrupt);
+      expect(readBoardPayload(path)).toBe(corrupt);
     }
     expect(() => new SharedTaskStore(path)).toThrow("unreadable");
   });
   it("rejects empty titles and invalid statuses without writing", () => {
-    const path = join(temporaryDirectory(), "tasks.json");
+    const path = join(temporaryDirectory(), "team");
     const store = new SharedTaskStore(path);
     const a = store.write({ todos: [{ subject: "a" }] }).slice(-1)[0];
-    const before = readFileSync(path, "utf8");
+    const before = readBoardPayload(path);
     expect(
       () => store.write({ todos: [{ subject: "  " }] }).slice(-1)[0],
     ).toThrow();
@@ -733,17 +736,51 @@ describe("strict shared task transactions", () => {
         { todos: [{ id: a.id, status: "done" }] },
       ]);
     }).toThrow();
-    expect(readFileSync(path, "utf8")).toBe(before);
+    expect(readBoardPayload(path)).toBe(before);
   });
 });
+function readBoardPayload(key: string, shared = true): unknown {
+  return withYukinoDatabase((database) =>
+    shared
+      ? database
+          .select({ payload: sharedTaskBoard.payload })
+          .from(sharedTaskBoard)
+          .where(eq(sharedTaskBoard.team, key))
+          .get()?.payload
+      : database
+          .select({ payload: taskBoard.payload })
+          .from(taskBoard)
+          .where(eq(taskBoard.sessionId, key))
+          .get()?.payload,
+  );
+}
+
+function writeBoardPayload(
+  key: string,
+  payload: string,
+  shared: boolean,
+): void {
+  withYukinoDatabase((database) =>
+    shared
+      ? database
+          .update(sharedTaskBoard)
+          .set({ payload })
+          .where(eq(sharedTaskBoard.team, key))
+          .run()
+      : database
+          .update(taskBoard)
+          .set({ payload })
+          .where(eq(taskBoard.sessionId, key))
+          .run(),
+  );
+}
+
 describe("task snapshot validation", () => {
   it.each(["private", "shared"])(
     "validates IDs and nextId consistently in %s storage and retains the counter after deletion",
     (board) => {
       const path =
-        board === "shared"
-          ? join(temporaryDirectory(), "tasks.json")
-          : sessionPath("snapshot", "tasks.json");
+        board === "shared" ? join(temporaryDirectory(), "team") : "snapshot";
       const load = () =>
         board === "shared"
           ? new SharedTaskStore(path)
@@ -762,13 +799,15 @@ describe("task snapshot validation", () => {
         { ...snapshot, tasks: [{ ...task, blockedBy: ["01"] }] },
       ]) {
         const serialized = JSON.stringify(invalid);
-        writeFileSync(path, serialized);
+        writeBoardPayload(path, serialized, board === "shared");
         expect(load).toThrow("unreadable");
-        expect(readFileSync(path, "utf8")).toBe(serialized);
+        expect(readBoardPayload(path, board === "shared")).toBe(serialized);
       }
-      writeFileSync(path, JSON.stringify(snapshot));
+      writeBoardPayload(path, JSON.stringify(snapshot), board === "shared");
       expect(load().write({ deleteIds: [task.id] })).toEqual([]);
-      expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
+      expect(
+        JSON.parse(String(readBoardPayload(path, board === "shared"))),
+      ).toEqual({
         nextId: 2,
         tasks: [],
       });

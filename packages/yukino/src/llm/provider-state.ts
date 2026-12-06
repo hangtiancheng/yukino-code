@@ -9,19 +9,18 @@ import {
   type ThinkingLevel,
 } from "@/config/provider-config.js";
 import type { ConversationManager } from "@/conversation/index.js";
-import { observeRequests, type RequestAttempt } from "@/cost/requests.js";
 import type {
   LLMClient,
   LLMOutputBudget,
   LLMStreamOptions,
 } from "@/llm/client.js";
 import type { StreamEvent } from "@/llm/events.js";
+import { streamWithRetries } from "@/llm/requests.js";
 import type { ProviderToolSchema } from "@/tools/types.js";
 
 export type ProviderStreamOptions = LLMStreamOptions & { systemPrompt: string };
 
 export abstract class ProviderState implements LLMClient {
-  readonly observesRequests = true;
   readonly supportsCacheWarming = true;
   protected config: ProviderConfig;
   private thinkingLevel: ThinkingLevel;
@@ -49,10 +48,9 @@ export abstract class ProviderState implements LLMClient {
       ...prepareCacheOptions(this.config, systemPrompt, tools, options),
       systemPrompt,
     };
-    return observeRequests(
-      this.config,
-      (attempt) =>
-        this.streamAttempt(conversation, tools, attempt, signal, prepared),
+    return streamWithRetries(
+      (start) =>
+        this.streamAttempt(conversation, tools, start, signal, prepared),
       signal,
       prepared,
     );
@@ -61,7 +59,7 @@ export abstract class ProviderState implements LLMClient {
   protected abstract streamAttempt(
     conversation: ConversationManager,
     tools: ProviderToolSchema[],
-    attempt: RequestAttempt,
+    start: () => void,
     signal: AbortSignal | undefined,
     options: ProviderStreamOptions,
   ): AsyncGenerator<StreamEvent>;

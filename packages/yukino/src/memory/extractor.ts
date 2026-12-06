@@ -6,12 +6,6 @@ import yaml from "js-yaml";
 
 import { Agent } from "@/agent/index.js";
 import { ConversationManager } from "@/conversation/index.js";
-import {
-  bindExecutionContext,
-  getExecutionContext,
-  withExecutionContext,
-  type ExecutionContext,
-} from "@/cost/context.js";
 import type { LLMClient } from "@/llm/client.js";
 import { createChildLogger } from "@/logger/index.js";
 import {
@@ -32,6 +26,12 @@ import { MemoryManager, parseMemoryFrontmatter } from "@/memory/manager.js";
 import { MemoryPermissionChecker } from "@/memory/permissions.js";
 import { buildExtractionPrompt } from "@/memory/prompts.js";
 import { extractWrittenPaths } from "@/memory/written-paths.js";
+import {
+  bindExecutionContext,
+  getExecutionContext,
+  withExecutionContext,
+  type ExecutionContext,
+} from "@/runtime/context.js";
 import { newSessionId } from "@/session/index.js";
 import { projectPath, yukinoPath, sessionPath } from "@/storage/index.js";
 import { writePrivateFileAtomicallySync } from "@/storage/private.js";

@@ -6,7 +6,6 @@ import type { ConversationManager } from "@/conversation/index.js";
 import { sanitizeNameSegment } from "@/logger/index.js";
 import { PermissionChecker } from "@/permissions/index.js";
 import { newSessionId } from "@/session/index.js";
-import { sessionPath } from "@/storage/index.js";
 import {
   AGENT_KINDS,
   DEFAULT_AGENT_KIND,
@@ -19,7 +18,6 @@ import {
   TEAMMATE_NO_TEAM_ERROR,
   TEAMMATE_RUNNER_UNAVAILABLE_ERROR,
   TEAMMATE_UNAVAILABLE_ERROR,
-  TRANSCRIPT_FILENAME,
 } from "@/subagent/constants.js";
 import type { AgentDefinition } from "@/subagent/definition.js";
 import { loadAgentDefinitions } from "@/subagent/loader.js";
@@ -417,9 +415,7 @@ ${prompt}`;
       },
       {
         originToolCallId: ctx.toolCallId,
-        transcriptPath: ctx.subagentSessionId
-          ? sessionPath(ctx.subagentSessionId, TRANSCRIPT_FILENAME)
-          : undefined,
+        transcriptId: ctx.subagentSessionId,
       },
     );
     return {

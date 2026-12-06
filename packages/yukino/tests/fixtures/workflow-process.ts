@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { AgentAdapterRegistry } from "@/workflow/agent-adapter.js";
-import { createFileJournalStore } from "@/workflow/journal.js";
+import { createSqliteJournalStore } from "@/workflow/journal.js";
 import { createHostHandle } from "@/workflow/ports.js";
 import { runWorkflow } from "@/workflow/run-workflow.js";
 import type { ProgressEvent } from "@/workflow/types.js";
@@ -18,7 +18,7 @@ const pause = (stage: string) => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
 };
 const events: ProgressEvent[] = [];
-const store = createFileJournalStore(join(cwd, "runs"));
+const store = createSqliteJournalStore(join(cwd, "runs"));
 const result = await runWorkflow({
   script:
     "phase('Review'); log('once'); const initial = budget.spent(); const a = await agent(JSON.stringify({key:'a', initial})); const now = Date.now(); const b = await agent(JSON.stringify({key:'b', now, spent:budget.spent()})); return {a,b,initial,now,spent:budget.spent()};",

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -7,6 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { MCPOAuthConfig } from "@/mcp/config.js";
 import { MCPOAuthCallback, MCPOAuthProvider } from "@/mcp/oauth.js";
+import { yukinoPath } from "@/storage/index.js";
+import { credentials } from "@/storage/schema.js";
+import { withPrivateDatabase } from "@/storage/sqlite.js";
 
 const endpoint = "https://resource.example/mcp";
 const issuer = "https://identity.example/";
@@ -134,10 +137,17 @@ describe("MCP OAuth SDK provider", () => {
         .update(tokenBodies[0].get("code_verifier") ?? "")
         .digest("base64url"),
     ).toBe(challenge);
-    const files = await readdir(dir);
-    expect(files).toHaveLength(1);
-    expect((await stat(path.join(dir, files[0]))).mode & 0o777).toBe(0o600);
-    const raw = await readFile(path.join(dir, files[0]), "utf8");
+    expect(await readdir(dir)).toEqual([]);
+    const databasePath = yukinoPath("yukino.sqlite");
+    expect((await stat(databasePath)).mode & 0o777).toBe(0o600);
+    const raw = withPrivateDatabase(
+      databasePath,
+      (database) =>
+        database
+          .select({ payload: credentials.payload })
+          .from(credentials)
+          .get()?.payload,
+    );
     expect(raw).toContain("rotated-refresh");
     expect(raw).not.toContain("code_verifier");
     expect(await provider.getAccessToken()).toBe("private-access");
@@ -150,7 +160,11 @@ describe("MCP OAuth SDK provider", () => {
       "login required",
     );
     await provider.logout();
-    expect(await readdir(dir)).toEqual([]);
+    expect(
+      withPrivateDatabase(databasePath, (database) =>
+        database.select({ key: credentials.key }).from(credentials).all(),
+      ),
+    ).toEqual([]);
   });
   it("uses registered clients without DCR and refreshes once with rotation", async () => {
     let now = 1000;

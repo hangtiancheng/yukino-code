@@ -77,7 +77,7 @@ export const SUBAGENT_INTERRUPTED_MARKER = "[Interrupted]";
 /** Output returned when a subagent run produced no text. */
 export const NO_OUTPUT_MARKER = "[No output]";
 
-export const TRANSCRIPT_FILENAME = "transcript.jsonl";
+export const TRANSCRIPT_FILENAME = "transcript";
 /** Transcript record type written when a subagent run fails. */
 export const SUBAGENT_ERROR_RECORD_TYPE = "subagent_error";
 
@@ -97,9 +97,6 @@ export const MAX_TASK_WAIT_TIMEOUT_MS = 60_000;
 export const TASK_WAIT_TIMEOUT_RANGE_ERROR = `Task wait timeout must be between 0 and ${String(MAX_TASK_WAIT_TIMEOUT_MS)}ms`;
 export const TASK_WAIT_INTERRUPTED_ERROR = "Task wait interrupted";
 export const MAX_TEAMMATE_NAME_CHARS = 30;
-
-export const BACKGROUND_TASKS_DIR_NAME = "background-tasks";
-export const TASK_RECORD_EXTENSION = ".json";
 
 type AllTools =
   | "Workflow"

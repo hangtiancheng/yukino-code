@@ -1,11 +1,16 @@
 import type { z } from "zod";
 
+import { TOKENS_PER_PRICE_UNIT } from "@/cache/constants.js";
 import {
   ProviderPriceSchema,
   type ProviderConfig,
 } from "@/config/provider-config.js";
-import { TOKENS_PER_PRICE_UNIT } from "@/cost/constants.js";
-import type { Money, UsageSnapshot } from "@/cost/types.js";
+import type { UsageInfo } from "@/llm/events.js";
+
+export interface PriceEstimate {
+  currency: string | null;
+  amount: number | null;
+}
 
 export type PriceSnapshot = z.infer<typeof ProviderPriceSchema>;
 
@@ -26,10 +31,10 @@ export function snapshotPrice(
 }
 
 export function estimateUsage(
-  usage: UsageSnapshot | null,
+  usage: Partial<UsageInfo> | null,
   price: PriceSnapshot | null,
   cacheTTLSeconds?: number,
-): Money {
+): PriceEstimate {
   const currency = price?.currency ?? null;
   if (!usage || !price || !currency) {
     return { currency, amount: null };

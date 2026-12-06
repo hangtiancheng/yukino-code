@@ -33,7 +33,7 @@ import {
   SESSION_STORAGE_UNSAFE,
   SHA256_RE,
 } from "@/session/constants.js";
-import { getSessionFilePath, parseSessionJsonl } from "@/session/records.js";
+import { getSessionLockPath, readSessionDocument } from "@/session/records.js";
 import { PRIVATE_FILE_MODE, SESSION_ID_RE } from "@/storage/constants.js";
 import { getYukinoDir, projectKey } from "@/storage/index.js";
 import { mkdirPrivateSync } from "@/storage/private.js";
@@ -73,7 +73,7 @@ export function sessionStorageIdentity(
   const storageRoot = join(canonicalPath(dirname(rawRoot)), basename(rawRoot));
   const transcriptPath = join(
     storageRoot,
-    relative(rawRoot, getSessionFilePath(cwd, target.sessionId)),
+    relative(rawRoot, getSessionLockPath(cwd, target.sessionId)),
   );
   return {
     cwd,
@@ -361,14 +361,9 @@ export function acquireSessionRunLease(
   kind: SessionRunLease["kind"],
 ): SessionRunLeaseHandle {
   return withSessionStorageLock(target, (identity) => {
-    const transcript = inspectSessionStoragePath(
-      identity.storageRoot,
-      identity.transcriptPath,
-    );
     if (
-      !transcript?.bytes ||
-      parseSessionJsonl(transcript.bytes.toString("utf8")).header.sessionId !==
-        identity.sessionId
+      readSessionDocument(identity.transcriptPath)?.header.sessionId !==
+      identity.sessionId
     ) {
       throw new Error(SESSION_NOT_FOUND);
     }

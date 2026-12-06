@@ -8,8 +8,8 @@ import {
 import { CacheWarmingScheduler, type WarmingStatus } from "@/cache/warming.js";
 import type { ProviderConfig } from "@/config/provider-config.js";
 import type { ConversationManager } from "@/conversation/index.js";
-import type { ExecutionContext } from "@/cost/context.js";
 import type { LLMClient } from "@/llm/client.js";
+import type { ExecutionContext } from "@/runtime/context.js";
 import type { SessionStorageTarget } from "@/session/lease.js";
 import { assertBoundedJson } from "@/session/records.js";
 import type { ToolRegistry } from "@/tools/registry.js";
@@ -81,6 +81,7 @@ export class RuntimeCacheController {
   get isForegroundActive(): boolean {
     return this.foreground;
   }
+
   setGuard(guard: () => string | undefined): void {
     this.hostGuard = guard;
   }
@@ -145,7 +146,7 @@ export class RuntimeCacheController {
       this.options.provider.warming?.mode !== trigger ||
       request.context.runId !== this.runContext?.runId ||
       request.context.sessionId !== this.runContext.sessionId ||
-      request.context.ledger !== this.runContext.ledger ||
+      request.context.scope !== this.runContext.scope ||
       request.context.parentRunId ||
       !request.usageComplete ||
       !request.usage ||

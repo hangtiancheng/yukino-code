@@ -1,14 +1,12 @@
-import { existsSync } from "node:fs";
-
+import { eq } from "drizzle-orm";
 import z, { parse } from "zod";
 
 import { createChildLogger } from "@/logger/index.js";
-import { sessionPath } from "@/storage/index.js";
-import {
-  readPrivateFileSync,
-  writePrivateFileAtomicallySync,
-} from "@/storage/private.js";
-import { PRIVATE_BOARD_ID_PREFIX, TASKS_FILENAME } from "@/todo/constants.js";
+import { taskBoard } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
+import type { SqliteDatabase } from "@/storage/sqlite.js";
+import { PRIVATE_BOARD_ID_PREFIX } from "@/todo/constants.js";
+import { validateTaskDependencies } from "@/todo/dependencies.js";
 
 const log = createChildLogger({ module: "todo" });
 
@@ -42,39 +40,78 @@ export const TaskSnapshotSchema = z.object({
 });
 
 export class TaskStore {
-  private filePath: string;
   readonly boardId: string;
 
-  constructor(listId: string) {
+  constructor(private readonly listId: string) {
     if (!/^[A-Za-z0-9_-]+$/u.test(listId)) {
       throw new Error("Invalid task list ID");
     }
-    this.filePath = sessionPath(listId, TASKS_FILENAME);
     this.boardId = `${PRIVATE_BOARD_ID_PREFIX}${listId}`;
   }
 
   load(): z.infer<typeof TaskSnapshotSchema> {
-    if (!existsSync(this.filePath)) {
-      return { nextId: 1, tasks: [] };
-    }
     try {
-      const data = readPrivateFileSync(this.filePath, "utf-8");
-      const raw: unknown = JSON.parse(data);
-      const parsed = parse(TaskSnapshotSchema, raw);
-      if (parsed.tasks.some((task) => Number(task.id) >= parsed.nextId)) {
-        throw new Error("Invalid task ID counter");
-      }
-      return parsed;
+      return (
+        withYukinoDatabase((database) => this.read(database)) ?? {
+          nextId: 1,
+          tasks: [],
+        }
+      );
     } catch (err) {
       log.error({ err }, "todo operation failed");
       throw new Error("Cannot load an unreadable task list", { cause: err });
     }
   }
 
-  save(tasks: StoredTask[], nextId: number): void {
-    writePrivateFileAtomicallySync(
-      this.filePath,
-      JSON.stringify({ nextId, tasks }, null, 2),
+  private read(database: SqliteDatabase): z.infer<typeof TaskSnapshotSchema> {
+    const data = database
+      .select({ payload: taskBoard.payload })
+      .from(taskBoard)
+      .where(eq(taskBoard.sessionId, this.listId))
+      .get()?.payload;
+    if (data === undefined) {
+      return { nextId: 1, tasks: [] };
+    }
+    const parsed = parse(TaskSnapshotSchema, JSON.parse(data));
+    if (parsed.tasks.some((task) => Number(task.id) >= parsed.nextId)) {
+      throw new Error("Invalid task ID counter");
+    }
+    validateTaskDependencies(parsed.tasks);
+    return parsed;
+  }
+
+  update(
+    apply: (
+      state: z.infer<typeof TaskSnapshotSchema>,
+    ) => z.infer<typeof TaskSnapshotSchema>,
+  ): z.infer<typeof TaskSnapshotSchema> {
+    const state = withYukinoDatabase(
+      (database) =>
+        database.transaction(
+          (transaction) => {
+            const next = apply(this.read(transaction));
+            this.save(transaction, next);
+            return next;
+          },
+          { behavior: "immediate" },
+        ),
+      true,
     );
+    if (!state) {
+      throw new Error("Cannot open task list storage");
+    }
+    return state;
+  }
+
+  private save(
+    database: SqliteDatabase,
+    state: z.infer<typeof TaskSnapshotSchema>,
+  ): void {
+    const payload = JSON.stringify(state);
+    database
+      .insert(taskBoard)
+      .values({ sessionId: this.listId, payload })
+      .onConflictDoUpdate({ target: taskBoard.sessionId, set: { payload } })
+      .run();
   }
 }

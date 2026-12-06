@@ -21,7 +21,7 @@ macOS builds use ad hoc signing for local execution. Developer ID signing and no
 The header provides project selection, the command center, the Agent workbench, settings, and the code workspace; the session sidebar manages sessions only. Add a provider in settings on first launch. `~/.yukino/config.yaml` supports MCP, hooks, memory, and sandbox configuration.
 
 - Sessions support `!` / `!!` shell commands, cross-project history, archive and tag filters, streaming, reasoning traces, permissions, questions, and individually editable steering or follow-up messages.
-- The Agent workbench shows active goals, tasks, agents, and workflows. It also exposes branches, per-attempt model usage and cost, tool search, skills, MCP, memory, sandbox controls, and checkpoint restore.
+- The Agent workbench shows active goals, tasks, agents, and workflows. It also exposes branches, token usage for the latest model request, tool search, skills, MCP, memory, sandbox controls, and checkpoint restore.
 - Run a trusted project workflow, a script path, or inline JavaScript from Workflows. Pass JSON arguments, inspect results and logs, stop a run or one worker, and resume an interrupted run.
 - The command center jumps to specific workbench pages. Attach files from the picker or paste a PNG or JPEG from the clipboard. The app follows Catppuccin Latte or Mocha in light and dark modes.
 - Editor: Monaco, file tree, Git changes, live refresh, diff comparison, drafts, conflict detection, and atomic saves.

@@ -1,10 +1,8 @@
 import {
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
-  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,7 +35,7 @@ afterEach(() => {
 describe("SharedTaskStore cross-instance writes", () => {
   it("creation reloads under the lock so a stale in-memory counter cannot collide", () => {
     const dir = makeTempDir();
-    const path = join(dir, "tasks.json");
+    const path = join(dir, "team");
     const a = new SharedTaskStore(path);
     const b = new SharedTaskStore(path);
 
@@ -56,7 +54,7 @@ describe("SharedTaskStore cross-instance writes", () => {
 
   it("incremental writing reloads under the lock so it cannot resurrect a dropped task list", () => {
     const dir = makeTempDir();
-    const path = join(dir, "tasks.json");
+    const path = join(dir, "team");
     const a = new SharedTaskStore(path);
     const b = new SharedTaskStore(path);
 
@@ -76,27 +74,19 @@ describe("SharedTaskStore cross-instance writes", () => {
   });
 });
 
-describe("FileMailbox lock discipline", () => {
-  it("releases the lock ticket once the operation completes", async () => {
+describe("FileMailbox consumption", () => {
+  it("leaves unmatched messages unread across instances", () => {
     const dir = makeTempDir();
     const mailbox = new FileMailbox(dir, "leader");
-    await mailbox.send("ann", "hello");
-    expect(readdirSync(join(dir, "leader.json.lock"))).toEqual([]);
-    expect(mailbox.unreadCount()).toBe(1);
-  });
-
-  it("takes over a stale ticket whose holder process is dead", () => {
-    const dir = makeTempDir();
-    const mailbox = new FileMailbox(dir, "leader");
-    const lockDir = join(dir, "leader.json.lock");
-    mkdirSync(lockDir);
-    const staleTicket = join(lockDir, "ticket-0000000000000001-999999999-dead");
-    writeFileSync(staleTicket, "999999999");
-    const old = new Date(Date.now() - 60_000);
-    utimesSync(staleTicket, old, old);
-
-    expect(mailbox.unreadCount()).toBe(0);
-    expect(readdirSync(lockDir)).toEqual([]);
+    mailbox.sendSync("ann", "first");
+    mailbox.sendSync("bob", "reply");
+    expect(
+      mailbox.receiveMatchingSync((message) => message.from === "bob"),
+    ).toMatchObject([{ text: "reply", read: true }]);
+    const peer = new FileMailbox(dir, "leader");
+    expect(peer.unreadCount()).toBe(1);
+    expect(peer.receiveSync()).toMatchObject([{ text: "first", read: true }]);
+    expect(mailbox.receiveSync()).toEqual([]);
   });
 });
 

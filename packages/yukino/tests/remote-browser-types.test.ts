@@ -15,9 +15,6 @@ const validMessages: Record<ServerMessage["type"], ServerMessage> = {
       model: "local",
       contextWindow: 1000,
       request: null,
-      run: null,
-      session: null,
-      history: [],
       cache: {
         policy: { mode: "off", bestEffort: true },
         warmingMode: "off",

@@ -1,16 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import {
-  closeSync,
-  existsSync,
-  fstatSync,
-  fsyncSync,
-  ftruncateSync,
-  readSync,
-  rmSync,
-  type BigIntStats,
-} from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+import { and, eq, gt, sql } from "drizzle-orm";
 import { LRUCache } from "lru-cache";
 import { z } from "zod";
 
@@ -62,8 +53,6 @@ import {
   SESSION_RUNTIME_CREDENTIAL_RE,
   MIME_TYPE_RE,
   SESSION_CONFLICT,
-  SESSION_FILE_EXTENSION,
-  SESSION_APPEND_ROLLBACK_ERROR,
   INVALID_TOOL_ARTIFACT,
   SESSION_FORMAT,
   SESSION_VERSION,
@@ -77,17 +66,26 @@ import {
 } from "@/session/file-operations.js";
 import { buildBranchSummaryReminder } from "@/session/prompts.js";
 import {
+  ARTIFACTS_DIR_NAME,
   INVALID_SESSION_ID_ERROR,
+  SESSIONS_DIR_NAME,
   SESSION_ID_RE,
 } from "@/storage/constants.js";
-import { writeAllSync } from "@/storage/file-io.js";
-import { getSessionsDir, sessionPath } from "@/storage/index.js";
-import { mkdirPrivateSync, openPrivateFileSync } from "@/storage/private.js";
+import { getSessionsDir, sessionPath, yukinoPath } from "@/storage/index.js";
+import { mkdirPrivateSync } from "@/storage/private.js";
+import { sessionRecords, sessions } from "@/storage/schema.js";
+import {
+  scanSqliteRows,
+  withYukinoDatabase,
+  type SqliteDatabase,
+} from "@/storage/sqlite.js";
+import { TRANSCRIPT_FILENAME } from "@/subagent/constants.js";
 import { withFileSyncLock } from "@/teams/file-lock.js";
 import {
   normalizeToolResultContentBlock,
   type ToolResultContentBlock,
 } from "@/tools/types.js";
+import { canonicalPath } from "@/utils/paths.js";
 
 export const ToolUseRecordSchema = z.strictObject({
   tool_use_id: z.string().min(1),
@@ -219,7 +217,6 @@ export const SessionMessageSchema = KeptMessageSchema.extend({
   timestamp: z.number().nonnegative().max(MAX_SESSION_TIMESTAMP),
   type: z.string().min(1).optional(),
   state: SessionRuntimeStateSchema.optional(),
-  cost: z.record(z.string(), z.unknown()).optional(),
   historical: z.boolean().optional(),
 }).superRefine((message, context) => {
   if (message.type === SESSION_RUNTIME_STATE) {
@@ -402,11 +399,11 @@ export class SessionConflictError extends Error {
 export function getSessionArtifactsDir(sessionId: string): string {
   return sessionPath(sessionId);
 }
-export function getSessionFilePath(cwd: string, sessionId: string): string {
+export function getSessionLockPath(cwd: string, sessionId: string): string {
   if (!SESSION_ID_RE.test(sessionId)) {
     throw new Error(INVALID_SESSION_ID_ERROR);
   }
-  return join(getSessionsDir(cwd), sessionId + SESSION_FILE_EXTENSION);
+  return join(getSessionsDir(cwd), sessionId);
 }
 export function newSessionId(): string {
   return `${Date.now().toString(36)}-${randomBytes(8).toString("hex")}`;
@@ -1615,121 +1612,220 @@ export function serializeDocument(
 ): string {
   return collectSessionString(sessionJsonlChunks(document));
 }
-const documentFiles = new WeakMap<
+const documentRows = new WeakMap<
   SessionDocument,
-  { path: string; signature: string; size: number }
+  typeof sessions.$inferSelect
 >();
 const appendSnapshots = new LRUCache<string, SessionDocument>({
   max: SESSION_SNAPSHOT_CACHE_ENTRIES,
   maxSize: SESSION_SNAPSHOT_CACHE_BYTES,
-  sizeCalculation: (document) => documentFiles.get(document)?.size ?? 1,
+  sizeCalculation: (document) => documentRows.get(document)?.size ?? 1,
 });
 
-function fileSignature(stat: BigIntStats): string {
-  return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+function transcriptKey(lockPath: string): string {
+  return join(canonicalPath(dirname(lockPath)), basename(lockPath));
+}
+
+function transcriptSessionId(lockPath: string): string {
+  return basename(lockPath) === TRANSCRIPT_FILENAME &&
+    canonicalPath(dirname(dirname(lockPath))) ===
+      canonicalPath(yukinoPath(SESSIONS_DIR_NAME, ARTIFACTS_DIR_NAME))
+    ? basename(dirname(lockPath))
+    : basename(lockPath);
+}
+
+function findTranscript(database: SqliteDatabase, key: string) {
+  return database.select().from(sessions).where(eq(sessions.key, key)).get();
+}
+
+export function getTranscriptIndex(lockPath: string) {
+  const key = transcriptKey(lockPath);
+  return withYukinoDatabase((database) => findTranscript(database, key));
 }
 
 export function readSessionDocument(
-  filePath: string,
+  lockPath: string,
   previous?: SessionDocument,
 ): SessionDocument | null {
-  if (!existsSync(filePath)) {
-    return null;
-  }
-  const fd = openPrivateFileSync(filePath, "r");
-  let document: SessionDocument;
-  try {
-    const stat = fstatSync(fd, { bigint: true });
-    const signature = fileSignature(stat);
-    const cached = previous && documentFiles.get(previous);
-    if (
-      previous &&
-      cached?.path === filePath &&
-      cached.signature === signature
-    ) {
-      return previous;
-    }
-    if (stat.size > MAX_SESSION_STREAM_BYTES) {
-      throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
-    }
-    const parser = new SessionJsonlParser();
-    const buffer = Buffer.allocUnsafe(SESSION_TRANSPORT_CHUNK_BYTES);
-    let count: number;
-    while ((count = readSync(fd, buffer)) > 0) {
-      parser.push(buffer.subarray(0, count));
-    }
-    document = parser.finish();
-    if (fileSignature(fstatSync(fd, { bigint: true })) === signature) {
-      documentFiles.set(document, {
-        path: filePath,
-        signature,
-        size: Number(stat.size),
-      });
-    }
-  } finally {
-    closeSync(fd);
-  }
-  if (
-    document.header.sessionId !== basename(filePath, SESSION_FILE_EXTENSION)
-  ) {
-    throw new Error(
-      `${INVALID_SESSION_RECORD}: header identity does not match its filename.`,
-    );
-  }
-  return document;
-}
-function writeSessionRecords(
-  filePath: string,
-  records: readonly (SessionHeader | SessionRecord)[],
-  append: boolean,
-): BigIntStats {
-  const fd = openPrivateFileSync(filePath, append ? "a" : "wx");
-  let committed = false;
-  try {
-    const initialSize = append ? fstatSync(fd).size : 0;
-    try {
-      let size = initialSize;
-      for (const record of records) {
-        for (const bytes of sessionJsonlRecordChunks(record)) {
-          size += bytes.length;
-          if (size > MAX_SESSION_STREAM_BYTES) {
-            throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
-          }
-          writeAllSync(fd, bytes);
+  const key = transcriptKey(lockPath);
+  return (
+    withYukinoDatabase((database) =>
+      database.transaction((transaction) => {
+        const index = findTranscript(transaction, key);
+        if (!index) {
+          return null;
         }
-      }
-      fsyncSync(fd);
-      const stat = fstatSync(fd, { bigint: true });
-      committed = true;
-      return stat;
-    } catch (error) {
-      if (append) {
-        try {
-          ftruncateSync(fd, initialSize);
-          fsyncSync(fd);
-        } catch (rollbackError) {
-          throw new AggregateError(
-            [error, rollbackError],
-            SESSION_APPEND_ROLLBACK_ERROR,
+        if (index.size > MAX_SESSION_STREAM_BYTES) {
+          throw new Error(
+            `${INVALID_SESSION_RECORD}: transcript byte limit exceeded.`,
           );
         }
-      }
-      throw error;
-    }
-  } finally {
-    closeSync(fd);
-    if (!append && !committed) {
-      rmSync(filePath, { force: true });
-    }
-  }
+        const cached = previous && documentRows.get(previous);
+        if (
+          previous &&
+          cached?.key === key &&
+          cached.generation === index.generation &&
+          cached.revision === index.revision &&
+          cached.size === index.size
+        ) {
+          return previous;
+        }
+        let header: SessionHeader | undefined;
+        const records: SessionRecord[] = [];
+        const decoder = new TextDecoder("utf-8", {
+          fatal: true,
+          ignoreBOM: true,
+        });
+        let bytes = 0;
+        const rows = scanSqliteRows(
+          (after, limit) =>
+            transaction
+              .select({
+                revision: sessionRecords.revision,
+                payload: sql<Uint8Array | null>`CASE WHEN length(${sessionRecords.payload}) < ${MAX_SESSION_RECORD_BYTES} THEN ${sessionRecords.payload} END`,
+              })
+              .from(sessionRecords)
+              .where(
+                and(
+                  eq(sessionRecords.key, key),
+                  after === undefined
+                    ? undefined
+                    : gt(sessionRecords.revision, after),
+                ),
+              )
+              .orderBy(sessionRecords.revision)
+              .limit(limit)
+              .all(),
+          (row) => row.revision,
+        );
+        for (const { revision, payload } of rows) {
+          if (
+            !(payload instanceof Uint8Array) ||
+            payload.byteLength >= MAX_SESSION_RECORD_BYTES ||
+            (bytes += payload.byteLength + 1) > MAX_SESSION_STREAM_BYTES ||
+            records.length + 2 > MAX_SESSION_RECORDS ||
+            revision !== (header ? records.length + 1 : 0)
+          ) {
+            throw new Error(INVALID_SESSION_RECORD);
+          }
+          const raw: unknown = JSON.parse(decoder.decode(payload));
+          assertBoundedJson(raw);
+          if (header) {
+            const record = SessionRecordSchema.parse(raw);
+            if (record.revision !== revision) {
+              throw new Error(INVALID_SESSION_RECORD);
+            }
+            if (record.type === "artifact") {
+              decodeArtifact(record);
+            }
+            records.push(record);
+          } else {
+            header = SessionHeaderSchema.parse(raw);
+          }
+        }
+        if (
+          header?.sessionId !== index.sessionId ||
+          header.sessionId !== transcriptSessionId(lockPath) ||
+          records.length !== index.revision ||
+          bytes !== index.size
+        ) {
+          throw new Error(INVALID_SESSION_RECORD);
+        }
+        const document = validateRecords(header, records, { parsed: true });
+        documentRows.set(document, index);
+        return document;
+      }),
+    ) ?? null
+  );
 }
 
-export function ensureSessionHeaderUnderLock(filePath: string): void {
-  if (!readSessionDocument(filePath)) {
-    const header = createSessionHeader(
-      basename(filePath, SESSION_FILE_EXTENSION),
+function writeSessionRecords(
+  lockPath: string,
+  document: SessionDocument,
+  records: Iterable<SessionHeader | SessionRecord>,
+  expectedRevision: number,
+  signal?: AbortSignal,
+): void {
+  const key = transcriptKey(lockPath);
+  const index = withYukinoDatabase(
+    (database) =>
+      database.transaction(
+        (transaction) => {
+          const current = findTranscript(transaction, key);
+          const actual = current?.revision ?? -1;
+          if (actual !== expectedRevision) {
+            throw new SessionConflictError(expectedRevision, actual);
+          }
+          const row = {
+            key,
+            directory: dirname(key),
+            sessionId: document.header.sessionId,
+            generation: current?.generation ?? randomUUID(),
+            revision: document.revision,
+            modifiedAt: Date.now(),
+            size: current?.size ?? 0,
+          };
+          const insert = transaction
+            .insert(sessionRecords)
+            .values({
+              key,
+              revision: sql.placeholder("revision"),
+              payload: sql.placeholder("payload"),
+            })
+            .prepare();
+          if (!current) {
+            // The catalog entry owns the records through a foreign key.
+            transaction
+              .insert(sessions)
+              .values({ ...row, size: 1 })
+              .run();
+          }
+          for (const record of records) {
+            signal?.throwIfAborted();
+            const payload = Buffer.from(JSON.stringify(record));
+            row.size += payload.byteLength + 1;
+            if (row.size > MAX_SESSION_STREAM_BYTES) {
+              throw new Error(INVALID_SESSION_RECORD);
+            }
+            insert.run({ revision: record.revision, payload });
+          }
+          signal?.throwIfAborted();
+          transaction
+            .update(sessions)
+            .set({
+              revision: row.revision,
+              modifiedAt: row.modifiedAt,
+              size: row.size,
+            })
+            .where(eq(sessions.key, key))
+            .run();
+          return row;
+        },
+        { behavior: "immediate" },
+      ),
+    true,
+  );
+  documentRows.set(document, index);
+}
+
+export function publishSession(
+  lockPath: string,
+  document: SessionDocument,
+  signal?: AbortSignal,
+): void {
+  function* records(): Generator<SessionHeader | SessionRecord> {
+    yield document.header;
+    yield* document.records;
+  }
+  writeSessionRecords(lockPath, document, records(), -1, signal);
+}
+
+export function ensureSessionHeaderUnderLock(lockPath: string): void {
+  if (!readSessionDocument(lockPath)) {
+    publishSession(
+      lockPath,
+      validateDocument(createSessionHeader(transcriptSessionId(lockPath)), []),
     );
-    writeSessionRecords(filePath, [header], false);
   }
 }
 
@@ -1803,23 +1899,6 @@ export function messageEntry(
     message,
   });
 }
-export function appendDocumentRecords(
-  filePath: string,
-  document: SessionDocument,
-  records: SessionRecord[],
-): SessionDocument {
-  const next = validateDocument(document.header, [
-    ...document.records,
-    ...records,
-  ]);
-  const existing = existsSync(filePath);
-  writeSessionRecords(
-    filePath,
-    existing ? records : [document.header, ...records],
-    existing,
-  );
-  return next;
-}
 export function extendValidatedSession(
   document: SessionDocument,
   records: SessionRecord[],
@@ -1829,18 +1908,16 @@ export function extendValidatedSession(
     previous: document,
   });
   if (filePath !== undefined) {
-    const existing = existsSync(filePath);
-    const appended = next.records.slice(document.records.length);
-    const stat = writeSessionRecords(
-      filePath,
-      existing ? appended : [document.header, ...appended],
-      existing,
-    );
-    documentFiles.set(next, {
-      path: filePath,
-      signature: fileSignature(stat),
-      size: Number(stat.size),
-    });
+    if (documentRows.has(document)) {
+      writeSessionRecords(
+        filePath,
+        next,
+        next.records.slice(document.records.length),
+        document.revision,
+      );
+    } else {
+      publishSession(filePath, next);
+    }
   }
   return next;
 }
@@ -1853,10 +1930,7 @@ export function appendTranscriptMessage(
   return withFileSyncLock(filePath, () => {
     const document =
       readSessionDocument(filePath, appendSnapshots.get(filePath)) ??
-      validateDocument(
-        createSessionHeader(basename(filePath, SESSION_FILE_EXTENSION)),
-        [],
-      );
+      validateDocument(createSessionHeader(transcriptSessionId(filePath)), []);
     if (
       expectedRevision !== undefined &&
       document.revision !== expectedRevision

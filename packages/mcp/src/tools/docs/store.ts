@@ -1,4 +1,12 @@
-import { mkdirSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fchmodSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+} from "node:fs";
 import { createRequire as nodeCreateRequire } from "node:module";
 import path from "node:path";
 import type * as NodeSqlite from "node:sqlite";
@@ -91,15 +99,62 @@ export function invalidateCache(ctx: DocsContext): void {
   ctx.cache = null;
 }
 
+function assertPrivateDatabaseFile(filePath: string): void {
+  const stat = lstatSync(filePath, { throwIfNoEntry: false });
+  if (
+    stat &&
+    (!stat.isFile() ||
+      stat.nlink !== 1 ||
+      (process.getuid && stat.uid !== process.getuid()))
+  ) {
+    throw new Error(
+      "SQLite storage requires a regular, unlinked file owned by the current user.",
+    );
+  }
+}
+
+function prepareDatabaseFile(filePath: string): void {
+  mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
+    assertPrivateDatabaseFile(filePath + suffix);
+  }
+  const fd = openSync(
+    filePath,
+    constants.O_RDWR |
+      constants.O_CREAT |
+      constants.O_NOFOLLOW |
+      constants.O_NONBLOCK,
+    0o600,
+  );
+  try {
+    const stat = fstatSync(fd);
+    if (
+      !stat.isFile() ||
+      stat.nlink !== 1 ||
+      (process.getuid && stat.uid !== process.getuid())
+    ) {
+      throw new Error(
+        "SQLite storage requires a regular, unlinked file owned by the current user.",
+      );
+    }
+    if (process.platform !== "win32" && (stat.mode & 0o777) !== 0o600) {
+      fchmodSync(fd, 0o600);
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function openStore(index: IndexConfig): Database {
   if (index.dbPath !== ":memory:") {
-    mkdirSync(path.dirname(index.dbPath), { recursive: true });
+    prepareDatabaseFile(index.dbPath);
   }
   const { DatabaseSync } = loadSqlite();
   const db = new DatabaseSync(index.dbPath, { timeout: BUSY_TIMEOUT_MS });
   try {
     db.exec("PRAGMA journal_mode = WAL");
     db.exec("PRAGMA synchronous = NORMAL");
+    db.exec("PRAGMA trusted_schema = OFF");
     db.exec(SCHEMA);
   } catch (err) {
     db.close();

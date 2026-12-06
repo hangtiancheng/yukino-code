@@ -776,6 +776,7 @@ describe("memory prompt contracts", () => {
       "Glob",
       "Grep",
       "ReadFile",
+      "SearchTranscripts",
       "WriteFile",
     ]);
     const prompt = client.requests[0]?.prompt ?? "";
@@ -796,6 +797,7 @@ describe("memory prompt contracts", () => {
       "~150 characters",
       "age alone does not disprove",
       "session-one",
+      "SearchTranscripts",
       memDir,
       "## Output",
     ]) {

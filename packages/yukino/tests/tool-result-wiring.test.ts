@@ -12,7 +12,8 @@ import type { LLMClient } from "@/llm/client.js";
 import type { StreamEvent, UsageInfo } from "@/llm/events.js";
 import { PermissionChecker } from "@/permissions/index.js";
 import { loadSession, rebuildFromSession } from "@/session/index.js";
-import { sessionPath, getSessionsDir } from "@/storage/index.js";
+import { getSessionLockPath, readSessionDocument } from "@/session/records.js";
+import { sessionPath } from "@/storage/index.js";
 import { ToolRegistry } from "@/tools/registry.js";
 import type { Tool, ToolResultContentBlock } from "@/tools/types.js";
 import { asString } from "@/utils/index.js";
@@ -359,12 +360,11 @@ describe("image tool result wiring", () => {
       historyImage && "source" in historyImage ? historyImage.source : null;
     expect(isRecord(historySource) ? historySource.data : null).toBe(PNG_DATA);
 
-    const jsonl = readFileSync(
-      join(getSessionsDir(cwd), "wiring.jsonl"),
-      "utf-8",
+    const records = JSON.stringify(
+      readSessionDocument(getSessionLockPath(cwd, "wiring"))?.records,
     );
-    expect(jsonl).toContain('"content_blocks"');
-    expect(jsonl).toContain(PNG_DATA);
+    expect(records).toContain('"content_blocks"');
+    expect(records).toContain(PNG_DATA);
 
     const saved = loadSession(cwd, "wiring");
     const restored = rebuildFromSession(saved);

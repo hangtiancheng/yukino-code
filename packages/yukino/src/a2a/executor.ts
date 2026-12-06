@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { dirname } from "node:path";
 
 import { TaskState } from "@a2a-js/sdk";
 import type { Message } from "@a2a-js/sdk";
@@ -10,9 +8,9 @@ import type {
   ExecutionEventBus,
   RequestContext,
 } from "@a2a-js/sdk/server";
+import { and, eq } from "drizzle-orm";
 
 import {
-  A2A_CONTEXTS_DIR_NAME,
   buildContextBusyReason,
   buildPermissionTaskMismatchReason,
   buildUnknownPermissionIdReason,
@@ -49,13 +47,9 @@ import type { RuntimeStatus } from "@/runtime/status.js";
 import { loadSession, saveMessage } from "@/session/index.js";
 import { SessionManager } from "@/session/manager.js";
 import { SESSION_ID_RE } from "@/storage/constants.js";
-import { projectPath } from "@/storage/index.js";
-import { writePrivateFileAtomicallySync } from "@/storage/private.js";
-import {
-  mkdirPrivateSync as mkdirSync,
-  readPrivateFileSync as readFileSync,
-} from "@/storage/private.js";
-import { withFileSyncLock } from "@/teams/file-lock.js";
+import { projectKey } from "@/storage/index.js";
+import { contexts } from "@/storage/schema.js";
+import { withYukinoDatabase, type SqliteDatabase } from "@/storage/sqlite.js";
 import type { PermissionRequestHandler } from "@/tools/types.js";
 import { asErrorString } from "@/utils/index.js";
 
@@ -378,11 +372,23 @@ export class YukinoA2aExecutor implements AgentExecutor {
     if (this.sessions.size >= MAX_TRACKED_SESSIONS) {
       throw new Error(SESSION_CAPACITY_ERROR);
     }
-    const mappingPath = this.contextMappingPath(contextId);
-    const sessionId = existsSync(mappingPath)
-      ? readFileSync(mappingPath, "utf8")
-      : undefined;
-    if (sessionId !== undefined && !SESSION_ID_RE.test(sessionId)) {
+    const sessionId = this.contextMappings(
+      (database) =>
+        database
+          .select({ sessionId: contexts.sessionId })
+          .from(contexts)
+          .where(
+            and(
+              eq(contexts.projectKey, projectKey(this.cwd)),
+              eq(contexts.id, contextKey(contextId)),
+            ),
+          )
+          .get()?.sessionId,
+    );
+    if (
+      sessionId !== undefined &&
+      (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId))
+    ) {
       throw new Error(INVALID_CONTEXT_MAPPING_ERROR);
     }
     const session: A2aSession = {
@@ -397,12 +403,11 @@ export class YukinoA2aExecutor implements AgentExecutor {
     return session;
   }
 
-  private contextMappingPath(contextId: string): string {
-    return projectPath(
-      this.cwd,
-      A2A_CONTEXTS_DIR_NAME,
-      createHash("sha256").update(contextId).digest("hex"),
-    );
+  private contextMappings<T>(
+    operation: (database: SqliteDatabase) => T,
+    create = false,
+  ): T | undefined {
+    return withYukinoDatabase(operation, create);
   }
 
   /**
@@ -425,11 +430,20 @@ export class YukinoA2aExecutor implements AgentExecutor {
       }
       const sessionId = session.sessionId;
       if (sessionId) {
-        const path = this.contextMappingPath(contextId);
-        mkdirSync(dirname(path));
-        withFileSyncLock(path, () => {
-          writePrivateFileAtomicallySync(path, sessionId);
-        });
+        this.contextMappings((database) => {
+          database
+            .insert(contexts)
+            .values({
+              projectKey: projectKey(this.cwd),
+              id: contextKey(contextId),
+              sessionId,
+            })
+            .onConflictDoUpdate({
+              target: [contexts.projectKey, contexts.id],
+              set: { sessionId },
+            })
+            .run();
+        }, true);
       }
       this.disarmIdleTimer(session);
       const runtimePromise = session.runtimePromise;
@@ -883,4 +897,8 @@ export class YukinoA2aExecutor implements AgentExecutor {
       ),
     );
   }
+}
+
+function contextKey(contextId: string): string {
+  return createHash("sha256").update(contextId).digest("hex");
 }

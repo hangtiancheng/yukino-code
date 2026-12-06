@@ -8,12 +8,14 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
-import { SNAPSHOTS_FILE_NAME } from "@/file-history/constants.js";
 import { FileHistory, fileHistoryDir } from "@/file-history/index.js";
 import { SessionManager } from "@/session/manager.js";
 import { getYukinoDir } from "@/storage/index.js";
+import { fileHistory } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 
 function project(): string {
   const directory = join(dirname(getYukinoDir()), "project");
@@ -192,9 +194,6 @@ describe("entry-ID file checkpoints", () => {
   });
 
   it("rejects and preserves obsolete snapshots and damaged state", () => {
-    const directory = fileHistoryDir("session");
-    mkdirSync(directory, { recursive: true });
-    const path = join(directory, SNAPSHOTS_FILE_NAME);
     for (const content of [
       JSON.stringify({
         version: 2,
@@ -204,11 +203,29 @@ describe("entry-ID file checkpoints", () => {
       }),
       "{broken",
     ]) {
-      writeFileSync(path, content);
+      withYukinoDatabase((database) => {
+        database
+          .insert(fileHistory)
+          .values({ sessionId: "session", payload: content })
+          .onConflictDoUpdate({
+            target: fileHistory.sessionId,
+            set: { payload: content },
+          })
+          .run();
+      }, true);
       expect(() => new FileHistory("session")).toThrow(
         "Entry-ID checkpoints are required",
       );
-      expect(readFileSync(path, "utf8")).toBe(content);
+      expect(
+        withYukinoDatabase(
+          (database) =>
+            database
+              .select({ payload: fileHistory.payload })
+              .from(fileHistory)
+              .where(eq(fileHistory.sessionId, "session"))
+              .get()?.payload,
+        ),
+      ).toBe(content);
     }
   });
 });

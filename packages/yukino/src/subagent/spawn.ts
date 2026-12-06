@@ -8,20 +8,18 @@ import {
   type ProviderConfig,
 } from "@/config/provider-config.js";
 import { ConversationManager } from "@/conversation/index.js";
-import {
-  bindExecutionContext,
-  getExecutionContext,
-  registerExecutionContext,
-  withExecutionContext,
-  type ExecutionContext,
-} from "@/cost/context.js";
-import { createCostLedger } from "@/cost/ledger.js";
 import type { LLMClient } from "@/llm/client.js";
 import { createClient } from "@/llm/client.js";
 import { loadInstructions } from "@/memory/instructions.js";
 import { PermissionChecker } from "@/permissions/index.js";
 import { buildSystemPrompt, detectEnvironment } from "@/prompt/builder.js";
 import { buildSubagentInstructions } from "@/prompt/prompts.js";
+import {
+  bindExecutionContext,
+  getExecutionContext,
+  withExecutionContext,
+  type ExecutionContext,
+} from "@/runtime/context.js";
 import {
   messageToKeptRecord,
   newSessionId,
@@ -37,7 +35,6 @@ import {
 } from "@/session/lease.js";
 import {
   ensureSessionHeaderUnderLock,
-  parseSessionJsonl,
   readSessionDocument,
 } from "@/session/records.js";
 import { sessionPath } from "@/storage/index.js";
@@ -159,7 +156,7 @@ export async function spawnSubagent(
       }).transcriptPath;
       if (
         childProjectPath !== identity.transcriptPath &&
-        inspectSessionStoragePath(identity.storageRoot, childProjectPath)
+        readSessionDocument(childProjectPath)
       ) {
         leases.push(
           acquireSessionRunLease(
@@ -174,18 +171,6 @@ export async function spawnSubagent(
       inspectSessionStoragePath(identity.storageRoot, artifactPath);
       inspectSessionStoragePath(identity.storageRoot, `${artifactPath}.lock`);
       withFileSyncLock(artifactPath, () => {
-        const child = inspectSessionStoragePath(
-          identity.storageRoot,
-          artifactPath,
-        );
-        if (
-          child &&
-          (!child.bytes ||
-            parseSessionJsonl(child.bytes.toString("utf8")).header.sessionId !==
-              "transcript")
-        ) {
-          throw new Error("Invalid subagent artifact transcript");
-        }
         ensureSessionHeaderUnderLock(artifactPath);
       });
       options = { ...options, storageTarget: target };
@@ -225,32 +210,27 @@ async function runSubagent(
 ): Promise<string> {
   const parent = options.executionContext ?? getExecutionContext();
   const sessionId = options.sessionId ?? newSessionId();
-  const ledger =
-    parent?.ledger ?? createCostLedger({ sessionId, persist: false });
+  const scope = parent?.scope ?? { sessionId };
   registerSessionStorageTarget(
-    ledger,
+    scope,
     options.persist === false ? null : (options.storageTarget ?? null),
   );
   registerSessionStorageTarget(
-    ledger,
+    scope,
     options.persist === false ? null : (options.storageTarget ?? null),
     sessionId,
   );
   const executionContext: ExecutionContext = {
-    sessionId: ledger.sessionId,
+    sessionId: scope.sessionId,
     runId: randomUUID(),
     parentRunId: parent?.runId,
     agentId: sessionId,
     purpose:
       options.purpose ??
       (parent?.purpose === "workflow" ? "workflow" : "subagent"),
-    ledger,
+    scope,
   };
   options.abortSignal?.throwIfAborted();
-  if (parent) {
-    registerExecutionContext(parent);
-  }
-  registerExecutionContext(executionContext);
   // Determine the model: call-level override > definition-level model > parent Agent's model
   const effectiveModel = modelOverride ?? definition.model;
   const resolvedModel = effectiveModel ?? parentProvider.model;
@@ -417,7 +397,7 @@ async function runSubagent(
       });
     }
     throw new Error(
-      `${detail}${output ? `\n\nPartial output:\n${output}` : ""}${transcriptPath ? `\n\nTranscript: ${transcriptPath}` : ""}`,
+      `${detail}${output ? `\n\nPartial output:\n${output}` : ""}${transcriptPath ? `\n\nTranscript session ID: ${sessionId}` : ""}`,
       { cause: error },
     );
   } finally {

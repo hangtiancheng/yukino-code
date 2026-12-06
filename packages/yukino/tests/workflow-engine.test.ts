@@ -3,19 +3,25 @@ import { once } from "node:events";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { StatementSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
+import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { VM_MAX_JSON_DEPTH, VM_MAX_JSON_NODES } from "@/code-mode/constants.js";
 import { CodeModeExecution } from "@/code-mode/execution.js";
+import { yukinoPath } from "@/storage/index.js";
+import { workflowJournal } from "@/storage/schema.js";
+import { withPrivateDatabase } from "@/storage/sqlite.js";
 import {
   AgentAdapterRegistry,
   type AgentAdapter,
 } from "@/workflow/agent-adapter.js";
-import { createFileJournalStore } from "@/workflow/journal.js";
+import { WORKFLOW_MAX_JOURNAL_CHARS } from "@/workflow/constants.js";
+import { createSqliteJournalStore } from "@/workflow/journal.js";
 import { createHostHandle, type WorkflowPorts } from "@/workflow/ports.js";
 import {
   runWorkflow,
@@ -62,7 +68,7 @@ function fixture(run?: AgentAdapter["run"]) {
           usage: { outputTokens: 1 },
         })),
   );
-  const journalStore = createFileJournalStore(join(cwd, "runs"));
+  const journalStore = createSqliteJournalStore(join(cwd, "runs"));
   const ports: WorkflowPorts = {
     agentAdapterRegistry: new AgentAdapterRegistry()
       .register({
@@ -110,6 +116,11 @@ function workflowProcess(cwd: string, phase: string) {
     {
       cwd: fileURLToPath(new URL("../", import.meta.url)),
       stdio: ["ignore", "pipe", "pipe", "ipc"],
+      env: {
+        ...process.env,
+        HOME: process.env.YUKINO_TEST_HOME,
+        USERPROFILE: process.env.YUKINO_TEST_HOME,
+      },
     },
   );
   processes.push(child);
@@ -227,6 +238,7 @@ describe("workflow execution from the Claude Code script contract", () => {
     const f = fixture();
     await f.execute("await agent('a'); return await agent('b')");
     const path = join(f.cwd, "runs", "run", "script.js");
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, "saved source");
     const edited = "await agent('a'); return await agent('c')";
     expect(await f.execute(edited, { resume: true })).toMatchObject({
@@ -878,13 +890,19 @@ describe("workflow execution from the Claude Code script contract", () => {
   it("rejects unknown new journal records before effects", async () => {
     const f = fixture();
     await f.execute("return await agent('once')");
-    const path = join(f.cwd, "runs", "run", "journal.jsonl");
-    writeFileSync(
-      path,
-      (await readFile(path, "utf8")) +
-        JSON.stringify({ kind: "future", scope: "root" }) +
-        "\n",
-    );
+    const path = yukinoPath("yukino.sqlite");
+    withPrivateDatabase(path, (database) => {
+      const seq = database.$count(workflowJournal).sync() + 1;
+      database
+        .insert(workflowJournal)
+        .values({
+          directory: join(f.cwd, "runs"),
+          runId: "run",
+          seq,
+          payload: JSON.stringify({ kind: "future", scope: "root" }),
+        })
+        .run();
+    });
     expect(
       (await f.execute("return await agent('once')", { resume: true })).status,
     ).toBe("failed");
@@ -894,11 +912,38 @@ describe("workflow execution from the Claude Code script contract", () => {
   it("rejects corrupt journals rather than silently repeating side effects", async () => {
     const f = fixture();
     await f.execute("return await agent('task')");
-    writeFileSync(join(f.cwd, "runs", "run", "journal.jsonl"), "invalid JSON");
+    writeFileSync(yukinoPath("yukino.sqlite"), "invalid database");
     expect(
       (await f.execute("return await agent('task')", { resume: true })).status,
     ).toBe("failed");
     expect(f.invoke).toHaveBeenCalledTimes(1);
-    await expect(access(join(f.cwd, "runs", "run"))).resolves.toBeUndefined();
+    await expect(access(yukinoPath("yukino.sqlite"))).resolves.toBeUndefined();
+  });
+
+  it("rejects entries over the remaining journal budget before transferring their payloads", async () => {
+    const f = fixture();
+    expect((await f.execute("return 1")).status).toBe("completed");
+    const path = yukinoPath("yukino.sqlite");
+    withPrivateDatabase(path, (database) => {
+      const seq = database.$count(workflowJournal).sync() + 1;
+      database
+        .insert(workflowJournal)
+        .values({
+          directory: join(f.cwd, "runs"),
+          runId: "run",
+          seq,
+          payload: sql`hex(zeroblob(${WORKFLOW_MAX_JOURNAL_CHARS / 2}))`,
+        })
+        .run();
+    });
+
+    const fetchRow = vi.spyOn(StatementSync.prototype, "get");
+    await expect(f.journalStore.read("run")).rejects.toThrow(
+      "Incomplete or oversized Workflow journal",
+    );
+    expect(fetchRow.mock.results.at(-1)).toMatchObject({
+      type: "return",
+      value: [expect.anything(), null],
+    });
   });
 });

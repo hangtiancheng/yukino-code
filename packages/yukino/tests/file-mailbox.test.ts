@@ -11,6 +11,9 @@ import { basename, join } from "node:path";
 
 import { describe, it, expect } from "vitest";
 
+import { mailbox } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
+import { MAX_READ_MESSAGES } from "@/teams/constants.js";
 import { tryAcquireFileSyncLock, withFileSyncLock } from "@/teams/file-lock.js";
 import { FileMailbox } from "@/teams/file-mailbox.js";
 
@@ -43,6 +46,43 @@ describe("FileMailbox", () => {
     const reader2 = new FileMailbox(dir, "bob");
     expect(reader2.unreadCount()).toBe(1);
     expect((await reader2.receive()).map((m) => m.text)).toEqual(["c"]);
+  });
+
+  it("prunes read messages for the receiving member and preserves unread mail", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yukino-mbox-"));
+    const alice = new FileMailbox(dir, "alice");
+    const bob = new FileMailbox(dir, "bob");
+    const messages = Array.from(
+      { length: MAX_READ_MESSAGES + 1 },
+      (_, index) => ({
+        from: "leader",
+        text: String(index),
+        timestamp: "2026-01-01T00:00:00.000Z",
+      }),
+    );
+    bob.sendSync("leader", "bob's mail");
+    alice.requeue(messages);
+    expect(
+      alice.receiveMatchingSync((message) => message.text !== "1"),
+    ).toHaveLength(MAX_READ_MESSAGES);
+    alice.sendSync("leader", "new mail");
+    expect(
+      alice.receiveMatchingSync((message) => message.text === "new mail"),
+    ).toHaveLength(1);
+
+    const rows = withYukinoDatabase((database) =>
+      database.select().from(mailbox).orderBy(mailbox.seq).all(),
+    );
+    expect(rows).toHaveLength(MAX_READ_MESSAGES + 2);
+    expect(
+      rows
+        ?.slice(0, 3)
+        .map(({ recipient, read, payload }) => [recipient, read, payload]),
+    ).toEqual([
+      ["bob", false, expect.stringContaining('"text":"bob\'s mail"')],
+      ["alice", false, expect.stringContaining('"text":"1"')],
+      ["alice", true, expect.stringContaining('"text":"2"')],
+    ]);
   });
 });
 

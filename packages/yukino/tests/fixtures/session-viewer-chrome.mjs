@@ -65,7 +65,6 @@ const document = validateDocument(createSessionHeader(), [
       role: "assistant",
       content: "historical branch",
       historical: true,
-      cost: { amount: 1, currency: "USD" },
     },
     4,
   ),
@@ -75,7 +74,6 @@ const document = validateDocument(createSessionHeader(), [
     {
       role: "assistant",
       content: "```diff\n@@ branch\n-old branch\n+new branch\n```",
-      cost: { amount: 2, currency: "USD" },
     },
     5,
   ),
@@ -375,7 +373,6 @@ try {
       "historical/current origin filters",
       "schema filter",
       "search",
-      "historical cost distinction",
       ">1MiB streamed file; string API refused",
     ],
   };
