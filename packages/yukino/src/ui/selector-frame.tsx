@@ -36,7 +36,7 @@ interface SelectorFrameProps {
   children: ReactNode;
   hint: string;
   subtitle?: string;
-  title: string;
+  title?: string;
   width?: number;
   rows?: number;
   focusRef?: RefObject<DOMElement | null>;
@@ -54,7 +54,7 @@ export function SelectorFrame({
   const { columns } = useTerminalDimensions();
   const availableRows = useAvailableRows();
   const rows = Math.max(0, requestedRows ?? availableRows);
-  const chrome = selectorChrome(rows, !!subtitle);
+  const chrome = selectorChrome(rows, Boolean(subtitle), Boolean(title));
   const frameWidth = Math.max(1, width ?? columns);
   const padding = frameWidth > 2 ? 1 : 0;
   const contentWidth = frameWidth - padding * 2;
@@ -75,7 +75,7 @@ export function SelectorFrame({
         </Text>
       )}
       <Box flexDirection="column" paddingX={padding}>
-        {chrome.title && (
+        {chrome.title && title && (
           <Text bold color={THEME.customMessageLabel} wrap="truncate-end">
             {singleLine(title)}
           </Text>

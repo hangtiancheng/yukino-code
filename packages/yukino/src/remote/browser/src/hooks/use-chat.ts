@@ -8,7 +8,6 @@ import type {
   FileCompleteResponsePayload,
   ImageResultPayload,
   ModelListPayload,
-  PermissionResponse,
   PlanApprovalPayload,
   ProviderListPayload,
   RewindSnapshot,
@@ -25,7 +24,7 @@ import type {
   ToolItem,
   UsagePayload,
 } from "#/types.js";
-import { toolKey } from "#/types.js";
+import { isPendingRequest, toolKey } from "#/types.js";
 
 /** Monotonic id generator for newly created chat items. */
 let idCounter = 0;
@@ -39,7 +38,11 @@ function trimChatItems(state: ChatState): ChatState {
   if (state.items.length <= MAX_CHAT_ITEMS) {
     return state;
   }
-  const items = state.items.slice(-MAX_CHAT_ITEMS);
+  const cutoff = state.items.length - MAX_CHAT_ITEMS;
+  const items = [
+    ...state.items.slice(0, cutoff).filter(isPendingRequest),
+    ...state.items.slice(cutoff),
+  ];
   const ids = new Set(items.map((item) => item.id));
   return {
     ...state,
@@ -156,8 +159,6 @@ export const initialState: ChatState = {
 type Action =
   | { kind: "message"; message: ServerMessage }
   | { kind: "connection"; status: ConnectionStatus }
-  | { kind: "respondPermission"; id: string; response: PermissionResponse }
-  | { kind: "markAskAnswered"; id: string }
   | { kind: "closePlanApproval" }
   | { kind: "closeSessions" }
   | { kind: "closeTree" }
@@ -470,12 +471,13 @@ function applyMessage(state: ChatState, msg: ServerMessage): ChatState {
       return state;
 
     case "permission_request":
+      if (state.items.some((item) => item.id === msg.data.id)) {
+        return state;
+      }
       return {
         ...state,
         items: [
-          ...state.items.filter(
-            (item) => item.kind !== "permission" || item.id !== msg.data.id,
-          ),
+          ...state.items,
           {
             kind: "permission",
             id: msg.data.id,
@@ -489,20 +491,40 @@ function applyMessage(state: ChatState, msg: ServerMessage): ChatState {
       };
 
     case "ask_user":
+      if (state.items.some((item) => item.id === msg.data.id)) {
+        return state;
+      }
       return {
         ...state,
         items: [
-          ...state.items.filter(
-            (item) => item.kind !== "askUser" || item.id !== msg.data.id,
-          ),
+          ...state.items,
           {
             kind: "askUser",
             id: msg.data.id,
             questions: msg.data.questions,
-            answered: false,
+            status: "pending",
           },
         ],
       };
+
+    case "interaction_snapshot": {
+      const pending = new Set(msg.data.pendingIds);
+      return {
+        ...state,
+        planApproval:
+          state.planApproval?.id === msg.data.planId
+            ? state.planApproval
+            : null,
+        items: state.items.map((item) => {
+          if (!isPendingRequest(item) || pending.has(item.id)) {
+            return item;
+          }
+          return item.kind === "askUser"
+            ? { ...item, status: "closed" }
+            : { ...item, responded: true, response: null };
+        }),
+      };
+    }
 
     case "request_expired":
       return {
@@ -524,7 +546,11 @@ function applyMessage(state: ChatState, msg: ServerMessage): ChatState {
             item.kind === "askUser" &&
             item.id === msg.data.id
           ) {
-            return { ...item, answered: true };
+            return {
+              ...item,
+              status: msg.data.answered ? "answered" : "closed",
+              selection: msg.data.selection,
+            };
           }
           return item;
         }),
@@ -674,26 +700,6 @@ export function chatReducer(state: ChatState, action: Action): ChatState {
     case "message":
       return trimChatItems(applyMessage(state, action.message));
 
-    case "respondPermission":
-      return {
-        ...state,
-        items: state.items.map((it) =>
-          it.kind === "permission" && it.id === action.id
-            ? { ...it, responded: true, response: action.response }
-            : it,
-        ),
-      };
-
-    case "markAskAnswered":
-      return {
-        ...state,
-        items: state.items.map((it) =>
-          it.kind === "askUser" && it.id === action.id
-            ? { ...it, answered: true }
-            : it,
-        ),
-      };
-
     case "closePlanApproval":
       return { ...state, planApproval: null };
 
@@ -752,8 +758,6 @@ export interface ChatApi {
   state: ChatState;
   dispatchMessage: (message: ServerMessage) => void;
   setConnection: (status: ConnectionStatus) => void;
-  respondPermission: (id: string, response: PermissionResponse) => void;
-  markAskAnswered: (id: string) => void;
   closePlanApproval: () => void;
   closeSessions: () => void;
   closeTree: () => void;
@@ -775,17 +779,6 @@ export function useChat(): ChatApi {
 
   const setConnection = useCallback((status: ConnectionStatus) => {
     dispatch({ kind: "connection", status });
-  }, []);
-
-  const respondPermission = useCallback(
-    (id: string, response: PermissionResponse) => {
-      dispatch({ kind: "respondPermission", id, response });
-    },
-    [],
-  );
-
-  const markAskAnswered = useCallback((id: string) => {
-    dispatch({ kind: "markAskAnswered", id });
   }, []);
 
   const closePlanApproval = useCallback(() => {
@@ -832,8 +825,6 @@ export function useChat(): ChatApi {
     state,
     dispatchMessage,
     setConnection,
-    respondPermission,
-    markAskAnswered,
     closePlanApproval,
     closeSessions,
     closeTree,

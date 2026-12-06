@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { requestProjectTrust } from "@/session/actions.js";
+import type { Question } from "@/tools/question.js";
 
 describe("concise project trust prompt", () => {
   it("shows project and counts without printing hashes or skill locations", async () => {
-    const ask = vi.fn((questions: { question: string }[]) =>
+    const ask = vi.fn((questions: Question[]) =>
       Promise.resolve({ [questions[0].question]: "once" }),
     );
     const request = {
@@ -31,7 +32,14 @@ describe("concise project trust prompt", () => {
       ],
     };
     expect(await requestProjectTrust(ask, request)).toBe("once");
-    const question = ask.mock.calls[0][0][0].question;
+    const [prompt] = ask.mock.calls[0][0];
+    expect(prompt.allowCustomAnswer).toBeUndefined();
+    expect(prompt.options.map((option) => option.label)).toEqual([
+      "once",
+      "persistent",
+      "deny",
+    ]);
+    const { question } = prompt;
     expect(question).toContain("/project");
     expect(question).toContain("skills: 2");
     expect(question).toContain("config: 1");

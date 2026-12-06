@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 
 import { ICONS, PERMISSION_OPTIONS, THEME } from "@/ui/constants.js";
 import { SelectorFrame } from "@/ui/selector-frame.js";
-import { truncateToWidth } from "@/ui/terminal-text.js";
+import { plainTerminalText } from "@/utils/index.js";
 
 export type PermissionAction = "allow" | "deny" | "allowAlways";
 
@@ -49,19 +49,30 @@ export function PermissionDialog({
     }
   });
 
-  const detail = [cwd, argsSummary, reason].filter(Boolean).join(" · ");
+  const detail = [argsSummary, reason, cwd].filter(Boolean).join("\n");
   return (
     <SelectorFrame
       focusRef={focusRef}
-      hint="↑↓ navigate · Enter select · Escape deny"
-      subtitle={truncateToWidth(detail, 160)}
-      title={`${agentName}: ${toolName} requires approval`}
+      hint="↑↓ move · Enter select · Esc deny"
+      title={`Allow ${toolName}?${agentName === "main" ? "" : ` (${agentName})`}`}
     >
-      {rememberPatterns.map((pattern) => (
-        <Text key={pattern} wrap="wrap">
-          Remember scope: {pattern}
+      {detail && (
+        <Text color={THEME.muted} wrap="wrap">
+          {plainTerminalText(detail)}
         </Text>
-      ))}
+      )}
+      {rememberPatterns.length > 0 && (
+        <Box flexDirection="column" marginY={1}>
+          <Text color={THEME.muted}>
+            Scopes to remember for all project agents
+          </Text>
+          {rememberPatterns.map((pattern) => (
+            <Text key={pattern} wrap="wrap">
+              {plainTerminalText(pattern)}
+            </Text>
+          ))}
+        </Box>
+      )}
       {options.map((option, index) => {
         const selected = index === cursor;
         return (

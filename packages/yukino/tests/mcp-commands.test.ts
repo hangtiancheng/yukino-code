@@ -31,7 +31,8 @@ import {
 import { MCPManager } from "@/mcp/manager.js";
 import { MCPOAuthCallback } from "@/mcp/oauth.js";
 import type { MCPResourceToolResult } from "@/mcp/resources.js";
-import type { Asker, Question } from "@/tools/ask-user.js";
+import type { Asker } from "@/tools/ask-user.js";
+import type { Question } from "@/tools/question.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

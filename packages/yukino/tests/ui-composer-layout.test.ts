@@ -1029,13 +1029,14 @@ describe("footer priorities", () => {
     },
   );
 
-  it("uses compact token formatting and preserves zero-context semantics", () => {
+  it("uses compact token counts and omits the meter when the context limit is unknown", () => {
     const output = footer(150, {
       inputTokens: 1_250_000,
       outputTokens: 12_500,
       contextWindow: 0,
     });
-    expect(output).toContain("↑1.3M ↓12.5K 0.0%/0");
+    expect(output).toContain("↑1.3M ↓12.5K");
+    expect(output).not.toContain("0.0%/0");
   });
 });
 

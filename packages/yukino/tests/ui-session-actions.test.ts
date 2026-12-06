@@ -12,7 +12,7 @@ import {
   sessionTreeRows,
 } from "@/session/actions.js";
 import { SessionManager } from "@/session/manager.js";
-import type { Question } from "@/tools/ask-user.js";
+import type { Question } from "@/tools/question.js";
 
 const directories: string[] = [];
 function directory() {

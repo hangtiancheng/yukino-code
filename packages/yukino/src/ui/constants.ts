@@ -71,18 +71,12 @@ export const PERMISSION_OPTIONS: {
   label: string;
   action: "allow" | "deny" | "allowAlways";
 }[] = [
-  { label: "Yes", action: "allow" },
+  { label: "Allow once", action: "allow" },
   {
-    label: "Yes, remember the scopes above for all agents in this project",
+    label: "Remember for this project",
     action: "allowAlways",
   },
-  { label: "No", action: "deny" },
-];
-
-export const PLAN_APPROVAL_OPTIONS = [
-  "Yes, enter YOLO mode (auto-approve all)",
-  "Yes, manually approve edits",
-  "Tell Yukino what to change",
+  { label: "Deny", action: "deny" },
 ];
 
 export const PROTOCOLS = ["anthropic", "openai", "openai-compat"] as const;

@@ -22,7 +22,7 @@ import {
   buildLocalDiagnostics,
   projectRuntimeDiagnostics,
 } from "@/session/transfer.js";
-import type { Question } from "@/tools/ask-user.js";
+import type { Question } from "@/tools/question.js";
 
 const provider: ProviderConfig = {
   name: "local",

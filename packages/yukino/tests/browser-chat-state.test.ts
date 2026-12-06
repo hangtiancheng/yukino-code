@@ -116,4 +116,46 @@ describe("browser transcript identity", () => {
     expect(cleared.items).toHaveLength(1);
     expect(cleared.currentAssistantId).toBeNull();
   });
+
+  it("reconciles pending requests after reconnecting without replacing the active question", () => {
+    const question = {
+      type: "ask_user" as const,
+      data: { id: "active", questions: [] },
+    };
+    const beforeReconnect = chatReducer(initialState, {
+      kind: "message",
+      message: question,
+    });
+    const replayed = chatReducer(beforeReconnect, {
+      kind: "message",
+      message: question,
+    });
+    expect(replayed).toBe(beforeReconnect);
+    const state = chatReducer(replayed, {
+      kind: "message",
+      message: {
+        type: "ask_user",
+        data: { id: "expired", questions: [] },
+      },
+    });
+    const synced = chatReducer(state, {
+      kind: "message",
+      message: {
+        type: "interaction_snapshot",
+        data: { pendingIds: ["active"], planId: null },
+      },
+    });
+    expect(synced.items).toMatchObject([
+      { id: "active", status: "pending" },
+      { id: "expired", status: "closed" },
+    ]);
+    const answered = chatReducer(synced, {
+      kind: "message",
+      message: {
+        type: "request_expired",
+        data: { id: "active", kind: "ask", answered: true },
+      },
+    });
+    expect(answered.items[0]).toMatchObject({ status: "answered" });
+  });
 });

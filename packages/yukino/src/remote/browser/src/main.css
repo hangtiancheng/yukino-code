@@ -89,6 +89,24 @@
   .composer-field:focus-within {
     @apply border-[color:var(--composer-accent,var(--yukino-border-accent))];
   }
+  .request-panel {
+    @apply my-4 scroll-mt-3 rounded-lg border border-border border-l-2 border-l-accent bg-surface p-3 sm:p-4;
+  }
+  .request-panel--permission {
+    @apply border-l-warning;
+  }
+  .request-title {
+    @apply text-base leading-snug font-semibold text-bright;
+  }
+  .request-result {
+    @apply my-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-l-2 border-border py-1.5 pl-3 text-sm text-muted;
+  }
+  .request-option {
+    @apply flex min-h-11 w-full cursor-pointer items-start justify-start rounded-md border border-border bg-bg px-3 py-2 whitespace-normal transition-colors hover:border-accent/40 hover:bg-accent-bg has-[:checked]:border-accent/60 has-[:checked]:bg-accent-bg;
+  }
+  .request-control {
+    @apply mt-0.5 size-4 shrink-0 cursor-pointer accent-accent;
+  }
   .status-bar button {
     @apply rounded-[6px] px-1.5 py-[3px] transition-[background-color,color] duration-[120ms] ease-[ease];
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { ActivityPanel } from "#/components/activity-panel.js";
 import { InputArea } from "#/components/input-area.js";
@@ -17,6 +17,7 @@ import { useChat } from "#/hooks/use-chat.js";
 import { useTheme } from "#/hooks/use-theme.js";
 import { useWebSocket } from "#/hooks/use-web-socket.js";
 import { McpAppContext } from "#/lib/mcp-app-context.js";
+import { isPendingRequest } from "#/types.js";
 import type {
   ClientMessage,
   PermissionResponse,
@@ -30,8 +31,6 @@ export function App() {
     state,
     dispatchMessage,
     setConnection,
-    respondPermission,
-    markAskAnswered,
     closePlanApproval,
     closeSessions,
     closeTree,
@@ -81,28 +80,22 @@ export function App() {
 
   const handleRespondPermission = useCallback(
     (id: string, response: PermissionResponse) => {
-      const msg: ClientMessage = {
+      send({
         type: "permission_response",
         data: { id, response },
-      };
-      if (send(msg) === "sent") {
-        respondPermission(id, response);
-      }
+      });
     },
-    [respondPermission, send],
+    [send],
   );
 
   const handleAnswerAsk = useCallback(
     (id: string, answers: Record<string, string>) => {
-      const msg: ClientMessage = {
+      send({
         type: "ask_user_response",
         data: { id, answers },
-      };
-      if (send(msg) === "sent") {
-        markAskAnswered(id);
-      }
+      });
     },
-    [markAskAnswered, send],
+    [send],
   );
 
   const handlePlanChoice = useCallback(
@@ -218,33 +211,6 @@ export function App() {
     send({ type: "background_shells", data: {} });
   }, [send]);
 
-  const modalOpen =
-    activityOpen ||
-    state.planApproval !== null ||
-    state.sessions !== null ||
-    state.modelPicker !== null ||
-    state.providerPicker !== null ||
-    state.rewindPicker !== null ||
-    state.thinkingPicker !== null;
-
-  // Terminal Shift+Tab parity: cycle the permission mode from anywhere —
-  // except while a modal owns the keyboard (Shift+Tab must move focus there).
-  useEffect(() => {
-    if (modalOpen) {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.shiftKey && event.key === "Tab") {
-        event.preventDefault();
-        cyclePermissionMode();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [cyclePermissionMode, modalOpen]);
-
   const agentCount =
     state.subagents.filter((agent) => agent.status === "running").length +
     state.backgroundTasks.filter((task) => task.status === "running").length +
@@ -254,19 +220,9 @@ export function App() {
     () => ({
       session: state.session,
       cwd: state.cwd,
-      model: state.model,
-      thinkingLevel: state.thinkingLevel,
-      permissionMode: state.permissionMode,
       connection: state.connection,
     }),
-    [
-      state.session,
-      state.cwd,
-      state.model,
-      state.thinkingLevel,
-      state.permissionMode,
-      state.connection,
-    ],
+    [state.session, state.cwd, state.connection],
   );
 
   return (
@@ -284,6 +240,8 @@ export function App() {
       </McpAppContext.Provider>
       {state.todos && <TodoProgress todos={state.todos} />}
       <InputArea
+        connection={state.connection}
+        awaitingSetup={!state.session && state.items.some(isPendingRequest)}
         prefill={state.prefill}
         streaming={state.streaming}
         thinkingLevel={state.thinkingLevel}
@@ -331,6 +289,7 @@ export function App() {
         <PlanApprovalDialog
           key={state.planApproval.id}
           request={state.planApproval}
+          connected={state.connection === "connected"}
           onChoose={handlePlanChoice}
         />
       )}

@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import z from "zod";
 
-import { AskUserQuestionTool, type Question } from "@/tools/ask-user.js";
+import { AskUserQuestionTool } from "@/tools/ask-user.js";
+import type { Question } from "@/tools/question.js";
 import type { ToolContext } from "@/tools/types.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -100,10 +101,12 @@ describe("AskUserQuestionTool", () => {
   });
 
   it("delegates to the asker and formats the answers", async () => {
-    const tool = new AskUserQuestionTool((qs) =>
+    const ask = vi.fn((qs: Question[]) =>
       Promise.resolve({ [qs[0].question]: "A" }),
     );
+    const tool = new AskUserQuestionTool(ask);
     const r = await tool.execute(toolContext, { questions: [q()] });
+    expect(ask.mock.calls[0][0]).toEqual([q({ allowCustomAnswer: true })]);
     expect(r.isError).toBe(false);
     expect(r.output).toContain('"Pick one" = "A"');
     expect(r.output).toContain("continue");

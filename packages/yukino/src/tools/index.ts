@@ -24,6 +24,7 @@ export * from "@/tools/mcp-call.js";
 export * from "@/tools/patch.js";
 export * from "@/tools/powershell.js";
 export * from "@/tools/prompts.js";
+export * from "@/tools/question.js";
 export * from "@/tools/read-file.js";
 export * from "@/tools/registry.js";
 export * from "@/tools/schema.js";

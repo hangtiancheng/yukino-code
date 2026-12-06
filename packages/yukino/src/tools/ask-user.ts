@@ -10,27 +10,33 @@ import {
   ASK_USER_QUESTION_TEXT_DESCRIPTION,
   ASK_USER_QUESTIONS_DESCRIPTION,
 } from "@/tools/prompts.js";
+import { QuestionSchema } from "@/tools/question.js";
+import type { Question } from "@/tools/question.js";
 import type { ToolCategory, ToolContext, ToolResult } from "@/tools/types.js";
 import { ValidatedTool } from "@/tools/validated-tool.js";
 
-const QuestionOptionSchema = z.strictObject({
+const ModelQuestionOptionSchema = QuestionSchema.shape.options.element.extend({
   label: z.string().describe(ASK_USER_OPTION_LABEL_DESCRIPTION),
   description: z
     .string()
     .describe(ASK_USER_OPTION_DESCRIPTION_DESCRIPTION)
     .optional(),
 });
-const QuestionSchema = z.strictObject({
-  question: z.string().describe(ASK_USER_QUESTION_TEXT_DESCRIPTION),
+const ModelQuestionSchema = QuestionSchema.omit({
+  allowCustomAnswer: true,
+}).extend({
+  question: QuestionSchema.shape.question.describe(
+    ASK_USER_QUESTION_TEXT_DESCRIPTION,
+  ),
   options: z
-    .array(QuestionOptionSchema)
+    .array(ModelQuestionOptionSchema)
     .min(2)
     .max(4)
     .describe(ASK_USER_OPTIONS_DESCRIPTION),
-  multiSelect: z.boolean().describe(ASK_USER_MULTI_SELECT_DESCRIPTION),
+  multiSelect: QuestionSchema.shape.multiSelect.describe(
+    ASK_USER_MULTI_SELECT_DESCRIPTION,
+  ),
 });
-
-export type Question = z.infer<typeof QuestionSchema>;
 
 // Maps each question text to the user's chosen answer (labels joined for multi-select, or free text for "Other")
 
@@ -46,7 +52,7 @@ export type Asker = (
 // the same pattern as onPermissionRequest
 const AskUserQuestionToolInputSchema = z.strictObject({
   questions: z
-    .array(QuestionSchema)
+    .array(ModelQuestionSchema)
     .min(1)
     .max(4)
     .describe(ASK_USER_QUESTIONS_DESCRIPTION),
@@ -75,11 +81,16 @@ export class AskUserQuestionTool extends ValidatedTool<
     ctx: ToolContext,
     args: z.output<typeof AskUserQuestionToolInputSchema>,
   ): Promise<ToolResult> {
-    const questions = args.questions;
     if (ctx.abortSignal?.aborted) {
       return { output: OPERATION_INTERRUPTED_ERROR, isError: true };
     }
-    const answer = await this.ask(questions, ctx.abortSignal);
+    const answer = await this.ask(
+      args.questions.map((question) => ({
+        ...question,
+        allowCustomAnswer: true,
+      })),
+      ctx.abortSignal,
+    );
     if (Object.keys(answer).length === 0) {
       return {
         output: "User cancelled or did not answer the questions.",

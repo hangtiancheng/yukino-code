@@ -1,9 +1,6 @@
 import type { McpApp } from "@/mcp/apps.js";
-import type {
-  ToolArgs,
-  PermissionResponse,
-  Question,
-} from "@/remote/protocol.js";
+import type { ToolArgs, PermissionResponse } from "@/remote/protocol.js";
+import type { Question } from "@/tools/question.js";
 export * from "@/remote/protocol.js";
 export interface ImageResultPayload {
   clientId: string;
@@ -79,7 +76,8 @@ export interface AskUserItem {
   kind: "askUser";
   id: string;
   questions: Question[];
-  answered: boolean;
+  status: "pending" | "answered" | "closed";
+  selection?: string;
 }
 
 export interface DoneItem {
@@ -98,6 +96,15 @@ export type ChatItem =
   | PermissionItem
   | AskUserItem
   | DoneItem;
+
+export function isPendingRequest(
+  item: ChatItem,
+): item is PermissionItem | AskUserItem {
+  return (
+    (item.kind === "permission" && !item.responded) ||
+    (item.kind === "askUser" && item.status === "pending")
+  );
+}
 
 /* ───────────────────────── Derived helper types ───────────────────────── */
 

@@ -1,4 +1,4 @@
-import { LockKeyholeIcon } from "lucide-react";
+import { useId } from "react";
 
 import { Button } from "#/components/ui/button.js";
 import { RESPONSE_LABEL, RESPONSE_OPTIONS } from "#/constants.js";
@@ -6,55 +6,78 @@ import type { PermissionItem, PermissionResponse } from "#/types.js";
 
 interface PermissionDialogProps {
   item: PermissionItem;
+  connected: boolean;
   onRespond: (id: string, response: PermissionResponse) => void;
 }
 
-export function PermissionDialog({ item, onRespond }: PermissionDialogProps) {
+export function PermissionDialog({
+  item,
+  connected,
+  onRespond,
+}: PermissionDialogProps) {
+  const titleId = useId();
+  if (item.responded) {
+    return (
+      <div className="request-result">
+        <span className="font-mono">{item.toolName}</span>
+        <span
+          className={`text-xs ${item.response === "deny" ? "text-error" : item.response ? "text-success" : ""}`}
+        >
+          {RESPONSE_LABEL[item.response ?? ""] ?? "Request closed"}
+        </span>
+      </div>
+    );
+  }
   return (
     <section
-      aria-label={`Permission required for ${item.toolName}`}
-      className="my-3 rounded-xl border border-warning/35 bg-warning-bg p-4 "
+      id={item.id}
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      className="request-panel request-panel--permission"
     >
-      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-warning">
-        <LockKeyholeIcon size={13} aria-hidden="true" />
-        Permission Required: <span className="font-mono">{item.toolName}</span>
-      </div>
-      <div className="mb-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-base">
+      <h2 id={titleId} className="request-title">
+        Allow <span className="font-mono">{item.toolName}</span>?
+      </h2>
+      <div className="mt-2 font-mono text-xs leading-relaxed whitespace-pre-wrap text-base">
         {item.description}
       </div>
-      {item.rememberPatterns?.map((pattern) => (
-        <div
-          key={pattern}
-          className="mb-2 font-mono text-xs whitespace-pre-wrap break-all"
-        >
-          Remember scope: {pattern}
-        </div>
-      ))}
-      {item.responded ? (
-        <div className="text-xs text-dim">
-          <span className="mr-1 text-success">✓</span>
-          {RESPONSE_LABEL[item.response ?? ""] ?? item.response}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          {RESPONSE_OPTIONS.filter(
-            (option) =>
-              option.value !== "allowAlways" ||
-              (item.rememberPatterns?.length ?? 0) > 0,
-          ).map((opt) => (
-            <Button
-              key={opt.value}
-              type="button"
-              onClick={() => {
-                onRespond(item.id, opt.value);
-              }}
-              className={`w-full cursor-pointer rounded-lg px-4 py-2 text-[13px] font-semibold transition-colors sm:w-auto sm:py-1.5 ${opt.className}`}
+      {!!item.rememberPatterns?.length && (
+        <dl className="mt-3 border-t border-border pt-3 text-xs">
+          <dt className="mb-1 text-muted">
+            Scopes to remember for all project agents
+          </dt>
+          {item.rememberPatterns.map((pattern) => (
+            <dd
+              key={pattern}
+              className="font-mono whitespace-pre-wrap text-base"
             >
-              {opt.label}
-            </Button>
+              {pattern}
+            </dd>
           ))}
-        </div>
+        </dl>
       )}
+      {!connected && (
+        <p className="mt-2 text-sm text-warning">Waiting for the connection…</p>
+      )}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {RESPONSE_OPTIONS.filter(
+          (option) =>
+            option.value !== "allowAlways" ||
+            (item.rememberPatterns?.length ?? 0) > 0,
+        ).map((opt) => (
+          <Button
+            key={opt.value}
+            type="button"
+            disabled={!connected}
+            onClick={() => {
+              onRespond(item.id, opt.value);
+            }}
+            className={`min-h-10 cursor-pointer whitespace-normal px-3 text-[13px] font-semibold transition-colors ${opt.className}`}
+          >
+            {opt.label}
+          </Button>
+        ))}
+      </div>
     </section>
   );
 }

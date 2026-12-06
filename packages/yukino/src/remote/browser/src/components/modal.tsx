@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import {
   Dialog,
@@ -21,30 +21,17 @@ export function Modal({
   onEscape,
   maxWidth = "max-w-lg",
 }: ModalProps) {
-  const actions = useRef<{ close(): void; unmount(): void } | null>(null);
   return (
     <Dialog
-      defaultOpen
-      actionsRef={actions}
-      onOpenChangeComplete={(open) => {
-        if (!open) {
+      open
+      disablePointerDismissal
+      onOpenChange={(open, details) => {
+        if (!open && details.reason === "escape-key") {
           onEscape?.();
         }
       }}
-      disablePointerDismissal
-      onOpenChange={(open, details) => {
-        if (
-          !open &&
-          (!onEscape ||
-            !["escape-key", "close-press", "imperative-action"].includes(
-              details.reason,
-            ))
-        ) {
-          details.cancel();
-        }
-      }}
     >
-      <ModalCloseContext.Provider value={() => actions.current?.close()}>
+      <ModalCloseContext.Provider value={() => onEscape?.()}>
         <DialogContent
           aria-label={label}
           showCloseButton={false}

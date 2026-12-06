@@ -68,6 +68,7 @@ import type { MCPServerConfig } from "@/mcp/config.js";
 import { MCPManagement } from "@/mcp/management.js";
 import { decideAndApply } from "@/mcp/strategy.js";
 import { type Decision, type PermissionMode } from "@/permissions/index.js";
+import { PLAN_APPROVAL_DEFERRED } from "@/plan-file/constants.js";
 import { getOrCreatePlanPath, planExists } from "@/plan-file/index.js";
 import type { AuthorizedProject } from "@/project/types.js";
 import { buildSystemPrompt, detectEnvironment } from "@/prompt/builder.js";
@@ -95,7 +96,7 @@ import {
 import { AgentEventLogger } from "@/remote/log.js";
 import { RemoteMcpApps } from "@/remote/mcp-apps.js";
 import { ClientMessageSchema, type ServerMessage } from "@/remote/protocol.js";
-import type { ProviderSaveSchema } from "@/remote/protocol.js";
+import type { PlanChoice, ProviderSaveSchema } from "@/remote/protocol.js";
 import {
   createRuntimeEnvironment,
   type RuntimeEnvironment,
@@ -151,8 +152,9 @@ import { mkdirPrivateSync, writePrivateFile } from "@/storage/private.js";
 import { PLAN_AGENT_NAME } from "@/subagent/constants.js";
 import { spawnSubagent } from "@/subagent/spawn.js";
 import { subscribeLeaderTasks } from "@/teams/task-tools.js";
-import type { Question, Asker } from "@/tools/ask-user.js";
+import type { Asker } from "@/tools/ask-user.js";
 import { BashTool } from "@/tools/bash.js";
+import type { Question } from "@/tools/question.js";
 import {
   backgroundAllForegroundTasks,
   hasAnyForegroundTasks,
@@ -449,6 +451,16 @@ export class RemoteServer {
       for (const askPayload of this.pendingAskPayloads.values()) {
         this.send(ws, { type: "ask_user", data: askPayload });
       }
+      this.send(ws, {
+        type: "interaction_snapshot",
+        data: {
+          pendingIds: [
+            ...this.pendingPermissionPayloads.keys(),
+            ...this.pendingAskPayloads.keys(),
+          ],
+          planId: this.planApprovalId,
+        },
+      });
 
       ws.on("message", (data: Buffer) => {
         let raw: unknown;
@@ -600,10 +612,24 @@ export class RemoteServer {
           const id = msg.data.id;
           const resolver = this.pendingAsks.get(id);
           if (this.pendingAsks.delete(id) && resolver) {
-            resolver(msg.data.answers);
+            const { answers } = msg.data;
+            const questions = this.pendingAskPayloads.get(id)?.questions;
+            const question = questions?.length === 1 ? questions[0] : undefined;
+            const selection =
+              question && !question.multiSelect && !question.allowCustomAnswer
+                ? question.options.find(
+                    (option) => option.label === answers[question.question],
+                  )?.label
+                : undefined;
+            resolver(answers);
             this.broadcast({
               type: "request_expired",
-              data: { id, kind: "ask" },
+              data: {
+                id,
+                kind: "ask",
+                answered: Object.keys(answers).length > 0,
+                selection,
+              },
             });
           }
 
@@ -3224,13 +3250,9 @@ export class RemoteServer {
     this.planApprovalTimer.unref();
   }
 
-  /**
-   * Mirrors the terminal UI plan approval: "yolo" auto-approves every edit,
-   * "manual" restores the pre-plan mode, and "feedback" keeps planning.
-   */
   private async handlePlanApprovalResponse(
     id: string,
-    choice: "yolo" | "manual" | "feedback",
+    choice: PlanChoice,
     feedback?: string,
   ): Promise<void> {
     const handle = this.agentHandle;
@@ -3238,6 +3260,14 @@ export class RemoteServer {
       return;
     }
     this.closePlanApproval();
+
+    if (choice === "defer") {
+      this.broadcast({
+        type: "system",
+        data: { message: PLAN_APPROVAL_DEFERRED },
+      });
+      return;
+    }
 
     if (choice === "feedback") {
       const text = feedback?.trim() ?? "";

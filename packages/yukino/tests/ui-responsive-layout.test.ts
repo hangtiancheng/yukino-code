@@ -396,7 +396,7 @@ describe("responsive terminal workspace", () => {
     press({ downArrow: true });
     press({ downArrow: true });
     expectFits(32, 6);
-    expect(frame).toContain("→ No");
+    expect(frame).toContain("→ Deny");
   });
 
   it("scrolls the active provider form field into view", () => {

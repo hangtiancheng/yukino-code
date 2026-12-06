@@ -4,50 +4,41 @@ import type { ConnectionStatus } from "#/types.js";
 export interface WelcomeInfo {
   session: string;
   cwd: string;
-  model: string;
-  thinkingLevel: string;
-  permissionMode: string;
   connection: ConnectionStatus;
 }
 
-export function Welcome(info: WelcomeInfo & { empty?: boolean }) {
-  const connecting = info.connection !== "connected" || !info.session;
+export function Welcome({ session, cwd, connection }: WelcomeInfo) {
+  const ready = connection === "connected" && !!session;
   return (
-    <div
-      className={`welcome border-b border-border px-1 pb-5 sm:px-2 ${info.empty ? "pt-6 sm:pt-12" : ""}`}
-    >
+    <section className="border-b border-border pt-8 pb-7 sm:pt-15 sm:pb-9">
       <div className="flex items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-xl text-accent"
-        >
-          ✳
-        </span>
-        <p>
-          <strong className="text-lg font-semibold tracking-tight text-bright">
-            Yukino
-          </strong>
-          <span className="ml-2 rounded-md border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted">
-            remote
-          </span>
-        </p>
+        <img
+          src="/h-mark.svg"
+          alt=""
+          width={36}
+          height={36}
+          className="shrink-0"
+        />
+        <h1 className="text-2xl font-semibold tracking-tight text-bright">
+          Yukino
+        </h1>
       </div>
-      <p className="mt-4 font-mono text-[11px] text-muted">
-        Esc interrupt · /commands · ↑ history
-      </p>
-      <p className="mt-2 break-all font-mono text-xs text-dim">
-        {info.connection === "unauthorized"
-          ? REMOTE_AUTH_REQUIRED
-          : connecting
-            ? "Connecting to the agent…"
-            : `${info.model} · ${info.cwd}`}
-      </p>
-      {!connecting && info.empty && (
-        <p className="mt-6 mb-2 text-sm leading-relaxed text-muted">
-          Describe a task, or type <span className="text-accent">/help</span> to
-          get started.
-        </p>
+      {ready && cwd && (
+        <p className="mt-2 font-mono text-xs text-muted">{cwd}</p>
       )}
-    </div>
+      <p className="mt-4 max-w-prose text-sm text-base">
+        {connection === "unauthorized" ? (
+          REMOTE_AUTH_REQUIRED
+        ) : ready ? (
+          <>
+            Describe a task or type{" "}
+            <kbd className="font-mono text-accent">/help</kbd> to see available
+            commands.
+          </>
+        ) : (
+          "Connecting to the agent…"
+        )}
+      </p>
+    </section>
   );
 }

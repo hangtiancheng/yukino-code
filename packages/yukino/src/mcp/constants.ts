@@ -94,7 +94,6 @@ export const MCP_COMMAND_NEXT = "Next";
 export const MCP_COMMAND_READ = "Read";
 export const MCP_COMMAND_APPLY = "Apply";
 export const MCP_COMMAND_WAIT = "Wait for loopback callback";
-export const MCP_COMMAND_VALUE = "Enter value via Other";
 export const MCP_COMMAND_EMPTY = "Use empty string";
 export const MCP_COMMAND_CANCELLED = "MCP command cancelled.";
 export const MCP_COMMAND_NO_SERVERS = "No MCP servers registered.";

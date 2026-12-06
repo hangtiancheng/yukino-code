@@ -45,7 +45,6 @@ import {
   MCP_COMMAND_TEMPLATE_VARIABLE,
   MCP_COMMAND_TEMPLATE_VARIABLE_LIMIT,
   MCP_COMMAND_UNKNOWN_SERVER,
-  MCP_COMMAND_VALUE,
   MCP_COMMAND_WAIT,
   MCP_CONNECTION_CODES,
   MCP_CONNECTION_MESSAGES,
@@ -61,7 +60,8 @@ import type { MCPManagement } from "@/mcp/management.js";
 import type { MCPManager } from "@/mcp/manager.js";
 import { mcpRegistrationPreview } from "@/mcp/registration.js";
 import type { MCPResourceToolResult } from "@/mcp/resources.js";
-import type { Asker, Question } from "@/tools/ask-user.js";
+import type { Asker } from "@/tools/ask-user.js";
+import type { Question } from "@/tools/question.js";
 import { cancelOnSignal } from "@/utils/cancel.js";
 
 export interface MCPCommandContext {
@@ -514,12 +514,16 @@ export async function executeMCPCommand(
   const ask = async (
     question: string,
     options: Question["options"],
-    ownedSignal = signal,
+    { ownedSignal = signal, allowCustomAnswer = false } = {},
   ): Promise<string> => {
     validate();
     ownedSignal.throwIfAborted();
     const answer = await cancelOnSignal(
-      () => askUser([{ question, options, multiSelect: false }], ownedSignal),
+      () =>
+        askUser(
+          [{ question, options, multiSelect: false, allowCustomAnswer }],
+          ownedSignal,
+        ),
       ownedSignal,
     );
     ownedSignal.throwIfAborted();
@@ -679,7 +683,7 @@ export async function executeMCPCommand(
                         { label: MCP_COMMAND_WAIT },
                         { label: MCP_COMMAND_CANCEL },
                       ],
-                      loginSignal,
+                      { ownedSignal: loginSignal, allowCustomAnswer: true },
                     ).catch((error: unknown) => {
                       if (error instanceof MCPCommandCancelled) {
                         controller.abort(error);
@@ -782,15 +786,9 @@ export async function executeMCPCommand(
           )) {
             const answer = await ask(
               `MCP template parameter ${quoted(name)} for ${quoted(server)}\nTemplate: ${quoted(selected.uriTemplate)}\nUse Other for a literal string or JSON string array. A quoted JSON string is also accepted.`,
-              [
-                { label: MCP_COMMAND_VALUE },
-                { label: MCP_COMMAND_EMPTY },
-                { label: MCP_COMMAND_CANCEL },
-              ],
+              [{ label: MCP_COMMAND_EMPTY }, { label: MCP_COMMAND_CANCEL }],
+              { allowCustomAnswer: true },
             );
-            if (answer === MCP_COMMAND_VALUE) {
-              fail(MCP_COMMAND_INVALID_TEMPLATE);
-            }
             let value: unknown = answer === MCP_COMMAND_EMPTY ? "" : answer;
             if (answer.startsWith("[") || answer.startsWith('"')) {
               try {

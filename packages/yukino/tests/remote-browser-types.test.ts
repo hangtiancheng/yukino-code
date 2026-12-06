@@ -115,9 +115,14 @@ const validMessages: Record<ServerMessage["type"], ServerMessage> = {
           question: "Continue?",
           options: [{ label: "Yes", description: "Continue" }],
           multiSelect: false,
+          allowCustomAnswer: true,
         },
       ],
     },
+  },
+  interaction_snapshot: {
+    type: "interaction_snapshot",
+    data: { pendingIds: ["q1"], planId: null },
   },
   plan_approval_closed: {
     type: "plan_approval_closed",

@@ -1,9 +1,13 @@
-export function selectorChrome(rows: number, subtitle: boolean) {
-  const borders = rows >= 6;
-  const title = rows >= 2;
+export function selectorChrome(
+  rows: number,
+  subtitle: boolean,
+  hasTitle = true,
+) {
+  const borders = rows >= 9;
+  const title = hasTitle && rows >= 2;
   const hint = rows >= 3;
   const detail = subtitle && rows >= 8;
-  const gap = rows >= 10;
+  const gap = title && rows >= 11;
   return {
     borders,
     title,

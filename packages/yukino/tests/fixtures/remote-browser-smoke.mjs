@@ -12,17 +12,26 @@ const root = await mkdtemp(join(tmpdir(), "yukino-browser-smoke-"));
 const home = join(root, "home");
 const project = join(root, "project");
 await mkdir(join(home, ".yukino"), { recursive: true });
-await mkdir(project);
+await mkdir(join(project, ".yukino"), { recursive: true });
+await writeFile(join(project, ".yukino", "config.yaml"), "theme: dark\n");
 const checkScrolling = process.argv.includes("--scroll");
+const checkInteractions = process.argv.includes("--interactions");
 let requests = 0;
+let answerInContext;
 const provider = createServer((req, res) => {
   let body = "";
   req.on("data", (chunk) => {
     body += chunk;
   });
   req.on("end", () => {
-    JSON.parse(body);
+    const request = JSON.parse(body);
     requests++;
+    const askQuestion = checkInteractions && requests === 2;
+    if (checkInteractions && requests === 3) {
+      answerInContext = request.messages.findLast(
+        (message) => message.role === "tool",
+      )?.content;
+    }
     res.writeHead(200, { "content-type": "text/event-stream" });
     const chunk = {
       id: `local-${requests}`,
@@ -34,13 +43,38 @@ const provider = createServer((req, res) => {
           index: 0,
           delta: {
             role: "assistant",
-            content: checkScrolling
-              ? "LOCAL_BROWSER_OK\n\n" +
-                Array.from(
-                  { length: 150 },
-                  (_, i) => `Long response line ${String(i)}.`,
-                ).join("\n\n")
-              : "LOCAL_BROWSER_OK",
+            ...(askQuestion
+              ? {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "fixture-question",
+                      type: "function",
+                      function: {
+                        name: "AskUserQuestion",
+                        arguments: JSON.stringify({
+                          questions: [
+                            {
+                              question: "Which options work for you?",
+                              options: [{ label: "Alpha" }, { label: "Beta" }],
+                              multiSelect: true,
+                            },
+                          ],
+                        }),
+                      },
+                    },
+                  ],
+                }
+              : {
+                  content:
+                    checkScrolling && requests === 1
+                      ? "LOCAL_BROWSER_OK\n\n" +
+                        Array.from(
+                          { length: 150 },
+                          (_, i) => `Long response line ${String(i)}.`,
+                        ).join("\n\n")
+                      : "LOCAL_BROWSER_OK",
+                }),
           },
           finish_reason: null,
         },
@@ -48,7 +82,7 @@ const provider = createServer((req, res) => {
     };
     res.write(`data: ${JSON.stringify(chunk)}\n\n`);
     res.write(
-      `data: ${JSON.stringify({ ...chunk, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 } })}\n\n`,
+      `data: ${JSON.stringify({ ...chunk, choices: [{ index: 0, delta: {}, finish_reason: askQuestion ? "tool_calls" : "stop" }], usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 } })}\n\n`,
     );
     res.end("data: [DONE]\n\n");
   });
@@ -138,6 +172,7 @@ const chrome = spawn(
 let socket;
 const errors = [];
 let failureEvidence = async () => ({});
+let stage = "launching Chrome";
 const deadline = setTimeout(() => {
   app.kill("SIGTERM");
   chrome.kill("SIGTERM");
@@ -158,6 +193,12 @@ try {
   await once(socket, "open");
   let sequence = 0;
   const pending = new Map();
+  socket.on("close", () => {
+    for (const request of pending.values()) {
+      request.reject(new Error("Chrome DevTools connection closed"));
+    }
+    pending.clear();
+  });
   socket.on("message", (bytes) => {
     const message = JSON.parse(bytes.toString());
     if (message.id) {
@@ -174,6 +215,10 @@ try {
   });
   const command = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
+      if (socket.readyState !== WebSocket.OPEN) {
+        reject(new Error("Chrome DevTools connection is unavailable"));
+        return;
+      }
       const id = ++sequence;
       pending.set(id, { resolve, reject });
       socket.send(
@@ -196,8 +241,8 @@ try {
   await page("Runtime.enable");
   await page("Page.enable");
   await page("Emulation.setDeviceMetricsOverride", {
-    width: 1200,
-    height: 850,
+    width: 390,
+    height: 720,
     deviceScaleFactor: 1,
     mobile: false,
   });
@@ -226,11 +271,70 @@ try {
       `new Promise((resolve, reject) => { const test = () => { if (${condition}) { observer.disconnect(); clearTimeout(timer); resolve(true); } }; const observer = new MutationObserver(test); const timer = setTimeout(() => { observer.disconnect(); reject(new Error(document.body.innerText)); }, 15000); observer.observe(document.documentElement, { childList:true, subtree:true, attributes:true, characterData:true }); test(); })`,
     );
   await waitFor('document.querySelector("textarea")');
+  stage = "reviewing project trust";
+  const trustPanel = 'document.querySelector(".request-panel")';
+  await waitFor(
+    `${trustPanel}?.querySelector("h2").innerText === "Trust project resources?" && !${trustPanel}.querySelector("button").disabled`,
+  );
+  assert.deepEqual(
+    await evaluate(
+      `Array.from(${trustPanel}.querySelectorAll("button"), button => button.querySelector("span span").textContent)`,
+    ),
+    ["once", "persistent", "deny"],
+  );
+  assert.equal(
+    await evaluate(
+      `${trustPanel}.querySelector("input, textarea, form") === null`,
+    ),
+    true,
+  );
+  assert.equal(await evaluate("document.body.scrollWidth <= innerWidth"), true);
+  await evaluate(`${trustPanel}.querySelectorAll("button")[1].focus()`);
+  await page("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "Tab",
+    code: "Tab",
+    modifiers: 8,
+    windowsVirtualKeyCode: 9,
+  });
+  await page("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Tab",
+    code: "Tab",
+    modifiers: 8,
+    windowsVirtualKeyCode: 9,
+  });
+  assert.equal(
+    await evaluate(
+      `document.activeElement === ${trustPanel}.querySelector("button")`,
+    ),
+    true,
+  );
+  const { data: trustImage } = await page("Page.captureScreenshot", {
+    format: "png",
+  });
+  await writeFile(
+    join(root, "trust-mobile.png"),
+    Buffer.from(trustImage, "base64"),
+  );
+  await evaluate(`${trustPanel}.querySelectorAll("button")[2].click()`);
+  await waitFor(
+    'document.body.innerText.includes("Selected deny") && !document.querySelector(".request-panel")',
+  );
+  await page("Emulation.setDeviceMetricsOverride", {
+    width: 1200,
+    height: 850,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
   const submit = (text) =>
     evaluate(
-      `(() => { const input = document.querySelector("textarea"); const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; setter.call(input, ${JSON.stringify(text)}); input.dispatchEvent(new Event("input", {bubbles:true})); input.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", code:"Enter", bubbles:true})); return true; })()`,
+      `(() => { const input = document.querySelector('textarea[aria-label="Message input"]'); const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; setter.call(input, ${JSON.stringify(text)}); input.dispatchEvent(new Event("input", {bubbles:true})); input.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", code:"Enter", bubbles:true})); return true; })()`,
     );
   await waitFor('document.body.innerText.includes("connected")');
+  await waitFor(
+    'document.querySelector("footer button") && document.body.innerText.includes("local")',
+  );
   const composerStyle = await evaluate(`(() => {
     const input = document.querySelector("textarea");
     input.focus();
@@ -249,6 +353,7 @@ try {
     join(root, "composer.png"),
     Buffer.from(composerImage, "base64"),
   );
+  stage = "checking transcript and scroll behavior";
   await submit("Verify this local browser session");
   await waitFor('document.body.innerText.includes("LOCAL_BROWSER_OK")');
   await waitFor(
@@ -291,6 +396,68 @@ try {
     assert.equal(scrollChecks.initialBottom, true);
     assert.equal(scrollChecks.resumed, true);
   }
+  if (checkInteractions) {
+    stage = "answering a multiple-choice question";
+    await submit("Verify interactive questions");
+    await waitFor(
+      'document.querySelector(".request-panel h2")?.innerText === "Which options work for you?"',
+    );
+    assert.equal(
+      await evaluate(
+        'document.querySelector(".request-panel button[type=submit]").disabled',
+      ),
+      true,
+    );
+    await evaluate(`(() => {
+      const options = document.querySelectorAll('.request-panel input[type="checkbox"]');
+      options[0].click();
+      options[2].click();
+    })()`);
+    await waitFor(
+      "document.querySelector('.request-panel [aria-label=\"Custom answer\"]')",
+    );
+    await evaluate(`(() => {
+      const input = document.querySelector('.request-panel [aria-label="Custom answer"]');
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+      setter.call(input, "  custom  ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await evaluate(
+      'document.querySelector(".request-panel button[type=submit]").click()',
+    );
+    await waitFor(
+      '!document.querySelector(".request-panel") && !document.querySelector(\'button[aria-label="Stop the current turn"]\')',
+    );
+    assert.match(JSON.stringify(answerInContext), /Alpha, custom/);
+    stage = "opening plan approval";
+    await submit("/plan Check the approval dialog");
+    await waitFor(
+      'document.querySelector(\'[role="dialog"][aria-label="Plan approval"]\')',
+    );
+    stage = "dismissing plan approval";
+    await page("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await page("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await waitFor(
+      'document.body.innerText.includes("Planning mode is still active.") && !document.querySelector(\'[role="dialog"][aria-label="Plan approval"]\')',
+    );
+    assert.equal(
+      await evaluate(
+        "document.querySelector('[aria-label=\"Permission mode Plan\"]') !== null",
+      ),
+      true,
+    );
+  }
+  stage = "opening the session tree";
   await submit("/tree");
   await waitFor(
     'document.querySelector(\'[role="dialog"][aria-label="Session tree"]\')',
@@ -300,11 +467,14 @@ try {
   const { data } = await page("Page.captureScreenshot", { format: "png" });
   const screenshot = join(root, "remote-browser.png");
   await writeFile(screenshot, Buffer.from(data, "base64"));
-  assert.equal(requests, 1);
+  assert.equal(requests, checkInteractions ? 4 : 1);
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ screenshot, root, requests, body }));
 } catch (error) {
-  const evidence = await failureEvidence();
+  console.error(
+    JSON.stringify({ stage, root, error: String(error).slice(0, 500) }),
+  );
+  const evidence = await failureEvidence().catch(() => ({ errors, root }));
   await writeFile(join(root, "failure.json"), JSON.stringify(evidence));
   console.error(JSON.stringify(evidence));
   throw error;

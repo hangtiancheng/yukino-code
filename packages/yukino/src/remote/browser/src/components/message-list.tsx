@@ -14,7 +14,7 @@ import { ScrollArea } from "#/components/ui/scroll-area.js";
 import { UserMessage } from "#/components/user-message.js";
 import { Welcome, type WelcomeInfo } from "#/components/welcome.js";
 import { useAutoScroll } from "#/hooks/use-auto-scroll.js";
-import type { ChatItem } from "#/types.js";
+import { isPendingRequest, type ChatItem } from "#/types.js";
 
 interface MessageListProps {
   items: ChatItem[];
@@ -38,6 +38,12 @@ export function MessageList({
   const { scrollRef, contentRef, atBottom, scrollToBottom } = useAutoScroll(
     `${welcome.session}:${String(revision)}`,
   );
+  const pending = items.find(isPendingRequest);
+  const showWelcome =
+    !pending &&
+    items.every(
+      (item) => item.kind === "askUser" || item.kind === "permission",
+    );
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -46,6 +52,7 @@ export function MessageList({
         viewportRef={scrollRef}
         viewportProps={{
           role: "log",
+          "aria-label": "Conversation",
           "aria-live": "polite",
           tabIndex: 0,
           className: "overscroll-contain focus-visible:-outline-offset-2",
@@ -55,45 +62,62 @@ export function MessageList({
           ref={contentRef}
           className="transcript mx-auto w-full max-w-5xl px-3 py-5 sm:px-8 sm:py-8"
         >
-          <Welcome {...welcome} empty={items.length === 0} />
+          {showWelcome && <Welcome {...welcome} />}
           {items.map((item) => (
             <MessageRow
               key={item.id}
               item={item}
+              connected={welcome.connection === "connected"}
               onRespondPermission={onRespondPermission}
               onAnswerAsk={onAnswerAsk}
             />
           ))}
         </div>
       </ScrollArea>
-      {!atBottom && items.length > 0 && (
-        <Button
-          type="button"
-          onClick={scrollToBottom}
-          aria-label="Scroll to the latest message"
-          title="Scroll to the latest message"
-          className="absolute bottom-4 left-1/2 z-10 flex h-8 w-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-dim  transition-colors hover:text-bright"
-        >
-          <ArrowDownIcon size={13} aria-hidden="true" />
-        </Button>
-      )}
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center gap-2">
+        {pending && (!atBottom || pending !== items.at(-1)) && (
+          <Button
+            type="button"
+            onClick={() => {
+              const section = document.getElementById(pending.id);
+              section?.scrollIntoView({ block: "start" });
+              section?.focus({ preventScroll: true });
+            }}
+            className="pointer-events-auto h-9 cursor-pointer rounded-full border border-accent/40 bg-surface px-3 text-xs text-accent"
+          >
+            Review pending request
+          </Button>
+        )}
+        {!atBottom && items.length > 0 && (
+          <Button
+            type="button"
+            onClick={scrollToBottom}
+            aria-label="Scroll to the latest message"
+            title="Scroll to the latest message"
+            className="pointer-events-auto size-9 cursor-pointer rounded-full border border-border bg-surface text-muted transition-colors hover:text-bright"
+          >
+            <ArrowDownIcon aria-hidden="true" />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
 
 const MessageRow = memo(function MessageRow({
   item,
+  connected,
   onRespondPermission,
   onAnswerAsk,
 }: Pick<MessageListProps, "onRespondPermission" | "onAnswerAsk"> & {
   item: ChatItem;
+  connected: boolean;
 }) {
   const live =
     (item.kind === "assistant" && item.streaming) ||
     (item.kind === "tool" && item.status === "running") ||
     (item.kind === "thinking" && !item.done) ||
-    (item.kind === "permission" && !item.responded) ||
-    (item.kind === "askUser" && !item.answered);
+    isPendingRequest(item);
   const content = (() => {
     switch (item.kind) {
       case "user":
@@ -134,12 +158,18 @@ const MessageRow = memo(function MessageRow({
           <PermissionDialog
             key={item.id}
             item={item}
+            connected={connected}
             onRespond={onRespondPermission}
           />
         );
       case "askUser":
         return (
-          <AskUserDialog key={item.id} item={item} onAnswer={onAnswerAsk} />
+          <AskUserDialog
+            key={item.id}
+            item={item}
+            connected={connected}
+            onAnswer={onAnswerAsk}
+          />
         );
       case "done":
         return <DoneIndicator key={item.id} elapsed={item.elapsed} />;

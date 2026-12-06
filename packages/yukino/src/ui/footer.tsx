@@ -26,6 +26,7 @@ interface FooterProps {
   provider: string;
   sessionId: string;
   thinkingLevel?: ThinkingLevel;
+  showModeShortcut?: boolean;
   cwd: string;
 }
 
@@ -75,10 +76,15 @@ export function Footer(props: FooterProps) {
         ? THEME.warning
         : THEME.dim;
   const tokens = `↑${formatTokens(props.inputTokens)} ↓${formatTokens(props.outputTokens)}`;
-  const context = chalk.hex(contextColor)(
-    `${percentage.toFixed(1)}%/${formatTokens(props.contextWindow)}`,
-  );
-  const stats = `${chalk.hex(THEME.dim)(tokens)} ${context}`;
+  const context =
+    props.contextWindow > 0
+      ? chalk.hex(contextColor)(
+          `${percentage.toFixed(1)}%/${formatTokens(props.contextWindow)}`,
+        )
+      : "";
+  const stats = [chalk.hex(THEME.dim)(tokens), context]
+    .filter(Boolean)
+    .join(" ");
   const modeLabel = chalk.hex(permissionModeColor(props.permissionMode))(mode);
   const thinking = props.thinkingLevel
     ? ` · ${chalk.hex(thinkingLevelColor(props.thinkingLevel))(props.thinkingLevel)}`
@@ -96,14 +102,15 @@ export function Footer(props: FooterProps) {
       width,
     ),
   );
-  const hint = "  Shift+Tab to cycle";
+  const hint = props.showModeShortcut === false ? "" : "  Shift+Tab to cycle";
   const right = `${identity} · ${modeLabel}`;
   let lines: string[];
 
   if (rowBudget === 1) {
     lines = [`${modeLabel} · ${identity}`];
   } else if (separate) {
-    const summary = visibleWidth(`${stats} ${mode}`) <= width ? stats : context;
+    const summary =
+      visibleWidth(`${stats} ${mode}`) <= width ? stats : context || tokens;
     const separateMode = visibleWidth(`${mode} ${summary}`) > width;
     lines = separateMode
       ? [identity, modeLabel, context]

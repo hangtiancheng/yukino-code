@@ -1059,7 +1059,7 @@ describe("selector layout", () => {
           `${ICONS.arrow} Conversation-15 ${ICONS.success}`,
         );
         expect(frame.match(/Conversation-\d+/g)).toHaveLength(
-          Math.min(10, Math.max(1, Math.floor((rows - 11) / 2))),
+          Math.min(10, Math.max(2, Math.floor((rows - 11) / 2))),
         );
       }
     },
@@ -1185,17 +1185,22 @@ describe("search input boundaries and independent dialog controls", () => {
     expect(frame).not.toContain("Search:");
   });
 
-  it("preserves plan feedback text, Shift+Tab submission and Escape manual approval", () => {
+  it("opens plan feedback on Enter and sends it with a second Enter", () => {
     const onSelect = vi.fn();
     mount(createElement(PlanApprovalDialog, { onSelect }));
     send("", { downArrow: true });
     send("", { downArrow: true });
+    send("", { return: true });
     send("revise 12 steps");
-    send("", { tab: true, shift: true });
+    send("", { return: true });
     expect(onSelect).toHaveBeenCalledWith("feedback", "revise 12 steps");
+  });
+
+  it("keeps planning when Escape dismisses the approval", () => {
+    const onSelect = vi.fn();
+    mount(createElement(PlanApprovalDialog, { onSelect }));
     send("", { escape: true });
-    expect(onSelect).toHaveBeenLastCalledWith("manual");
-    expect(frame).not.toContain("Search:");
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("defer");
   });
 
   it("validates empty plan feedback and clears the error through the paste callback", () => {
@@ -1204,16 +1209,17 @@ describe("search input boundaries and independent dialog controls", () => {
     send("", { downArrow: true });
     send("", { downArrow: true });
     send("", { return: true });
+    send("", { return: true });
     expect(onSelect).not.toHaveBeenCalled();
-    expect(frame).toContain("Feedback is required.");
+    expect(frame).toContain("Enter feedback to send it.");
 
     send("x");
-    expect(frame).not.toContain("Feedback is required.");
+    expect(frame).not.toContain("Enter feedback to send it.");
     send("", { backspace: true });
     send("", { return: true });
-    expect(frame).toContain("Feedback is required.");
+    expect(frame).toContain("Enter feedback to send it.");
     paste("Use the cache API");
-    expect(frame).not.toContain("Feedback is required.");
+    expect(frame).not.toContain("Enter feedback to send it.");
     send("", { return: true });
     expect(onSelect).toHaveBeenCalledWith("feedback", "Use the cache API");
   });
@@ -1223,6 +1229,7 @@ describe("search input boundaries and independent dialog controls", () => {
     mount(createElement(PlanApprovalDialog, { onSelect }));
     send("", { downArrow: true });
     send("", { downArrow: true });
+    send("", { return: true });
     paste("あ😁 steps");
     send("", { home: true });
     send("", { rightArrow: true });
@@ -1230,7 +1237,7 @@ describe("search input boundaries and independent dialog controls", () => {
     send("new");
     send("", { home: true });
     send("", { upArrow: true });
-    send("", { downArrow: true });
+    send("", { return: true });
     send("", { return: true });
     expect(onSelect).toHaveBeenCalledWith("feedback", "あnew steps");
   });
@@ -1269,6 +1276,7 @@ describe("search input boundaries and independent dialog controls", () => {
             question: "First choice?",
             options: [{ label: "One", description: "First option" }],
             multiSelect: false,
+            allowCustomAnswer: true,
           },
           {
             question: "Second choice?",
@@ -1299,6 +1307,40 @@ describe("search input boundaries and independent dialog controls", () => {
     });
     expect(frame).not.toContain("Search:");
   });
+
+  it("offers only the three trust decisions and confirms one with a single key", () => {
+    const onComplete = vi.fn();
+    mount(
+      createElement(AskUserDialog, {
+        questions: [
+          {
+            question: "Trust project resources?\n/workspace\nconfig: 1",
+            options: [
+              { label: "once" },
+              { label: "persistent" },
+              { label: "deny" },
+            ],
+            multiSelect: false,
+          },
+        ],
+        onComplete,
+      }),
+    );
+    expect(frame).toContain("Trust project resources?");
+    expect(frame).toContain("/workspace");
+    expect(frame).toContain("config: 1");
+    for (const label of ["1. once", "2. persistent", "3. deny"]) {
+      expect(frame).toContain(label);
+    }
+    expect(frame).not.toMatch(/Q1|Other|Submit/);
+    send("4");
+    send("2", { ctrl: true });
+    expect(onComplete).not.toHaveBeenCalled();
+    send("3");
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({
+      "Trust project resources?\n/workspace\nconfig: 1": "deny",
+    });
+  });
 });
 
 function mountAskOther(onComplete: (answers: Record<string, string>) => void) {
@@ -1309,6 +1351,7 @@ function mountAskOther(onComplete: (answers: Record<string, string>) => void) {
           question: "Pick one",
           options: [{ label: "One", description: "First option" }],
           multiSelect: false,
+          allowCustomAnswer: true,
         },
       ],
       onComplete,
@@ -1326,7 +1369,6 @@ describe("AskUser multi-select answers", () => {
     { selected: ["2"], text: "Custom", expected: "Two, Custom" },
     { selected: [], text: "  Custom  ", expected: "Custom" },
     { selected: ["1", "2"], text: "  ", expected: "One, Two" },
-    { selected: [], text: "  ", expected: "(no answer)" },
   ])(
     "submits '$expected' to the harness",
     async ({ selected, text, expected }) => {
@@ -1343,7 +1385,15 @@ describe("AskUser multi-select answers", () => {
       });
       const tool = new AskUserQuestionTool(() => answers);
       const result = tool.execute({ cwd: process.cwd() }, { questions });
-      mount(createElement(AskUserDialog, { questions, onComplete }));
+      mount(
+        createElement(AskUserDialog, {
+          questions: questions.map((question) => ({
+            ...question,
+            allowCustomAnswer: true,
+          })),
+          onComplete,
+        }),
+      );
 
       for (const key of selected) {
         send(key);
@@ -1353,10 +1403,7 @@ describe("AskUser multi-select answers", () => {
       send(text);
       send("", { return: true });
 
-      expect(frame).toContain("Review your answers");
-      expect(frame).toContain(`→ ${expected}`);
-      expect(onComplete).not.toHaveBeenCalled();
-      send("", { return: true });
+      expect(frame).not.toMatch(/Q1|Review your answers/);
       expect(onComplete).toHaveBeenCalledExactlyOnceWith({
         "Pick options": expected,
       });
@@ -1365,6 +1412,18 @@ describe("AskUser multi-select answers", () => {
       expect(toolResult.output).toContain(`"Pick options" = "${expected}"`);
     },
   );
+
+  it("requires an actual selection or nonblank custom answer", () => {
+    const onComplete = vi.fn();
+    mountAskOther(onComplete);
+    send("  ");
+    send("", { return: true });
+    expect(onComplete).not.toHaveBeenCalled();
+    send("", { escape: true });
+    send("", { upArrow: true });
+    send("", { return: true });
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({ "Pick one": "One" });
+  });
 });
 
 describe("AskUser free-text field editing", () => {
@@ -1403,15 +1462,14 @@ describe("AskUser free-text field editing", () => {
     const onComplete = vi.fn();
     mountAskOther(onComplete);
     const rowsBefore = frame.split("\n").length;
-    // 140 chars wrap into three visual rows at the 80-column test width.
-    send("a".repeat(140));
+    send("a".repeat(150));
     expect(frame.split("\n").length).toBeGreaterThanOrEqual(rowsBefore + 2);
     // Caret sits on the third wrapped row; move up one row and insert.
     send("", { upArrow: true });
     send("X");
     send("", { return: true });
     expect(onComplete).toHaveBeenCalledWith({
-      "Pick one": "a".repeat(71) + "X" + "a".repeat(69),
+      "Pick one": "a".repeat(79) + "X" + "a".repeat(71),
     });
   });
 

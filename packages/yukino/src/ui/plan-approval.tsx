@@ -2,11 +2,11 @@ import { Box, Text, useInput } from "ink";
 import type { DOMElement } from "ink";
 import { useRef, useState } from "react";
 
-import { ICONS, PLAN_APPROVAL_OPTIONS, THEME } from "@/ui/constants.js";
+import { PLAN_APPROVAL_OPTIONS } from "@/plan-file/constants.js";
+import type { PlanChoice } from "@/remote/protocol.js";
+import { ICONS, THEME } from "@/ui/constants.js";
 import { SelectorFrame } from "@/ui/selector-frame.js";
 import { TextField } from "@/ui/text-field.js";
-
-export type PlanChoice = "yolo" | "manual" | "feedback";
 
 interface PlanApprovalDialogProps {
   onSelect: (choice: PlanChoice, feedback?: string) => void;
@@ -15,99 +15,94 @@ interface PlanApprovalDialogProps {
 export function PlanApprovalDialog({ onSelect }: PlanApprovalDialogProps) {
   const [cursor, setCursor] = useState(0);
   const focusRef = useRef<DOMElement>(null);
-  const [feedbackText, setFeedbackText] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [feedback, setFeedback] = useState("");
   const [feedbackError, setFeedbackError] = useState(false);
-  const submitFeedback = (value: string) => {
-    if (value.trim()) {
-      onSelect("feedback", value);
-    } else {
-      setFeedbackError(true);
-    }
-  };
 
   useInput(
     (_input, key) => {
-      if (cursor === 2) {
-        return;
-      }
-      if (key.upArrow && cursor > 0) {
-        setCursor(cursor - 1);
-      } else if (key.downArrow && cursor < PLAN_APPROVAL_OPTIONS.length - 1) {
-        setCursor(cursor + 1);
+      if (key.escape) {
+        onSelect("defer");
+      } else if (key.upArrow || key.downArrow) {
+        const direction = key.upArrow ? -1 : 1;
+        const count = PLAN_APPROVAL_OPTIONS.length;
+        setCursor((current) => (current + direction + count) % count);
       } else if (key.return) {
-        if (cursor === 0) {
-          onSelect("yolo");
-        } else if (cursor === 1) {
-          onSelect("manual");
+        const { choice } = PLAN_APPROVAL_OPTIONS[cursor];
+        if (choice === "feedback") {
+          setEditing(true);
+        } else {
+          onSelect(choice);
         }
-      } else if (key.escape) {
-        // Escape defaults to the middle ground: approve the plan, but keep
-        // confirming every edit. It does not cancel the approval.
-        onSelect("manual");
       }
     },
-    { isActive: cursor !== 2 },
+    { isActive: !editing },
   );
 
   return (
     <SelectorFrame
       focusRef={focusRef}
-      hint="↑↓ navigate · Enter select · Shift+Tab submit feedback · Esc approve with manual confirmation"
-      subtitle="Yukino has written a plan and is ready to execute."
+      hint={
+        editing
+          ? "Enter send · Esc keep planning"
+          : "↑↓ move · Enter select · Esc keep planning"
+      }
       title="Plan complete"
     >
-      {PLAN_APPROVAL_OPTIONS.map((label, index) => {
-        const selected = index === cursor;
-        return (
-          <Box
-            key={label}
-            ref={selected && cursor !== 2 ? focusRef : undefined}
-            backgroundColor={selected ? THEME.selectedBg : undefined}
-            paddingLeft={1}
-            paddingRight={1}
-            width="100%"
-          >
-            <Text
-              color={selected ? THEME.accent : THEME.muted}
-              wrap="truncate-end"
-            >
-              {selected ? `${ICONS.arrow} ` : "  "}
-              {label}
-            </Text>
-          </Box>
-        );
-      })}
-      {cursor === 2 ? (
+      {editing ? (
         <Box ref={focusRef} flexDirection="column" paddingLeft={1}>
+          <Text color={THEME.muted}>What should change?</Text>
           <TextField
-            initialValue={feedbackText}
-            indent={0}
+            initialValue={feedback}
+            prompt={`${ICONS.arrow} `}
             onChange={(value) => {
-              setFeedbackText(value);
+              setFeedback(value);
               if (value.trim()) {
                 setFeedbackError(false);
               }
             }}
-            onSubmit={submitFeedback}
+            onSubmit={(value) => {
+              if (value.trim()) {
+                onSelect("feedback", value.trim());
+              } else {
+                setFeedbackError(true);
+              }
+            }}
             onEscape={() => {
-              onSelect("manual");
+              onSelect("defer");
             }}
             onBoundary={(direction) => {
               if (direction === -1) {
-                setCursor(1);
-              }
-            }}
-            onTab={(value, shift) => {
-              if (shift) {
-                submitFeedback(value);
+                setEditing(false);
               }
             }}
           />
-          {feedbackError ? (
-            <Text color={THEME.error}>Feedback is required.</Text>
-          ) : null}
+          {feedbackError && (
+            <Text color={THEME.error}>Enter feedback to send it.</Text>
+          )}
         </Box>
-      ) : null}
+      ) : (
+        PLAN_APPROVAL_OPTIONS.map(({ choice, label }, index) => {
+          const selected = index === cursor;
+          return (
+            <Box
+              key={choice}
+              ref={selected ? focusRef : undefined}
+              backgroundColor={selected ? THEME.selectedBg : undefined}
+              paddingX={1}
+              width="100%"
+            >
+              <Text
+                color={selected ? THEME.accent : THEME.text}
+                wrap="truncate-end"
+              >
+                {selected ? `${ICONS.arrow} ` : "  "}
+                {label}
+              </Text>
+            </Box>
+          );
+        })
+      )}
     </SelectorFrame>
   );
 }

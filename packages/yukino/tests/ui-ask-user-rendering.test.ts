@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VirtualTerminal } from "./helpers/virtual-terminal.js";
 
 import type { AgentEvent } from "@/agent/events.js";
-import { AskUserQuestionTool, type Question } from "@/tools/ask-user.js";
+import { AskUserQuestionTool } from "@/tools/ask-user.js";
+import type { Question } from "@/tools/question.js";
 import { AgentActivity } from "@/ui/agent-activity.js";
 import { AskUserDialog } from "@/ui/ask-user-dialog.js";
 import { ChatView, type ChatMessage } from "@/ui/chat.js";

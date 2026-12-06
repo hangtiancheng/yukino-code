@@ -707,7 +707,6 @@ describe("App plan approval", () => {
       expect(output).not.toContain("EnterPlanMode  ● running");
     });
     expect(client.requests).toHaveLength(2);
-    await press("\x1b[B");
     await press("\r");
     await waitForRequests(3);
     expect(client.requests[2].conversation).toBe(parent);
@@ -720,24 +719,24 @@ describe("App plan approval", () => {
   it.each([
     {
       approval: "manual selection",
-      keys: ["\x1b[B", "\r"],
-      mode: "default",
-      effect: "ask",
-      message: "Each edit requires confirmation.",
-    },
-    {
-      approval: "Escape",
-      keys: ["\x1b"],
+      keys: ["\r"],
       mode: "default",
       effect: "ask",
       message: "Each edit requires confirmation.",
     },
     {
       approval: "YOLO selection",
-      keys: ["\r"],
+      keys: ["\x1b[B", "\r"],
       mode: "bypassPermissions",
       effect: "allow",
       message: "Entered YOLO mode.",
+    },
+    {
+      approval: "Escape",
+      keys: ["\x1b"],
+      mode: "plan",
+      effect: "deny",
+      message: "Planning mode is still active.",
     },
   ])(
     "uses $mode after $approval for a plan entered with /plan",
@@ -773,6 +772,14 @@ describe("App plan approval", () => {
       });
       for (const key of keys) {
         await press(key);
+      }
+      if (mode === "plan") {
+        await vi.waitFor(() => {
+          expect(terminal.bufferLines().join("\n")).toContain(message);
+        });
+        expect(checker.mode).toBe("plan");
+        expect(client.requests).toHaveLength(2);
+        return;
       }
       await waitForRequests(3);
       expect(terminal.bufferLines().join("\n")).toContain(message);

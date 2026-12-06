@@ -4,6 +4,7 @@ import { THINKING_LEVELS } from "@/config/constants.js";
 import { ProviderIdentityInputSchema } from "@/config/provider-input.js";
 import { McpAppSchema, McpAppRequestSchema } from "@/mcp/apps.js";
 import { RuntimeStatusSchema } from "@/runtime/status.js";
+import { QuestionSchema } from "@/tools/question.js";
 export type { RuntimeStatus } from "@/runtime/status.js";
 
 export const UserMessageSchema = z.strictObject({
@@ -22,7 +23,7 @@ export const AskUserResponseSchema = z.strictObject({
 
 export const PlanApprovalResponseSchema = z.strictObject({
   id: z.string(),
-  choice: z.enum(["yolo", "manual", "feedback"]),
+  choice: z.enum(["yolo", "manual", "feedback", "defer"]),
   feedback: z.string().optional(),
 });
 
@@ -70,13 +71,6 @@ export const ImageUploadSchema = z.strictObject({
 const slashCommandSchema = z.strictObject({
   name: z.string(),
   description: z.string(),
-});
-const questionSchema = z.strictObject({
-  question: z.string(),
-  options: z.array(
-    z.strictObject({ label: z.string(), description: z.string().optional() }),
-  ),
-  multiSelect: z.boolean(),
 });
 const sessionSummarySchema = z.strictObject({
   id: z.string(),
@@ -218,7 +212,14 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("ask_user"),
     data: z.strictObject({
       id: z.string(),
-      questions: z.array(questionSchema),
+      questions: z.array(QuestionSchema),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal("interaction_snapshot"),
+    data: z.strictObject({
+      pendingIds: z.array(z.string()),
+      planId: z.string().nullable(),
     }),
   }),
   z.strictObject({
@@ -227,6 +228,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
       id: z.string(),
       kind: z.enum(["permission", "ask"]),
       response: z.enum(["allow", "deny", "allowAlways"]).optional(),
+      answered: z.boolean().optional(),
+      selection: z.string().optional(),
     }),
   }),
   z.strictObject({
@@ -432,8 +435,6 @@ export function isServerMessage(value: unknown): value is ServerMessage {
 }
 
 export type SlashCommand = z.infer<typeof slashCommandSchema>;
-export type Question = z.infer<typeof questionSchema>;
-export type QuestionOption = Question["options"][number];
 export type SessionSummary = z.infer<typeof sessionSummarySchema>;
 export type ToolArgs = z.infer<typeof toolArgsSchema>;
 export type UsagePayload = Extract<ServerMessage, { type: "usage" }>["data"];

@@ -79,11 +79,13 @@ import { decideAndApply } from "@/mcp/strategy.js";
 import { loadInstructions } from "@/memory/instructions.js";
 import { MemoryManager } from "@/memory/manager.js";
 import { PermissionChecker, type PermissionMode } from "@/permissions/index.js";
+import { PLAN_APPROVAL_DEFERRED } from "@/plan-file/constants.js";
 import { getOrCreatePlanPath, planExists } from "@/plan-file/index.js";
 import type { AuthorizedProject } from "@/project/types.js";
 import { buildSystemPrompt, detectEnvironment } from "@/prompt/builder.js";
 import { buildPlanModeExitReminder } from "@/prompt/plan-mode.js";
 import { buildPlanExecutionPrompt } from "@/prompt/prompts.js";
+import type { PlanChoice } from "@/remote/protocol.js";
 import {
   createRuntimeEnvironment,
   type RuntimeEnvironment,
@@ -128,9 +130,10 @@ import { shutdownRequest } from "@/teams/protocol.js";
 import { TaskList } from "@/todo/index.js";
 import { TaskStore } from "@/todo/store.js";
 import { toDisplayPreview } from "@/tool-result/index.js";
-import type { Question, Asker } from "@/tools/ask-user.js";
+import type { Asker } from "@/tools/ask-user.js";
 import { BashTool } from "@/tools/bash.js";
 import { FileStateCache } from "@/tools/file-state-cache.js";
+import type { Question } from "@/tools/question.js";
 import {
   backgroundAllForegroundTasks,
   hasAnyForegroundTasks,
@@ -153,7 +156,6 @@ import {
   createPermissionRequestHandler,
   type PermissionRequest,
 } from "@/ui/permission-request.js";
-import type { PlanChoice } from "@/ui/plan-approval.js";
 import { ProviderLogin } from "@/ui/provider-login.js";
 import { ProviderSelect } from "@/ui/provider-select.js";
 import type { RewindAction } from "@/ui/rewind-dialog.js";
@@ -2688,6 +2690,19 @@ export function App({
   const handlePlanApproval = useCallback(
     (choice: PlanChoice, feedback?: string) => {
       setPlanApprovalActive(false);
+      if (choice === "defer") {
+        setMessages((prev) => [
+          ...prev,
+          { role: "system", content: PLAN_APPROVAL_DEFERRED },
+        ]);
+        return;
+      }
+      if (choice === "feedback") {
+        if (feedback?.trim()) {
+          handleSubmit(feedback.trim());
+        }
+        return;
+      }
       const planPath = getOrCreatePlanPath(planOwner());
       let planContent = "";
       try {
@@ -2726,8 +2741,6 @@ export function App({
         if (planContent) {
           handleSubmit(buildPlanExecutionPrompt(planContent));
         }
-      } else if (choice === "feedback" && feedback) {
-        handleSubmit(feedback);
       }
     },
     [cwd],
@@ -3669,6 +3682,7 @@ export function App({
             thinkingLevel={thinkingLevel}
             outputTokens={outputTokens}
             permissionMode={permMode}
+            showModeShortcut={!modalActive}
             provider={selectedProvider.name}
             sessionId={sessionIdRef.current}
             cwd={cwd}

@@ -21,12 +21,15 @@ import { Input } from "#/components/ui/input.js";
 import { Textarea } from "#/components/ui/textarea.js";
 import { FILE_COMPLETE_DEBOUNCE_MS, MAX_TEXTAREA_HEIGHT } from "#/constants.js";
 import type {
+  ConnectionStatus,
   FileCompleteResponsePayload,
   ImageResultPayload,
   SlashCommand,
 } from "#/types.js";
 
 interface InputAreaProps {
+  connection: ConnectionStatus;
+  awaitingSetup: boolean;
   streaming: boolean;
   prefill?: { content: string; revision: number };
   thinkingLevel: string;
@@ -80,6 +83,8 @@ function atQueryBefore(value: string, caret: number): string | null {
 }
 
 export function InputArea({
+  connection,
+  awaitingSetup,
   streaming,
   prefill,
   thinkingLevel,
@@ -96,6 +101,9 @@ export function InputArea({
   onConsumeImageResult,
   onBackgroundShells,
 }: InputAreaProps) {
+  const connected = connection === "connected";
+  const canSend = connection !== "unauthorized" && !awaitingSetup;
+  const canAttach = connected && !awaitingSetup;
   const [value, setValue] = useState("");
   useEffect(() => {
     if (prefill?.revision) {
@@ -199,6 +207,14 @@ export function InputArea({
   // ---- image uploads ----
   const uploadImage = useCallback(
     (file: File) => {
+      if (!canAttach) {
+        flashHint(
+          awaitingSetup
+            ? "Answer the pending request to attach images."
+            : "Reconnect to attach images.",
+        );
+        return;
+      }
       const clientId = nextUploadId();
       setUploads((prev) => [...prev, { clientId, name: file.name || "image" }]);
       void fileToBase64(file).then(
@@ -213,7 +229,7 @@ export function InputArea({
         },
       );
     },
-    [onUploadImage],
+    [awaitingSetup, canAttach, onUploadImage],
   );
 
   useEffect(() => {
@@ -243,13 +259,6 @@ export function InputArea({
     el.style.height = "auto";
     el.style.height = `${String(Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT))}px`;
   }, [value]);
-
-  // Focus on mount and whenever streaming flips back to false.
-  useEffect(() => {
-    if (!streaming) {
-      textareaRef.current?.focus();
-    }
-  }, [streaming]);
 
   useEffect(
     () => () => {
@@ -282,13 +291,11 @@ export function InputArea({
 
   const send = () => {
     const text = value.trim();
-    if (!text) {
+    if (!canSend || !text) {
       return;
     }
     if (!onSend(text)) {
-      flashHint(
-        "Offline message queue is full. Your text is kept; retry after reconnecting.",
-      );
+      flashHint("Message could not be sent. Your draft is still here.");
       return;
     }
     setValue("");
@@ -378,8 +385,6 @@ export function InputArea({
       e.preventDefault();
       if (streaming) {
         onCancel();
-      } else if (value) {
-        setValue("");
       }
       return;
     }
@@ -451,8 +456,8 @@ export function InputArea({
         }
       }}
     >
-      <footer className="composer shrink-0 bg-bg px-3 sm:px-8">
-        <div className="relative mx-auto w-full max-w-5xl pt-3 pb-1">
+      <div className="composer shrink-0 border-t border-border bg-bg">
+        <div className="relative mx-auto w-full max-w-5xl px-3 pt-2 pb-1 sm:px-8">
           {slashOpen && (
             <SlashMenu commands={filtered} onSelect={selectSlash} />
           )}
@@ -478,7 +483,7 @@ export function InputArea({
           )}
           {(steering.length > 0 || followUps.length > 0) && (
             <div
-              className="mb-2 flex flex-wrap gap-1.5"
+              className="mb-2 flex max-h-20 flex-wrap gap-1.5 overflow-y-auto"
               role="status"
               aria-label="Queued messages"
             >
@@ -509,7 +514,7 @@ export function InputArea({
               {blockedHint}
             </p>
           )}
-          <div className="flex items-end gap-2 px-3 sm:px-5">
+          <div className="flex items-end gap-1.5 sm:gap-2">
             <Input
               ref={fileInputRef}
               type="file"
@@ -527,10 +532,11 @@ export function InputArea({
               type="button"
               aria-label="Attach images"
               title="Attach images (or paste/drop them)"
+              disabled={!canAttach}
               onClick={() => {
                 fileInputRef.current?.click();
               }}
-              className="mb-1.5 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border text-dim transition-colors hover:bg-selected hover:text-bright"
+              className="mb-0.5 size-10 cursor-pointer border border-border text-muted transition-colors hover:bg-selected hover:text-bright"
             >
               <ImagePlusIcon size={15} aria-hidden="true" />
             </Button>
@@ -593,9 +599,11 @@ export function InputArea({
                         e.dataTransfer?.files ?? [],
                       ).filter((file) => file.type.startsWith("image/"));
                       if (files.length > 0) {
-                        e.preventDefault();
-                        for (const file of files) {
-                          uploadImage(file);
+                        if (files.length > 0) {
+                          e.preventDefault();
+                          for (const file of files) {
+                            uploadImage(file);
+                          }
                         }
                       }
                     }}
@@ -603,9 +611,13 @@ export function InputArea({
                       e.preventDefault();
                     }}
                     placeholder={
-                      streaming ? "Steer the current task…" : "Message Yukino…"
+                      awaitingSetup
+                        ? "Answer the pending request to continue…"
+                        : streaming
+                          ? "Steer the current task…"
+                          : "Message Yukino…"
                     }
-                    className="block min-h-0 max-h-50 w-full resize-none rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent px-3 py-2.5 text-sm leading-relaxed text-bright outline-none placeholder:text-dim"
+                    className="block min-h-0 max-h-[min(12.5rem,30dvh)] w-full resize-none rounded-none border-0 bg-transparent px-3 py-2.5 text-base leading-relaxed text-bright shadow-none outline-none placeholder:text-muted focus-visible:ring-0 sm:text-sm dark:bg-transparent"
                     aria-label="Message input"
                   />
                 }
@@ -616,34 +628,38 @@ export function InputArea({
                 </span>
               )}
             </div>
-            {streaming ? (
+            {streaming && (
               <Button
                 type="button"
                 onClick={onCancel}
+                disabled={!connected}
+                aria-label="Stop the current turn"
                 title="Cancel the running turn (Esc)"
-                className="mb-1.5 flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-error/40 bg-error-bg px-2.5 font-mono text-xs font-semibold text-error transition-colors hover:border-error"
+                className="mb-0.5 size-10 cursor-pointer border border-error/40 bg-error-bg text-error transition-colors hover:border-error"
               >
-                <SquareIcon size={10} fill="currentColor" aria-hidden="true" />
-                Cancel
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                onClick={send}
-                disabled={value.trim().length === 0}
-                className="mb-1.5 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-accent text-accent-contrast transition-opacity disabled:cursor-default disabled:opacity-30"
-                aria-label="Send message"
-              >
-                <ArrowUpIcon size={14} aria-hidden="true" />
+                <SquareIcon
+                  className="size-2.5"
+                  fill="currentColor"
+                  aria-hidden="true"
+                />
               </Button>
             )}
+            <Button
+              type="button"
+              onClick={send}
+              disabled={!canSend || !value.trim()}
+              className="mb-0.5 size-10 cursor-pointer bg-accent text-accent-contrast transition-opacity disabled:opacity-40"
+              aria-label={streaming ? "Send steering message" : "Send message"}
+            >
+              <ArrowUpIcon aria-hidden="true" />
+            </Button>
           </div>
-          <p className="mt-2 hidden px-1 text-[11px] text-dim sm:block">
-            Enter send · Shift+Enter newline · ↑ history · @ files · ! bash ·
-            paste/drop images · Esc cancel
+          <p className="mt-1.5 hidden text-xs text-muted sm:block">
+            Enter to send · Shift+Enter for a new line
+            {streaming ? " · Esc to stop the turn" : ""}
           </p>
         </div>
-      </footer>
+      </div>
     </Autocomplete>
   );
 }

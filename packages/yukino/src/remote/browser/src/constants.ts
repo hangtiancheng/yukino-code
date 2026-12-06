@@ -54,12 +54,12 @@ export const RESPONSE_OPTIONS: {
 }[] = [
   {
     value: "allow",
-    label: "Allow",
+    label: "Allow once",
     className: "bg-accent text-accent-contrast hover:bg-accent-hover",
   },
   {
     value: "allowAlways",
-    label: "Remember Scopes for All Project Agents",
+    label: "Remember for this project",
     className: "border border-accent/40 text-accent hover:bg-accent-bg",
   },
   {

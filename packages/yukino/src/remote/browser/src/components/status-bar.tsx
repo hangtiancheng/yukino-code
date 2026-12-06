@@ -55,7 +55,7 @@ export function StatusBar(props: StatusBarProps) {
         ? "text-warning"
         : "text-error";
   return (
-    <footer className="status-bar mx-auto w-full max-w-[68rem] shrink-0 px-3 pt-2 pb-3 font-mono text-[11px] text-muted sm:px-8 sm:pb-4">
+    <footer className="status-bar mx-auto w-full max-w-5xl shrink-0 px-3 pt-1 pb-2 font-mono text-xs text-muted sm:px-8 sm:pb-3">
       <div className="flex min-w-0 items-center gap-3">
         <span className="min-w-0 flex-1 truncate" title={props.cwd}>
           {props.cwd || "Yukino"}
@@ -73,7 +73,7 @@ export function StatusBar(props: StatusBarProps) {
           <span aria-hidden="true">
             {connection === "connected" ? "●" : "◌"}
           </span>
-          <span className="ml-1 hidden sm:inline">
+          <span className="ml-1">
             {connection === "unauthorized" ? REMOTE_AUTH_STATUS : connection}
           </span>
         </span>
@@ -114,7 +114,9 @@ export function StatusBar(props: StatusBarProps) {
             title={`${props.provider}/${props.model} — switch model`}
             className="max-w-full cursor-pointer truncate hover:text-accent"
           >
-            <span className="hidden lg:inline">({props.provider}) </span>
+            {props.provider && props.provider !== props.model && (
+              <span className="hidden lg:inline">{props.provider} / </span>
+            )}
             {props.model}
           </Button>
         )}
@@ -131,7 +133,9 @@ export function StatusBar(props: StatusBarProps) {
         <Button
           type="button"
           onClick={props.onCycleMode}
-          title="Shift+Tab to cycle permission mode"
+          disabled={connection !== "connected"}
+          aria-label={`Permission mode ${MODE_LABEL[props.permissionMode] ?? props.permissionMode}`}
+          title="Cycle permission mode"
           className={`cursor-pointer hover:underline ${modeColor}`}
         >
           {MODE_LABEL[props.permissionMode] ?? props.permissionMode}
@@ -165,7 +169,10 @@ export function StatusBar(props: StatusBarProps) {
               {" · "}Warming: {props.runtimeStatus.cache.warming.state}
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded border border-muted p-2">
+              <pre
+                tabIndex={0}
+                className="mt-2 max-h-[25dvh] overflow-auto whitespace-pre-wrap rounded border border-border p-2"
+              >
                 {formatRuntimeStatus(props.runtimeStatus)}
               </pre>
             </CollapsibleContent>

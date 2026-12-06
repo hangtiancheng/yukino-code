@@ -55,7 +55,12 @@ export async function requestProjectTrust(
   for (const entry of request.manifest) {
     counts.set(entry.kind, (counts.get(entry.kind) ?? 0) + 1);
   }
-  const question = `Trust project resources in ${request.cwd}?\n${[...counts].map(([kind, count]) => `${kind}: ${String(count)}`).join(" · ")}`;
+  const summary = [...counts]
+    .map(([kind, count]) => `${kind}: ${String(count)}`)
+    .join(" · ");
+  const question = ["Trust project resources?", request.cwd, summary]
+    .filter(Boolean)
+    .join("\n");
   const answers = await ask([
     {
       question,
@@ -63,11 +68,11 @@ export async function requestProjectTrust(
       options: [
         {
           label: "once",
-          description: "Trust this manifest for this invocation",
+          description: "Use project resources for this run",
         },
         {
           label: "persistent",
-          description: "Remember approval for this exact manifest",
+          description: "Trust these resources until they change",
         },
         { label: "deny", description: "Skip project resources" },
       ],
