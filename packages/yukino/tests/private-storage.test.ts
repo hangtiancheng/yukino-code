@@ -21,7 +21,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { record } from "@/bootstrap/recover.js";
 import { FileHistory } from "@/file-history/index.js";
 import * as history from "@/history/index.js";
-import { closeLogger, initLogger } from "@/logger/index.js";
+import {
+  closeLogger,
+  initLogger,
+  LOG_FILE_EXTENSION,
+  LOGS_DIR_NAME,
+} from "@/logger/index.js";
 import { createPlanPath, savePlan } from "@/plan-file/index.js";
 import { loadSession, saveMessage } from "@/session/index.js";
 import { SessionManager } from "@/session/manager.js";
@@ -148,23 +153,32 @@ describe.skipIf(process.platform === "win32")(
       expect(mode(source)).toBe(0o644);
     });
 
-    it("tightens shared database permissions on read or append", () => {
-      const log = yukinoPath("yukino.db");
+    it("tightens database permissions on read and log permissions on append", () => {
+      const database = yukinoPath("yukino.db");
       saveMessage(directory, "existing", {
         role: "user",
         content: "test",
         timestamp: 1,
       });
-      chmodSync(log, 0o644);
+      chmodSync(database, 0o644);
       expect(loadSession(directory, "existing")).toHaveLength(1);
-      expect(mode(log)).toBe(0o600);
-      chmodSync(log, 0o644);
+      expect(mode(database)).toBe(0o600);
+      const log = yukinoPath(LOGS_DIR_NAME, "existing" + LOG_FILE_EXTENSION);
+      mkdirPrivateSync(dirname(log));
+      const previous = '{"msg":"previous log"}\n';
+      writeFileSync(log, previous, { mode: 0o644 });
+      chmodSync(dirname(log), 0o755);
       initLogger({
         sessionId: "existing",
         mode: "terminal",
         skipCleanup: true,
       }).warn("test");
       closeLogger();
+      const contents = readFileSync(log, "utf8");
+      expect(contents.startsWith(previous)).toBe(true);
+      expect(JSON.parse(contents.slice(previous.length))).toMatchObject({
+        msg: "test",
+      });
       expect(mode(log)).toBe(0o600);
       expect(mode(dirname(log))).toBe(0o700);
     });

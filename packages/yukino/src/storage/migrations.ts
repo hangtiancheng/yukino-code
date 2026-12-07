@@ -59,13 +59,6 @@ export const SQLITE_STORAGE_SCHEMA = [
     payload BLOB NOT NULL,
     PRIMARY KEY (key, revision)
   ) STRICT`,
-  sql`CREATE TABLE log_entries (
-    seq INTEGER PRIMARY KEY,
-    sessionId TEXT NOT NULL,
-    timestamp INTEGER NOT NULL,
-    payload TEXT NOT NULL
-  ) STRICT`,
-  sql`CREATE INDEX log_entries_by_timestamp ON log_entries (timestamp)`,
   sql`CREATE TABLE task_board (
     sessionId TEXT PRIMARY KEY,
     payload TEXT NOT NULL

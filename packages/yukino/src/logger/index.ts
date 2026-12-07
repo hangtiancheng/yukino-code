@@ -1,19 +1,24 @@
-// Root logger singleton: initLogger() / closeLogger(), plus the module-level
-// `logger` export and the createChildLogger() factory.
-//
+import { closeSync, writeFileSync } from "node:fs";
+import { readdir, stat, unlink } from "node:fs/promises";
+import { join } from "node:path";
 
-import { lt, sql } from "drizzle-orm";
 import pino, { type Logger, type LoggerOptions } from "pino";
 
 import {
   DEFAULT_NAME_SEGMENT,
   LOG_EXPIRY_DAYS,
+  LOG_FILE_EXTENSION,
   LOG_LEVEL,
+  LOGS_DIR_NAME,
   SILENT_LOG_LEVEL,
   UNSAFE_NAME_SEGMENT_PATTERN,
 } from "@/logger/constants.js";
-import { logEntries } from "@/storage/schema.js";
-import { withYukinoDatabase, type SqliteDatabase } from "@/storage/sqlite.js";
+import {
+  INVALID_SESSION_ID_ERROR,
+  SESSION_ID_RE,
+} from "@/storage/constants.js";
+import { yukinoPath } from "@/storage/index.js";
+import { openPrivateFileSync } from "@/storage/private.js";
 
 export * from "@/logger/constants.js";
 
@@ -22,21 +27,18 @@ type LoggerMode = "terminal" | "remote" | "teammate";
 
 /** Options for initLogger. Named to avoid clashing with pino's LoggerOptions. */
 interface InitLoggerOptions {
-  /** Session identifier included in each log record. */
+  /** Session identifier used in the filename and each log record. */
   sessionId: string;
   /** Execution mode. */
   mode: LoggerMode;
-  /** Subprocess passes true to skip expired-log cleanup (avoid multi-process races). */
+  /** Skip expired log cleanup on initialization. */
   skipCleanup?: boolean;
-  /**
-   * Mirror JSONL to stdout in addition to the log database. Only safe in remote
-   * mode (UI owns stdout). Lets users watch logs
-   * live or pipe them through pino-pretty.
-   */
+  /** Mirror JSONL to stdout for remote mode. */
   stdout?: boolean;
 }
 
 let currentLogger: Logger | null = null;
+let currentFile: { fd: number } | null = null;
 
 /** Sanitize a filename segment to prevent path traversal (member names, etc.). */
 export function sanitizeNameSegment(name: string): string {
@@ -44,41 +46,33 @@ export function sanitizeNameSegment(name: string): string {
   return cleaned || DEFAULT_NAME_SEGMENT;
 }
 
-function prepareLogInsert(database: SqliteDatabase) {
-  return database
-    .insert(logEntries)
-    .values({
-      sessionId: sql.placeholder("sessionId"),
-      timestamp: sql.placeholder("timestamp"),
-      payload: sql.placeholder("payload"),
-    })
-    .prepare();
-}
-
-const logInserts = new WeakMap<
-  SqliteDatabase,
-  ReturnType<typeof prepareLogInsert>
->();
-
 export function initLogger(opts: InitLoggerOptions): Logger {
-  withYukinoDatabase(() => undefined, true);
+  if (!SESSION_ID_RE.test(opts.sessionId)) {
+    throw new Error(INVALID_SESSION_ID_ERROR);
+  }
+  closeLogger();
+  const directory = yukinoPath(LOGS_DIR_NAME);
+  const filename = opts.sessionId + LOG_FILE_EXTENSION;
+  const file = { fd: openPrivateFileSync(join(directory, filename), "a") };
+  currentFile = file;
+
+  const { stdout } = opts;
+  const development = process.env.NODE_ENV === "development";
   const destination = {
     write(payload: string) {
+      if (currentFile !== file) {
+        return;
+      }
       try {
-        withYukinoDatabase((database) => {
-          let insert = logInserts.get(database);
-          if (!insert) {
-            insert = prepareLogInsert(database);
-            logInserts.set(database, insert);
-          }
-          insert.run({
-            sessionId: opts.sessionId,
-            timestamp: Date.now(),
-            payload: payload.trimEnd(),
-          });
-        }, true);
+        writeFileSync(file.fd, payload);
       } catch {
         // Diagnostic write failures must not interrupt the caller.
+      }
+      if (stdout) {
+        process.stdout.write(payload);
+      } else if (development) {
+        // Ink intercepts console calls and redraws around the log line.
+        console.error(payload.trimEnd());
       }
     },
   };
@@ -89,33 +83,9 @@ export function initLogger(opts: InitLoggerOptions): Logger {
     serializers: { err: errSerializer },
   };
 
-  if (opts.stdout) {
-    // Explicit per-stream level: multistream would otherwise filter each
-    // stream at its own default ("info"), ignoring the logger level.
-    currentLogger = pino(
-      pinoOpts,
-      pino.multistream([
-        { stream: destination, level: LOG_LEVEL },
-        { stream: process.stdout, level: LOG_LEVEL },
-      ]),
-    );
-  } else {
-    currentLogger = pino(pinoOpts, destination);
-  }
-
-  // Main-process startup: clean expired logs.
+  currentLogger = pino(pinoOpts, destination);
   if (!opts.skipCleanup) {
-    try {
-      const cutoff = Date.now() - LOG_EXPIRY_DAYS * 24 * 60 * 60 * 1000;
-      withYukinoDatabase((database) =>
-        database
-          .delete(logEntries)
-          .where(lt(logEntries.timestamp, cutoff))
-          .run(),
-      );
-    } catch {
-      // Cleanup failure is non-fatal.
-    }
+    void cleanExpiredLogs(directory, filename).catch(() => undefined);
   }
 
   return currentLogger;
@@ -127,6 +97,36 @@ function getLogger(): Logger | null {
 
 export function closeLogger(): void {
   currentLogger = null;
+  const file = currentFile;
+  currentFile = null;
+  if (file) {
+    closeSync(file.fd);
+  }
+}
+
+async function cleanExpiredLogs(
+  directory: string,
+  activeFilename: string,
+): Promise<void> {
+  const cutoff = Date.now() - LOG_EXPIRY_DAYS * 24 * 60 * 60 * 1000;
+  const entries = await readdir(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    if (
+      !entry.isFile() ||
+      entry.name === activeFilename ||
+      !entry.name.endsWith(LOG_FILE_EXTENSION)
+    ) {
+      continue;
+    }
+    const path = join(directory, entry.name);
+    try {
+      if ((await stat(path)).mtimeMs < cutoff) {
+        await unlink(path);
+      }
+    } catch {
+      // Another process may already have removed the file.
+    }
+  }
 }
 
 // A real silent pino logger used as the Proxy target for the global logger

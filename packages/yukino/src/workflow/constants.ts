@@ -18,7 +18,7 @@ export const WORKFLOW_DANGEROUS_KEYS = new Set([
 
 export const WORKFLOW_DIR_NAME = ".yukino/workflows";
 
-export const WORKFLOW_RUNS_DIR = "workflow-runs";
+export const WORKFLOW_RUNS_DIR = "workflows";
 
 export const WORKFLOW_SCRIPT_EXTENSIONS = [".ts", ".js", ".mjs"] as const;
 

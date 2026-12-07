@@ -87,7 +87,7 @@
     "dev:browser": "cd src/remote/browser && tsup --watch",
     "build:browser": "cd src/remote/browser && rm -rf ./dist && tsup",
     "preview:browser": "pnpm dlx serve src/remote/browser/dist",
-    "dev": "pnpm build:browser && tsx ./src/cli.ts",
+    "dev": "pnpm build:browser && NODE_ENV=development tsx ./src/cli.ts",
     "build": "pnpm build:browser && rm -rf ./dist && tsup",
     "lint": "eslint --cache --quiet ./src ./tests",
     "lint:fix": "eslint --cache --fix --quiet ./src ./tests",

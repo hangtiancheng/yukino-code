@@ -99,17 +99,6 @@ export const sessionRecords = sqliteTable(
   ],
 );
 
-export const logEntries = sqliteTable(
-  "log_entries",
-  {
-    seq: integer().primaryKey(),
-    sessionId: text().notNull(),
-    timestamp: integer().notNull(),
-    payload: text().notNull(),
-  },
-  (table) => [index("log_entries_by_timestamp").on(table.timestamp)],
-);
-
 export const taskBoard = sqliteTable("task_board", {
   sessionId: text().primaryKey(),
   payload: text().notNull(),

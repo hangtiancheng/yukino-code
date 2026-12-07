@@ -1,30 +1,32 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setImmediate } from "node:timers/promises";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { closeLogger, initLogger } from "@/logger/index.js";
+import {
+  closeLogger,
+  initLogger,
+  LOG_FILE_EXTENSION,
+  LOGS_DIR_NAME,
+} from "@/logger/index.js";
 import { detectEnvironment } from "@/prompt/builder.js";
 import { yukinoPath } from "@/storage/index.js";
-import { logEntries } from "@/storage/schema.js";
-import { withPrivateDatabase } from "@/storage/sqlite.js";
 
 let directory: string;
 let logPath: string;
 
-beforeEach(async () => {
+beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), "yukino-environment-"));
-  logPath = yukinoPath("yukino.db");
+  const sessionId = "environment-test";
+  logPath = yukinoPath(LOGS_DIR_NAME, sessionId + LOG_FILE_EXTENSION);
   initLogger({
-    sessionId: "environment-test",
+    sessionId,
     mode: "remote",
     skipCleanup: true,
     stdout: true,
   });
-  await setImmediate();
 });
 
 afterEach(() => {
@@ -38,11 +40,7 @@ async function detectQuietly(cwd: string) {
   const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
   const environment = await detectEnvironment(cwd);
   closeLogger();
-  expect(
-    withPrivateDatabase(logPath, (database) =>
-      database.select({ seq: logEntries.seq }).from(logEntries).all(),
-    ),
-  ).toEqual([]);
+  expect(readFileSync(logPath, "utf8")).toBe("");
   expect(stdout).not.toHaveBeenCalled();
   expect(stderr).not.toHaveBeenCalled();
   return environment;

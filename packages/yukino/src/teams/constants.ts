@@ -75,7 +75,7 @@ export const MAX_LAST_MESSAGE_CHARS = 200;
 // Cap on the retained recent-activity history per teammate.
 export const MAX_RECENT_ACTIVITIES = 5;
 
-export const TEAMS_DIR_NAME = "team-data";
+export const TEAMS_DIR_NAME = "teams";
 
 // boardId prefix for the team-shared task board (sibling of PRIVATE_BOARD_ID_PREFIX).
 export const TEAM_BOARD_ID_PREFIX = "team:";

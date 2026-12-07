@@ -160,7 +160,7 @@ SQLite uses write-ahead logging. It manages `yukino.db-wal` and the shared-memor
 ├── config.yaml                            # Provider endpoints, credentials and models; default provider, permission mode, hooks, MCP and runtime settings.
 ├── AGENTS.md                              # Global Markdown instructions and coding/workflow rules supplied to sessions in every project.
 ├── permissions.yaml                       # User-wide Tool(pattern) permission rules and their effects, evaluated alongside project-specific rules.
-├── yukino.db                          # Transcripts, session and team state, activity, trust, remembered project approvals, workflows, credentials, logs and the default MCP docs index.
+├── yukino.db                              # Transcripts, session and team state, activity, trust, remembered project approvals, workflows, credentials and the default MCP docs index.
 ├── prompts/                               # Global reusable slash-command templates; nested directories provide command namespaces.
 │   └── <command>.md                       # Markdown prompt body and optional YAML metadata; its relative path determines the slash-command name.
 ├── agents/                                # User-defined agent profiles that add agents or override built-in agent definitions by name.
@@ -174,11 +174,11 @@ SQLite uses write-ahead logging. It manages `yukino.db-wal` and the shared-memor
 ├── projects/                              # Project-scoped permission and memory state, isolated by canonical working-directory identity.
 │   └── <project-key>/                     # One project namespace; the key is the SHA-256 hash of its canonical absolute cwd.
 │       ├── permissions.yaml               # User-authored project Tool(pattern) rules.
-│       ├── workflow-runs/<run-id>/         # Editable script.js snapshot.
+│       ├── workflows/<run-id>/            # Editable script.js snapshot.
 │       └── memory/                        # Long-term knowledge about this project, such as architecture, conventions, decisions and reference material.
 │           ├── MEMORY.md                  # Project memory entrypoint with concise links to project topics and shared global memories.
 │           └── <memory>.md                # Project/reference memory with YAML name, description and type plus detailed Markdown facts or guidance.
-├── session-data/                         # Session locks, leases and artifacts.
+├── sessions/                              # Session locks, leases and artifacts.
 │   ├── <project-key>/                     # Locks and run leases for sessions in this project.
 │   └── artifacts/                         # Session-owned supporting data, keyed by session ID independently of the executing agent's current directory.
 │       └── <session-id>/                  # File backups, clipboard images, MCP resources and tool/shell output.
@@ -190,8 +190,10 @@ SQLite uses write-ahead logging. It manages `yukino.db-wal` and the shared-memor
 │               └── shell-<random>.output  # Captured shell stdout/stderr, including complete command output beyond the in-memory preview.
 ├── plans/                                 # Markdown plan documents shared through explicit per-session plan-file references.
 │   └── <slug>.md                          # One plan's Markdown content, used by plan-mode editing, user approval and subsequent plan execution.
+├── logs/                                  # Structured Pino logs.
+│   └── <session-id>.jsonl                 # Warnings and errors for one logger session.
 ├── crash.log                              # Timestamped process starts/exits, terminal disconnections and crash stack traces for post-mortem diagnosis.
-├── team-data/                                 # Persistent team coordination state, isolated by project and team identity.
+├── teams/                                 # Persistent team coordination state, isolated by project and team identity.
 │   └── <project-key>/                     # Teams belonging to one canonical cwd; prevents unrelated projects from sharing rosters, tasks or mailboxes.
 │       └── <team>/                        # Files used by teammate subprocesses.
 └── worktrees/                             # Git worktrees used to isolate agent changes from the original checkout.
@@ -210,23 +212,25 @@ Yukino creates the unified database on first use and upgrades its schema transac
 
 `prompts/` contains user slash-command templates, `agents/` contains agent definitions that can override built-in definitions, and `skills/` contains skills installed by `InstallSkill`. Skill discovery also reads standard `~/.agents/skills/` and project `.agents/skills/`, in this order: global standard skills, global Yukino skills, then project standard skills. Later entries override earlier names. Project `AGENTS.md` and `.mcp.json` remain ordinary project resources.
 
-`yukino.db` records user input, canonical project directories, and resolved command names across CLI, WebSocket and print mode. It preserves separate events for identical submissions; input recall merges consecutive duplicate texts and retains the latest 10,000 events. Each input transaction updates cumulative command usage and the project registry while trimming recall to its limit. `memory/` stores user memories shared across projects, while `plans/` stores plan documents; each live session tracks its active plan path. Structured logs are stored in the database, and `crash.log` records process exits and failures.
+`yukino.db` records user input, canonical project directories, and resolved command names across CLI, WebSocket and print mode. It preserves separate events for identical submissions; input recall merges consecutive duplicate texts and retains the latest 10,000 events. Each input transaction updates cumulative command usage and the project registry while trimming recall to its limit. `memory/` stores user memories shared across projects, while `plans/` stores plan documents; each live session tracks its active plan path.
+
+Pino writes warnings and errors to `logs/<session-id>.jsonl`. Logger startup removes log files older than 30 days. The TUI started with `pnpm dev` also mirrors logs to stderr, and remote mode mirrors them to stdout. `crash.log` records process exits and failures.
 
 ### Project namespaces and resume
 
 A project key is the lowercase hexadecimal SHA-256 of the canonical absolute `cwd`. Canonicalization resolves symlinks, so aliases of the same directory share a namespace. Distinct directories, including subdirectories and worktree directories, have distinct namespaces. Renaming or moving a project changes its key.
 
-The database stores conversation transcripts, compaction records and goal state by project. Session locks and run leases live under `session-data/<project-key>/`. `/resume` lists sessions only from the current directory's namespace. `projects/<project-key>/memory/` stores project memories, and `projects/<project-key>/permissions.yaml` defines manually configured project permission rules. Remembered approvals are stored in SQLite by canonical project key. Teams use the same directory-based project key under `team-data/`.
+The database stores conversation transcripts, compaction records and goal state by project. Session locks and run leases live under `sessions/<project-key>/`. `/resume` lists sessions only from the current directory's namespace. `projects/<project-key>/memory/` stores project memories, and `projects/<project-key>/permissions.yaml` defines manually configured project permission rules. Remembered approvals are stored in SQLite by canonical project key. Teams use the same directory-based project key under `teams/`.
 
 For example, starting Yukino in `/workspace/repo/app` and in `/workspace/other` produces different session lists and project memories, while both use the same input history and global prompt templates.
 
 ### Session artifacts and teams
 
-`session-data/artifacts/<session-id>/` groups data owned by one session. The database stores each session’s private task list and next-ID counter, background tasks and rewind index. `file-history/` stores original file backups and clipboard images. `tool-results/` stores complete tool output and shell capture files. Session IDs are generated independently of the current directory, so artifacts keep their path when the executing agent switches directories.
+`sessions/artifacts/<session-id>/` groups data owned by one session. The database stores each session’s private task list and next-ID counter, background tasks and rewind index. `file-history/` stores original file backups and clipboard images. `tool-results/` stores complete tool output and shell capture files. Session IDs are generated independently of the current directory, so artifacts keep their path when the executing agent switches directories.
 
 Sessions and branch-referenced artifacts are not deleted automatically by an inactivity deadline. Archive and clean up sessions deliberately; reads do not refresh their user activity timestamps. Logs older than 30 days are cleaned separately. Shell output falls back to an operating-system temporary file if session storage is unavailable.
 
-The database scopes rosters, shared task boards and mailboxes by team. Subprocess files live under `team-data/<project-key>/<team>/`.
+The database scopes rosters, shared task boards and mailboxes by team. Subprocess files live under `teams/<project-key>/<team>/`.
 
 Both task boards store `{ nextId, tasks }`. `nextId` is the positive integer allocated to the next new task; task IDs are positive decimal strings such as `"1"`. Deleting tasks preserves the counter, so later tasks do not reuse deleted IDs. TodoWrite reads and edits the complete task model, including structured `metadata`. Metadata edits merge top-level keys, with `null` deleting a key and nested values replaced as a whole; omitted fields retain their values.
 
@@ -683,7 +687,7 @@ Agent options include JSON `schema`, `agentType`, `model`, `maxTokens`, `allowed
 
 The tool returns `run_id`, `task_id`, and a saved script path. Results arrive through the normal task-notification channel; `TaskOutput` and `TaskStop` use `task_id`. Print mode waits for workflow tasks before exiting. `/workflows` opens the terminal monitor with phase and agent progress: Tab switches runs, ↑↓ selects agents, x stops one agent, K stops a run, r resumes a finished run, and Esc closes the panel. In every host, `/workflows list`, `/workflows <run_id>`, `/workflows stop <run_id>`, and `/workflows resume <run_id>` provide text controls.
 
-Workflow runs live under `~/.yukino/projects/<project-key>/workflow-runs/<run_id>/`. The editable source snapshot is stored in `script.js`. The replay source, arguments, journal entries, and run state are stored in `~/.yukino/yukino.db`. Resume with `Workflow({resumeFromRunId: "..."})` to reuse the saved source and arguments. Supply a new source or args to override them. Matching completed bridge calls replay from the durable journal. Source divergence preserves verified results and invalidates a suffix; started calls with no recorded outcome block automatic replay of uncertain effects. Ordinary JavaScript runs again during replay. Keep side effects inside agents and keep script control flow deterministic.
+Workflow runs live under `~/.yukino/projects/<project-key>/workflows/<run_id>/`. The editable source snapshot is stored in `script.js`. The replay source, arguments, journal entries, and run state are stored in `~/.yukino/yukino.db`. Resume with `Workflow({resumeFromRunId: "..."})` to reuse the saved source and arguments. Supply a new source or args to override them. Matching completed bridge calls replay from the durable journal. Source divergence preserves verified results and invalidates a suffix; started calls with no recorded outcome block automatic replay of uncertain effects. Ordinary JavaScript runs again during replay. Keep side effects inside agents and keep script control flow deterministic.
 
 ### Worker lifecycle
 
@@ -1029,7 +1033,7 @@ Completed messages stay in scrollback when the terminal resizes; live text, tool
 
 Pastes longer than 10 lines or 1,000 characters collapse to `[paste #1 +124 lines]` or `[paste #1 1234 chars]`. Clipboard images appear as `[Image #1]`. Arrow keys move across each placeholder as a unit, and Backspace/Delete remove it as a unit. Placeholders survive dialog switches; submitting restores the full text and image attachments.
 
-Pasting an image saves it as a PNG under `~/.yukino/session-data/artifacts/<session-id>/file-history/`. Its placeholder expands to a cwd-relative `@` reference on submit and loads as an inline image block. Linux requires `wl-clipboard` (Wayland) or `xclip` (X11).
+Pasting an image saves it as a PNG under `~/.yukino/sessions/artifacts/<session-id>/file-history/`. Its placeholder expands to a cwd-relative `@` reference on submit and loads as an inline image block. Linux requires `wl-clipboard` (Wayland) or `xclip` (X11).
 
 ## Project trust and session trees
 
