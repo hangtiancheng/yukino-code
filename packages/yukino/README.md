@@ -6,7 +6,7 @@ Yukino is a terminal-based AI coding agent. It provides an interactive UI (termi
 
 Yukino runs as a single CLI binary that connects to configurable LLM providers (Anthropic, OpenAI, or any OpenAI-compatible endpoint). It renders a rich terminal interface using React and Ink, giving you streaming responses, tool execution feedback, permission prompts, and slash commands in a single pane.
 
-Yukino runs in the terminal, in non-interactive print mode, in a browser over WebSocket, over bidirectional stdio RPC, or as an A2A 1.0 server. The Node SDK embeds the same agent in another application. Teams run as parallel in-process teammates, and workflows coordinate agents through replayable scripts.
+Yukino runs in the terminal, in non-interactive print mode, in a browser over WebSocket, over stdio RPC or ACP, or as an A2A 1.0 server. ACP clients can also connect over WebSocket. The Node SDK embeds the same agent in another application. Teams run as parallel in-process teammates, and workflows coordinate agents through replayable scripts.
 
 [Installation](#installation) · [CLI options](#command-line-options) · [Configuration](#configuration) · [Tools](#built-in-tool-reference) · [Usage](#usage) · [SDK and RPC](#sdk-and-rpc-controls) · [Documentation website](https://hangtiancheng.github.io/yukino-code/#reference)
 
@@ -126,7 +126,7 @@ Use `yukino --help` for the installed binary's option list and `yukino update --
 | `-h`, `--help`, `-v`, `--version`                                                             | Show help or the installed version.                                                                                                                          |
 | `-p <prompt>`, `-p -`, `--stdin`, `[prompt...]`                                               | Run a non-interactive prompt. Use `-p -` or `--stdin` to read stdin, and `--` to mark the rest of argv as prompt text.                                       |
 | `--output-format text\|stream-json`                                                           | Select plain text or typed JSONL in print mode.                                                                                                              |
-| `--rpc`, `--remote [addr]`, `--a2a [addr]`                                                    | Start the local stdio, browser or Agent2Agent host. Starting without a mode or prompt opens the TUI.                                                         |
+| `--rpc`, `--acp`, `--acp-ws [addr]`, `--remote [addr]`, `--a2a [addr]`                        | Start a local RPC, ACP, browser, or Agent2Agent host. Starting without a mode or prompt opens the TUI.                                                       |
 | `--cwd <path>`, `--config <path>`                                                             | Select the working directory and user YAML file.                                                                                                             |
 | `--provider <name>`, `--model <id>`, `--thinking <level>`                                     | Override model selection for this invocation.                                                                                                                |
 | `--resume [id]`, `--session <id>`, `--continue`                                               | Open a saved session, the interactive resume picker (bare `--resume`), or the latest session for the selected directory.                                     |
@@ -144,6 +144,10 @@ yukino --rpc --cwd ./project
 ```
 
 ### Composer and editor integration
+
+For an ACP v1 editor such as Zed, configure the agent command as `yukino` with arguments `["--acp"]`. Yukino uses its regular provider configuration. The editor supplies each session's working directory, receives updates for responses, tool calls, and context-window usage, and presents permission requests. It can list and reopen saved Yukino sessions and pass MCP servers over stdio or Streamable HTTP. `--trust-project` applies to the launch directory, or the directory explicitly named by `--cwd`. [ACP v1 overview](https://agentclientprotocol.com/protocol/v1/overview)
+
+Clients with WebSocket transport support can connect to the token-bearing `ws://` URL printed to stderr by `yukino --acp-ws`. The default listener is `127.0.0.1:18889` and only accepts loopback bindings. Pass a port or `host:port` to choose the address, or use `yukino --acp-ws 0` to let the OS assign a port. After reconnecting, a client can load a saved session by its ID.
 
 In the terminal or Remote UI, type `@` for file completion. References can include line ranges and expand when the prompt is submitted. Supported images become image content blocks. Other files are read as text subject to size limits. The composer keeps a persistent prompt history and a separate queue for steering and follow-ups. Steering reaches the agent after the current tool batch. Follow-ups are delivered after the current run. Each queue can deliver all entries or one at a time. Interrupting a run and clearing queued input are separate actions.
 

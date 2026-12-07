@@ -256,10 +256,12 @@ export class SessionManager {
     return structuredClone(getEntryPath(this.document));
   }
   getMessages(): RestoredMessage[] {
-    return rebuildFromSession(
-      getEntryPath(this.document).map((entry) =>
-        hydrateMessage(entry.message, this.document.artifacts),
-      ),
+    return rebuildFromSession(this.getTranscript());
+  }
+
+  getTranscript(): SessionMessage[] {
+    return getEntryPath(this.document).map((entry) =>
+      hydrateMessage(entry.message, this.document.artifacts),
     );
   }
 

@@ -135,7 +135,7 @@ export function expandMcpServerConfigEnvironment(
   environment: NodeJS.ProcessEnv = process.env,
 ): MCPServerConfig {
   config = MCPServerConfigSchema.parse(config);
-  if (config.enabled === false) {
+  if (config.enabled === false || config.expand_env === false) {
     return config;
   }
   const expandedEnv =

@@ -64,15 +64,17 @@ export function toolReply(
   });
 }
 
-export async function rpcCli(
-  handler: ProviderHandler = (_request, response) => {
-    reply(response, { role: "assistant", content: "RPC_LOCAL_OK" });
-  },
-  options: {
-    args?: string[];
-    config?: Record<string, unknown>;
-    projectConfig?: Record<string, unknown>;
-  } = {},
+interface ProviderCliOptions {
+  args?: string[];
+  config?: Record<string, unknown>;
+  extraProviders?: Record<string, unknown>[];
+  projectConfig?: Record<string, unknown>;
+}
+
+export async function startProviderCli(
+  modeArgs: string[],
+  handler: ProviderHandler,
+  options: ProviderCliOptions = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "yukino-rpc-cli-"));
   const home = join(root, "home");
@@ -122,6 +124,7 @@ export async function rpcCli(
           base_url: `http://127.0.0.1:${address.port}/v1`,
           thinking: "off",
         },
+        ...(options.extraProviders ?? []),
       ],
       enable_memory: false,
       ...options.config,
@@ -148,10 +151,9 @@ export async function rpcCli(
     process.execPath,
     [
       ...entry,
-      "--rpc",
+      ...modeArgs,
       "--config",
       configPath,
-      "--no-persist",
       ...(options.args ?? ["--no-project-resources", "--no-tools"]),
     ],
     {
@@ -172,6 +174,43 @@ export async function rpcCli(
       stdio: ["pipe", "pipe", "pipe"],
     },
   );
+  const dispose = async (): Promise<void> => {
+    provider.closeAllConnections();
+    await new Promise<void>((resolve) =>
+      provider.close(() => {
+        resolve();
+      }),
+    );
+    await rm(root, { recursive: true, force: true });
+  };
+  return {
+    child,
+    home,
+    cwd,
+    requests,
+    providerErrors,
+    credential,
+    source,
+    dispose,
+  };
+}
+
+export async function rpcCli(
+  handler: ProviderHandler = (_request, response) => {
+    reply(response, { role: "assistant", content: "RPC_LOCAL_OK" });
+  },
+  options: ProviderCliOptions = {},
+) {
+  const {
+    child,
+    home,
+    cwd,
+    requests,
+    providerErrors,
+    credential,
+    source,
+    dispose,
+  } = await startProviderCli(["--rpc", "--no-persist"], handler, options);
   const messages: RpcMessage[] = [];
   const watchers = new Set<{
     predicate: (message: RpcMessage) => boolean;
@@ -353,13 +392,7 @@ export async function rpcCli(
         }
       } finally {
         clearTimeout(deadline);
-        provider.closeAllConnections();
-        await new Promise<void>((resolve) =>
-          provider.close(() => {
-            resolve();
-          }),
-        );
-        await rm(root, { recursive: true, force: true });
+        await dispose();
       }
     },
   };

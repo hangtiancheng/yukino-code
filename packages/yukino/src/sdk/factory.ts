@@ -275,6 +275,7 @@ export async function buildSessionEnvironment(
               planApproval({
                 plan: loadPlan(checker) ?? "",
                 sessionId: manager.id,
+                toolCallId: ctx.toolCallId,
                 signal: ctx.abortSignal,
               }),
             ctx.abortSignal,

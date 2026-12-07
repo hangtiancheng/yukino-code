@@ -1,5 +1,6 @@
 // Terminal-independent library API.
 export * from "@/a2a/index.js";
+export * from "@/acp/index.js";
 export * from "@/agent/index.js";
 export * from "@/bootstrap/index.js";
 export * from "@/cache/index.js";

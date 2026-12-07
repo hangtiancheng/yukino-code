@@ -67,7 +67,13 @@ export function resolveAPIKey(p: ProviderConfig): string {
 
 export const ProjectMcpServerConfigSchema = MCPServerConfigSchema.superRefine(
   (server, ctx) => {
-    for (const field of ["inherit_env", "cwd", "oauth", "dynamic"]) {
+    for (const field of [
+      "inherit_env",
+      "expand_env",
+      "cwd",
+      "oauth",
+      "dynamic",
+    ]) {
       if (Object.hasOwn(server, field)) {
         ctx.addIssue({
           code: "custom",

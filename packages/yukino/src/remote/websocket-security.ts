@@ -49,8 +49,8 @@ export function authorizeWebSocketRequest(
   expectedPath: string,
   accessToken: string,
 ): WebSocketAuthorization {
-  const url = new URL(request.url ?? "/", "http://localhost");
-  if (url.pathname !== expectedPath) {
+  const url = URL.parse(request.url ?? "/", "http://localhost");
+  if (url?.pathname !== expectedPath) {
     return { allowed: false, status: 404, message: "Not Found" };
   }
   if (!tokensEqual(accessToken, url.searchParams.get(WEBSOCKET_TOKEN_PARAM))) {

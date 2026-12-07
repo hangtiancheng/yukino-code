@@ -8,6 +8,7 @@ import {
   Option,
 } from "commander";
 
+import { ACP_WEBSOCKET_DEFAULT_ADDRESS } from "@/acp/constants.js";
 import { version } from "@/bootstrap/version.js";
 import { THINKING_LEVELS } from "@/config/constants.js";
 import type { ThinkingLevel } from "@/config/provider-config.js";
@@ -47,13 +48,15 @@ export type CliMode =
       options?: InvocationOptions;
     }
   | { kind: "rpc"; options?: InvocationOptions }
+  | { kind: "acp"; options?: InvocationOptions }
+  | { kind: "acp-ws"; address?: string; options?: InvocationOptions }
   | { kind: "remote"; address: string; options?: InvocationOptions }
   | { kind: "a2a"; address?: string; options?: InvocationOptions }
   | { kind: "ui"; resume?: true | string; options?: InvocationOptions };
 
 export type RuntimeMode = Exclude<
   CliMode,
-  { kind: "help" | "version" | "update" }
+  { kind: "help" | "version" | "update" | "acp" | "acp-ws" }
 >;
 export class CliUsageError extends Error {}
 
@@ -75,6 +78,17 @@ function toolNames(value: string): string[] {
 }
 
 function createCliCommand(): Command {
+  const acpConflicts = [
+    "rpc",
+    "remote",
+    "a2a",
+    "p",
+    "stdin",
+    "attachment",
+    "resume",
+    "session",
+    "continue",
+  ];
   const command = new Command()
     .name("yukino")
     .action(() => undefined)
@@ -94,6 +108,20 @@ function createCliCommand(): Command {
         "--rpc",
         "Run the bidirectional JSONL stdio protocol",
       ).conflicts(["p", "remote", "a2a", "stdin"]),
+    )
+    .addOption(
+      new Option(
+        "--acp",
+        "Run the Agent Client Protocol (ACP v1) over stdio",
+      ).conflicts(acpConflicts),
+    )
+    .addOption(
+      new Option(
+        "--acp-ws [addr]",
+        `Run ACP over WebSocket (${ACP_WEBSOCKET_DEFAULT_ADDRESS})`,
+      )
+        .argParser(nonEmpty)
+        .conflicts(["acp", ...acpConflicts]),
     )
     .addOption(
       new Option(
@@ -213,6 +241,8 @@ Examples:
   yukino -p - --no-persist
   yukino -- --prompt-starting-with-dashes
   yukino --rpc --cwd /path/to/project
+  yukino --acp
+  yukino --acp-ws 0
   yukino --remote 9000`,
     );
   const toolFlags = new Set<string>();
@@ -249,6 +279,8 @@ export const UPDATE_HELP = helpText(createCliCommand().commands[0]);
 type ParsedOptions = Omit<InvocationOptions, "tools" | "attachments"> & {
   p?: string;
   rpc?: boolean;
+  acp?: boolean;
+  acpWs?: true | string;
   remote?: true | string;
   a2a?: true | string;
   resume?: true | string;
@@ -302,6 +334,8 @@ export function parseCliArgs(argv: string[]): CliMode {
   const {
     p,
     rpc,
+    acp,
+    acpWs,
     remote,
     a2a,
     resume,
@@ -349,7 +383,12 @@ export function parseCliArgs(argv: string[]): CliMode {
     options.stdin = true;
     prompt = "";
   }
-  const serverMode = rpc || remote !== undefined || a2a !== undefined;
+  const serverMode =
+    acp ||
+    acpWs !== undefined ||
+    rpc ||
+    remote !== undefined ||
+    a2a !== undefined;
   if (serverMode && (prompt !== undefined || options.stdin)) {
     throw new CliUsageError(
       "Prompt data cannot be combined with a server mode.",
@@ -375,6 +414,16 @@ export function parseCliArgs(argv: string[]): CliMode {
   }
   if (rpc) {
     return { kind: "rpc", ...extra };
+  }
+  if (acp) {
+    return { kind: "acp", ...extra };
+  }
+  if (acpWs !== undefined) {
+    return {
+      kind: "acp-ws",
+      ...(typeof acpWs === "string" ? { address: acpWs } : {}),
+      ...extra,
+    };
   }
   if (remote !== undefined) {
     return {
@@ -418,6 +467,16 @@ async function run(): Promise<void> {
     case "rpc": {
       const { runRpcMode } = await import("./rpc/mode.js");
       await runRpcMode(mode.options);
+      return;
+    }
+    case "acp": {
+      const { runAcpMode } = await import("./acp/stdio.js");
+      await runAcpMode(mode.options);
+      return;
+    }
+    case "acp-ws": {
+      const { runAcpWebSocket } = await import("./acp/websocket.js");
+      await runAcpWebSocket(mode.address, mode.options);
       return;
     }
     default: {

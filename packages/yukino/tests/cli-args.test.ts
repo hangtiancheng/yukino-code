@@ -113,6 +113,16 @@ describe("CLI argument parsing", () => {
       kind: "a2a",
       address: "127.0.0.1:9000",
     });
+    expect(parseCliArgs(["--acp", "--no-persist"])).toEqual({
+      kind: "acp",
+      options: { persist: false },
+    });
+    expect(parseCliArgs(["--acp-ws"])).toEqual({ kind: "acp-ws" });
+    expect(parseCliArgs(["--acp-ws", "0", "--no-persist"])).toEqual({
+      kind: "acp-ws",
+      address: "0",
+      options: { persist: false },
+    });
     expect(
       parseCliArgs([
         "-p",
@@ -137,6 +147,18 @@ describe("CLI argument parsing", () => {
       ["--model"],
       ["--rpc", "-p", "task"],
       ["--rpc", "--stdin"],
+      ["--acp", "--rpc"],
+      ["--acp", "--remote"],
+      ["--acp", "--a2a"],
+      ["--acp", "--stdin"],
+      ["--acp", "--continue"],
+      ["--acp", "task"],
+      ["--acp", "--acp-ws"],
+      ["--acp-ws", "9000", "--rpc"],
+      ["--acp-ws", "9000", "--remote"],
+      ["--acp-ws", "9000", "--a2a"],
+      ["--acp-ws", "9000", "task"],
+      ["--acp-ws", "9000", "--attachment", "file.txt"],
       ["--remote", "--a2a"],
       ["--resume", "-p", "task"],
       ["--session", "id", "--continue"],

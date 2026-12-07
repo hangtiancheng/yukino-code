@@ -71,6 +71,7 @@ export interface QueueReceipt {
 export type PlanApproval = (request: {
   plan: string;
   sessionId: string;
+  toolCallId?: string;
   signal?: AbortSignal;
 }) => Promise<"approve" | "deny" | { feedback: string }>;
 export interface CreateAgentSessionOptions {

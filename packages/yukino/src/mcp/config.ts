@@ -63,6 +63,7 @@ export const MCPServerConfigSchema = z
     headers: z.record(z.string(), z.string()).optional(),
     env: z.record(z.string(), z.string()).optional(),
     inherit_env: z.boolean().optional(),
+    expand_env: z.boolean().optional(),
     cwd: z.string().optional(),
     exposure: MCPExposureSchema.optional(),
     tool_exposure: z
