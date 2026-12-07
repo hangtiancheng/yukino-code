@@ -13,9 +13,9 @@ export function RuntimeAgents({
   onAction: (action: RuntimeAction) => void;
 }): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-[22px]">
-      <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-        <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+    <div className="flex flex-col gap-5.5">
+      <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+        <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
           <BotIcon />
           Subagents
           <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
@@ -25,10 +25,10 @@ export function RuntimeAgents({
         {data.subagents.length ? (
           data.subagents.map((agent) => (
             <div
-              className="border-border [&_p]:text-muted-foreground flex items-center gap-2.5 rounded-[10px] border p-3 [&_p]:mt-[5px] [&_p]:text-[9px] [&_p]:leading-[1.6] [&_strong]:text-[11px] [&_strong]:font-[550]"
+              className="border-border [&_p]:text-muted-foreground flex items-center gap-2.5 rounded-[10px] border p-3 [&_p]:mt-1.25 [&_p]:text-[9px] [&_p]:leading-[1.6] [&_strong]:text-[11px] [&_strong]:font-[550]"
               key={agent.id}
             >
-              <div className="bg-secondary text-accent-foreground grid size-8 shrink-0 place-items-center rounded-[9px] [&_svg]:size-[17px]">
+              <div className="bg-secondary text-accent-foreground grid size-8 shrink-0 place-items-center rounded-[9px] [&_svg]:size-4.25">
                 <BotIcon />
               </div>
               <div className="min-w-0 flex-1 wrap-anywhere">
@@ -46,8 +46,8 @@ export function RuntimeAgents({
           <p className="text-muted-foreground py-2 text-[11px]">No subagents</p>
         )}
       </section>
-      <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-        <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+      <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+        <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
           <UsersIcon />
           Team
           <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
@@ -57,10 +57,10 @@ export function RuntimeAgents({
         {data.teammates.length ? (
           data.teammates.map((member) => (
             <div
-              className="border-border [&_p]:text-muted-foreground [&_strong_small]:text-muted-foreground flex items-center gap-2.5 rounded-[10px] border p-3 [&_p]:mt-[5px] [&_p]:text-[9px] [&_p]:leading-[1.6] [&_strong]:text-[11px] [&_strong]:font-[550] [&_strong_small]:ml-[7px] [&_strong_small]:text-[9px] [&_strong_small]:font-normal"
+              className="border-border [&_p]:text-muted-foreground [&_strong_small]:text-muted-foreground flex items-center gap-2.5 rounded-[10px] border p-3 [&_p]:mt-1.25 [&_p]:text-[9px] [&_p]:leading-[1.6] [&_strong]:text-[11px] [&_strong]:font-[550] [&_strong_small]:ml-1.75 [&_strong_small]:text-[9px] [&_strong_small]:font-normal"
               key={`${member.teamName}/${member.name}`}
             >
-              <div className="bg-secondary text-accent-foreground grid size-8 shrink-0 place-items-center rounded-[9px] [&_svg]:size-[17px]">
+              <div className="bg-secondary text-accent-foreground grid size-8 shrink-0 place-items-center rounded-[9px] [&_svg]:size-4.25">
                 <UsersIcon />
               </div>
               <div className="min-w-0 flex-1 wrap-anywhere">
@@ -83,7 +83,7 @@ export function RuntimeAgents({
                     <summary className="text-accent-foreground text-xs">
                       Latest message
                     </summary>
-                    <pre className="border-border bg-background mt-2.5 max-h-[260px] overflow-auto rounded-[7px] border p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
+                    <pre className="border-border bg-background mt-2.5 max-h-65 overflow-auto rounded-[7px] border p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
                       {member.lastMessage}
                     </pre>
                   </details>
@@ -115,8 +115,8 @@ export function RuntimeAgents({
           </p>
         )}
       </section>
-      <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-        <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+      <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+        <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
           <TerminalIcon />
           Background tasks
           <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
@@ -126,7 +126,7 @@ export function RuntimeAgents({
         {data.backgroundTasks.length ? (
           data.backgroundTasks.map((task) => (
             <div
-              className="border-border [&_summary]:text-accent-foreground flex flex-col gap-[9px] rounded-[10px] border p-3.5 text-[11px] [&_summary]:cursor-pointer [&_summary]:text-[10px]"
+              className="border-border [&_summary]:text-accent-foreground flex flex-col gap-2.25 rounded-[10px] border p-3.5 text-[11px] [&_summary]:cursor-pointer [&_summary]:text-[10px]"
               key={task.id}
             >
               <div className="flex items-center gap-2">
@@ -153,7 +153,7 @@ export function RuntimeAgents({
               </p>
               <details>
                 <summary>View output</summary>
-                <pre className="border-border bg-background mt-2.5 max-h-[260px] overflow-auto rounded-[7px] border p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
+                <pre className="border-border bg-background mt-2.5 max-h-65 overflow-auto rounded-[7px] border p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
                   {task.output || "No output"}
                 </pre>
               </details>

@@ -33,9 +33,9 @@ export function RuntimeTasks({
     (task) => task.status === "completed",
   ).length;
   return (
-    <div className="flex flex-col gap-[22px]">
-      <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-        <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+    <div className="flex flex-col gap-5.5">
+      <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+        <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
           <TargetIcon />
           Persistent goal
           {goal ? (
@@ -63,7 +63,7 @@ export function RuntimeTasks({
             </div>
             {goal.tokenBudget !== null ? (
               <progress
-                className="bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary h-1 w-full appearance-none overflow-hidden rounded-[3px] border-0 [&::-moz-progress-bar]:rounded-[3px] [&::-webkit-progress-bar]:rounded-[3px] [&::-webkit-progress-value]:rounded-[3px] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-[250ms]"
+                className="bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary h-1 w-full appearance-none overflow-hidden rounded-[3px] border-0 [&::-moz-progress-bar]:rounded-[3px] [&::-webkit-progress-bar]:rounded-[3px] [&::-webkit-progress-value]:rounded-[3px] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-250"
                 aria-label="Goal budget usage"
                 max={goal.tokenBudget}
                 value={Math.min(goal.tokensUsed, goal.tokenBudget)}
@@ -165,8 +165,8 @@ export function RuntimeTasks({
           </form>
         )}
       </section>
-      <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-        <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+      <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+        <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
           <ListChecksIcon />
           Task list
           <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
@@ -176,14 +176,14 @@ export function RuntimeTasks({
         {data.tasks.length ? (
           <>
             <progress
-              className="bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary h-1 w-full appearance-none overflow-hidden rounded-[3px] border-0 [&::-moz-progress-bar]:rounded-[3px] [&::-webkit-progress-bar]:rounded-[3px] [&::-webkit-progress-value]:rounded-[3px] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-[250ms]"
+              className="bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary h-1 w-full appearance-none overflow-hidden rounded-[3px] border-0 [&::-moz-progress-bar]:rounded-[3px] [&::-webkit-progress-bar]:rounded-[3px] [&::-webkit-progress-value]:rounded-[3px] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-250"
               aria-label="Task completion"
               max={data.tasks.length}
               value={completed}
             />
             {data.tasks.map((task) => (
               <details className="border-border border-b" key={task.id}>
-                <summary className="flex cursor-pointer list-none items-center gap-[9px] py-2.5 text-[11px]">
+                <summary className="flex cursor-pointer list-none items-center gap-2.25 py-2.5 text-[11px]">
                   <span
                     className={cn(
                       "border-input text-muted-foreground grid size-[19px] shrink-0 place-items-center rounded-[6px] border text-[8px] [&>svg]:size-[11px]",
@@ -198,7 +198,7 @@ export function RuntimeTasks({
                   </span>
                   <RuntimeStatus status={task.status} />
                 </summary>
-                <div className="text-muted-foreground px-0 pb-[13px] pl-7 text-[11px] leading-[1.8] wrap-anywhere whitespace-pre-wrap [&_p]:mt-[7px]">
+                <div className="text-muted-foreground px-0 pb-3.25 pl-7 text-[11px] leading-[1.8] wrap-anywhere whitespace-pre-wrap [&_p]:mt-1.75">
                   {task.description || task.subject}
                   {task.owner ? <p>Owner · {task.owner}</p> : null}
                   {task.blockedBy.length ? (
@@ -219,7 +219,7 @@ export function RuntimeTasks({
             ))}
           </>
         ) : (
-          <div className="border-border text-muted-foreground flex flex-col items-center justify-center gap-3 rounded-[10px] border border-dashed p-9 text-[11px] [&>svg]:size-[27px] [&>svg]:opacity-45">
+          <div className="border-border text-muted-foreground flex flex-col items-center justify-center gap-3 rounded-[10px] border border-dashed p-9 text-[11px] [&>svg]:size-6.75 [&>svg]:opacity-45">
             <ListChecksIcon />
             <span>No tasks yet</span>
           </div>

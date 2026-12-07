@@ -84,7 +84,7 @@ export function RuntimeDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex h-[min(720px,calc(100dvh-48px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[960px]"
+        className="flex h-[min(720px,calc(100dvh-48px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-240"
         showCloseButton={false}
       >
         <div className="border-border/70 flex min-h-14 shrink-0 items-center gap-3 border-b px-5 max-[700px]:px-4">
@@ -214,8 +214,8 @@ export function RuntimeDialog({
                   />
                 ) : null}
                 {page === "history" ? (
-                  <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-                    <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+                  <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+                    <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
                       <HistoryIcon />
                       Checkpoints
                       <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
@@ -256,13 +256,13 @@ export function RuntimeDialog({
                         </div>
                       ))
                     ) : (
-                      <div className="border-border text-muted-foreground flex flex-col items-center justify-center gap-3 rounded-[10px] border border-dashed p-9 text-[11px] [&>svg]:size-[27px] [&>svg]:opacity-45">
+                      <div className="border-border text-muted-foreground flex flex-col items-center justify-center gap-3 rounded-[10px] border border-dashed p-9 text-[11px] [&>svg]:size-6.75 [&>svg]:opacity-45">
                         <HistoryIcon />
                         <span>No checkpoints yet</span>
                       </div>
                     )}
                     {confirm ? (
-                      <div className="flex flex-col gap-3 rounded-[9px] border border-[color-mix(in_srgb,var(--warning)_35%,var(--border))] bg-[color-mix(in_srgb,var(--warning)_5%,var(--card))] p-[15px]">
+                      <div className="flex flex-col gap-3 rounded-[9px] border border-[color-mix(in_srgb,var(--warning)_35%,var(--border))] bg-[color-mix(in_srgb,var(--warning)_5%,var(--card))] p-3.75">
                         <strong className="text-warning text-[11px] font-medium">
                           Restoring overwrites later changes
                         </strong>

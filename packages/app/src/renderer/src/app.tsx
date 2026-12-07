@@ -678,7 +678,7 @@ function App(): React.JSX.Element {
                   )}
                   {!failed && !booting ? (
                     <footer
-                      className="conversation-column shrink-0 pt-2 pb-4 data-[empty]:mb-auto data-[empty]:pb-8"
+                      className="conversation-column shrink-0 pt-2 pb-4 data-empty:mb-auto data-empty:pb-8"
                       data-empty={!hasItems || undefined}
                     >
                       <MessageQueue

@@ -76,7 +76,7 @@ export function RuntimeWorkflows({
     });
   };
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-5.5">
       <form
         className="bg-muted/35 flex min-w-0 flex-col gap-3 rounded-xl border p-4"
         onSubmit={(event) => {
@@ -178,7 +178,7 @@ export function RuntimeWorkflows({
           className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5"
           key={run.runId}
         >
-          <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+          <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
             <GitBranchIcon />
             <span className="min-w-0 flex-1 wrap-anywhere">
               {run.workflowName}
@@ -249,7 +249,7 @@ export function RuntimeWorkflows({
               <summary className="text-muted-foreground text-xs">
                 Run logs
               </summary>
-              <pre className="border-border bg-background mt-2.5 max-h-[260px] overflow-auto rounded-[7px] border p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
+              <pre className="border-border bg-background mt-2.5 max-h-65 overflow-auto rounded-[7px] border p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
                 {run.logs.join("\n")}
               </pre>
             </details>

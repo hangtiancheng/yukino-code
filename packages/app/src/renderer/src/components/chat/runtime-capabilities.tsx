@@ -35,10 +35,10 @@ export function RuntimeCapabilities({
   const matches = (text: string): boolean =>
     text.toLowerCase().includes(search.toLowerCase());
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-5.5">
       {page === "capabilities" ? (
         <>
-          <div className="text-muted-foreground flex items-center gap-2 [&>svg]:size-[15px]">
+          <div className="text-muted-foreground flex items-center gap-2 [&>svg]:size-3.75">
             <SearchIcon />
             <Input
               className="text-[11px] md:text-[11px]"
@@ -50,8 +50,8 @@ export function RuntimeCapabilities({
               placeholder="Search tools and skills…"
             />
           </div>
-          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
               <SparklesIcon />
               Skills
               <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
@@ -77,7 +77,7 @@ export function RuntimeCapabilities({
                 )
                 .map((skill) => (
                   <button
-                    className="border-border hover:bg-background flex w-full flex-col gap-[5px] rounded-[9px] border p-3 text-left transition-colors"
+                    className="border-border hover:bg-background flex w-full flex-col gap-1.25 rounded-[9px] border p-3 text-left transition-colors"
                     key={skill.name}
                     disabled={disabled}
                     onClick={() => {
@@ -106,8 +106,8 @@ export function RuntimeCapabilities({
               </p>
             )}
           </section>
-          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
               <WrenchIcon />
               Tools
               <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
@@ -133,8 +133,8 @@ export function RuntimeCapabilities({
         </>
       ) : (
         <>
-          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
               <PlugIcon />
               MCP
               <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
@@ -177,8 +177,8 @@ export function RuntimeCapabilities({
               </p>
             )}
           </section>
-          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
               <DatabaseIcon />
               Memory
               <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
@@ -196,7 +196,7 @@ export function RuntimeCapabilities({
                     <span>{memory.type}</span>
                   </summary>
                   <p>{memory.description}</p>
-                  <pre className="border-border bg-background mt-2.5 max-h-[260px] overflow-auto rounded-[7px] border p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
+                  <pre className="border-border bg-background mt-2.5 max-h-65 overflow-auto rounded-[7px] border p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
                     {memory.content}
                   </pre>
                 </details>
@@ -207,8 +207,8 @@ export function RuntimeCapabilities({
               </p>
             )}
           </section>
-          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-[22px]">
-            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-[25px] items-center gap-2 text-xs font-semibold [&>svg]:size-[15px] [&>svg]:shrink-0">
+          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
+            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
               <ShieldCheckIcon />
               Runtime environment
             </h3>
