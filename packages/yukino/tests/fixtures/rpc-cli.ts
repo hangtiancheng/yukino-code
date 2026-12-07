@@ -23,7 +23,11 @@ export type ProviderHandler = (
   number: number,
 ) => void | Promise<void>;
 
-export function reply(response: ServerResponse, delta: object): void {
+export function reply(
+  response: ServerResponse,
+  delta: object,
+  finishReason = "tool_calls" in delta ? "tool_calls" : "stop",
+): void {
   response.writeHead(200, { "content-type": "text/event-stream" });
   const chunk = (value: object) =>
     `data: ${JSON.stringify({ id: "local", object: "chat.completion.chunk", created: 1, model: "local", ...value })}\n\n`;
@@ -36,7 +40,7 @@ export function reply(response: ServerResponse, delta: object): void {
         {
           index: 0,
           delta: {},
-          finish_reason: "tool_calls" in delta ? "tool_calls" : "stop",
+          finish_reason: finishReason,
         },
       ],
       usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },

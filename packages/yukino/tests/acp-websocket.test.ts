@@ -50,13 +50,13 @@ it("defaults ACP WebSocket to loopback and accepts IPv6 and ephemeral bindings",
   expect(() => parseAcpWebSocketAddress("localhost:65536")).toThrow();
 });
 
-it("authenticates WebSocket clients, reopens a saved session on another connection, and aborts an active turn at shutdown", async () => {
+it("authenticates WebSocket clients, refreshes a shared saved session, and aborts an active turn at shutdown", async () => {
   const modelStarted = Promise.withResolvers<undefined>();
   const modelDisconnected = Promise.withResolvers<undefined>();
   const fixture = await startProviderCli(
     ["--acp-ws", "0"],
     (_request, response, number) => {
-      if (number === 2) {
+      if (number === 3) {
         response.once("close", () => {
           modelDisconnected.resolve(undefined);
         });
@@ -151,7 +151,6 @@ it("authenticates WebSocket clients, reopens a saved session on another connecti
       await expect(
         second.agent.request(sessions.prompt, prompt),
       ).rejects.toMatchObject({ code: -32002 });
-      first.close();
       await second.agent.request(sessions.load, {
         cwd,
         sessionId,
@@ -165,6 +164,26 @@ it("authenticates WebSocket clients, reopens a saved session on another connecti
         sessionId,
         update: { content: { type: "text", text: "ACP_WS_OK" } },
       });
+      const fresh = "A later prompt from the first connection";
+      await first.agent.request(sessions.prompt, {
+        sessionId,
+        prompt: [{ type: "text", text: fresh }],
+      });
+      secondUpdates.length = 0;
+      await second.agent.request(sessions.load, {
+        cwd,
+        sessionId,
+        mcpServers: [],
+      });
+      expect(
+        secondUpdates.find(
+          ({ update }) =>
+            update.sessionUpdate === "user_message_chunk" &&
+            update.content.type === "text" &&
+            update.content.text === fresh,
+        )?.sessionId,
+      ).toBe(sessionId);
+      first.close();
 
       const pending = second.agent.request(sessions.prompt, prompt);
       void pending.catch(() => undefined);
@@ -174,6 +193,7 @@ it("authenticates WebSocket clients, reopens a saved session on another connecti
           throw new Error("Model returned before the shutdown test");
         }),
       ]);
+      expect(JSON.stringify(fixture.requests[2].messages)).toContain(fresh);
       child.kill("SIGTERM");
       await modelDisconnected.promise;
       await expect(childClosed).resolves.toEqual([143, null]);

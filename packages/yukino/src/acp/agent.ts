@@ -33,8 +33,8 @@ import { version } from "@/bootstrap/version.js";
 import type { InvocationOptions } from "@/cli.js";
 import {
   createAgentSession,
+  SessionManager,
   type AgentSession,
-  type SessionManager,
 } from "@/sdk/index.js";
 import { SESSION_NOT_FOUND } from "@/session/constants.js";
 import { listAllSessions, listProjectSessions } from "@/session/index.js";
@@ -171,7 +171,10 @@ export class AcpAgent {
       throw RequestError.invalidRequest({ sessionId }, ACP_SESSION_BUSY);
     }
     if (!active && this.options.persist === false) {
-      throw RequestError.invalidParams({ sessionId }, ACP_DISK_RESTORE_DISABLED);
+      throw RequestError.invalidParams(
+        { sessionId },
+        ACP_DISK_RESTORE_DISABLED,
+      );
     }
     this.loading.add(sessionId);
     try {
@@ -182,12 +185,17 @@ export class AcpAgent {
       sessionMcpServers(mcpServers, cwd);
       if (active && !isDeepStrictEqual(active.mcpServers, mcpServers)) {
         if (!active.manager.persistent) {
-          throw RequestError.invalidParams({ sessionId }, ACP_MEMORY_MCP_CHANGE);
+          throw RequestError.invalidParams(
+            { sessionId },
+            ACP_MEMORY_MCP_CHANGE,
+          );
         }
         await this.closeSession(sessionId);
         active = undefined;
       } else if (active?.manager.persistent) {
-        await active.session.switchSession(active.manager, { signal });
+        const manager = SessionManager.open(cwd, sessionId);
+        await active.session.switchSession(manager, { signal });
+        active.manager = manager;
       }
       active ??= await this.createSession(
         { ...params, cwd, mcpServers },

@@ -1901,9 +1901,12 @@ export class AgentSession {
       max_output_tokens: provider.max_output_tokens,
     }));
   }
-  setConfiguredModel(target: Pick<ProviderConfig, "name" | "protocol" | "base_url" | "model">): Promise<void> {
+  setConfiguredModel(
+    target: Pick<ProviderConfig, "name" | "protocol" | "base_url" | "model">,
+  ): Promise<void> {
     const provider = this.environment.config.providers.find(
-      (entry) => entry.name === target.name &&
+      (entry) =>
+        entry.name === target.name &&
         entry.protocol === target.protocol &&
         entry.base_url === target.base_url &&
         entry.model === target.model,

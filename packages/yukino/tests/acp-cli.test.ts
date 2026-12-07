@@ -14,7 +14,7 @@ import {
   type RequestPermissionResponse,
   type SessionNotification,
 } from "@agentclientprotocol/sdk";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import {
@@ -23,6 +23,10 @@ import {
   toolReply,
   type ProviderHandler,
 } from "./fixtures/rpc-cli.js";
+
+import { MAX_TOKENS_RECOVERY_PROMPT } from "@/agent/prompts.js";
+import { SessionManager } from "@/session/manager.js";
+import { closeYukinoDatabase } from "@/storage/sqlite.js";
 
 const sessionMethods = methods.agent.session;
 
@@ -101,10 +105,17 @@ it("streams an ACP prompt over stdio and reopens its saved conversation", async 
     {
       extraProviders: [
         {
-          name: "alternate",
+          name: "local",
           model: "other-model",
           protocol: "openai-compat",
           base_url: "http://127.0.0.1:1/v1",
+          api_key: "fixture",
+        },
+        {
+          name: "local",
+          model: "local",
+          protocol: "openai-compat",
+          base_url: "http://127.0.0.1:2/v1",
           api_key: "fixture",
         },
       ],
@@ -136,19 +147,20 @@ it("streams an ACP prompt over stdio and reopens its saved conversation", async 
         options: z.array(z.object({ name: z.string(), value: z.string() })),
       })
       .parse(configOptions?.[0]);
-    const configured = modelConfig.options.find(
-      ({ name }) => name === "other-model (alternate)",
-    );
-    expect(configured).toBeDefined();
-    const value = configured?.value ?? "";
-    expect(modelConfig.currentValue).not.toBe(value);
-    await expect(
-      agent.request(sessionMethods.setConfigOption, {
-        sessionId,
-        configId: modelConfig.id,
-        value,
-      }),
-    ).resolves.toMatchObject({ configOptions: [{ currentValue: value }] });
+    expect(modelConfig.options).toHaveLength(3);
+    expect(new Set(modelConfig.options.map(({ value }) => value)).size).toBe(3);
+    expect(new Set(modelConfig.options.map(({ name }) => name)).size).toBe(3);
+    for (const { value } of modelConfig.options.filter(
+      ({ value }) => value !== modelConfig.currentValue,
+    )) {
+      await expect(
+        agent.request(sessionMethods.setConfigOption, {
+          sessionId,
+          configId: modelConfig.id,
+          value,
+        }),
+      ).resolves.toMatchObject({ configOptions: [{ currentValue: value }] });
+    }
     await agent.request(sessionMethods.setConfigOption, {
       sessionId,
       configId: modelConfig.id,
@@ -228,6 +240,125 @@ it("streams an ACP prompt over stdio and reopens its saved conversation", async 
     expect(JSON.stringify(fixture.requests[1].messages)).toContain(
       "雪 ACP prompt",
     );
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+it("rejects saved-session restores and keeps an in-memory conversation intact when MCP settings change", async () => {
+  const fixture = await acpCli(
+    client(),
+    (_request, response) => {
+      reply(response, { role: "assistant", content: "MEMORY_OK" });
+    },
+    { args: ["--no-persist", "--no-project-resources", "--no-tools"] },
+  );
+  const { agent, cwd } = fixture;
+  vi.stubEnv("YUKINO_TEST_HOME", fixture.home);
+  try {
+    const saved = SessionManager.create(cwd);
+    saved.append({ role: "user", content: "Saved conversation" });
+    const revision = saved.revision;
+    await agent.request(methods.agent.initialize, {
+      protocolVersion: PROTOCOL_VERSION,
+    });
+    const { sessionId } = await agent.request(sessionMethods.new, {
+      cwd,
+      mcpServers: [],
+    });
+    await agent.request(sessionMethods.prompt, {
+      sessionId,
+      prompt: [{ type: "text", text: "In memory" }],
+    });
+    const changed = [
+      { name: "different", command: process.execPath, args: [], env: [] },
+    ];
+    for (const method of [sessionMethods.load, sessionMethods.resume]) {
+      await expect(
+        agent.request(method, { sessionId: saved.id, cwd, mcpServers: [] }),
+      ).rejects.toMatchObject({ code: -32602 });
+      await expect(
+        agent.request(method, { sessionId, cwd, mcpServers: changed }),
+      ).rejects.toMatchObject({ code: -32602 });
+      await agent.request(method, { sessionId, cwd, mcpServers: [] });
+    }
+    await expect(
+      agent.request(sessionMethods.prompt, {
+        sessionId,
+        prompt: [{ type: "text", text: "Follow up" }],
+      }),
+    ).resolves.toEqual({ stopReason: "end_turn" });
+    expect(JSON.stringify(fixture.requests[1].messages)).toContain("In memory");
+    saved.refresh();
+    expect(saved.revision).toBe(revision);
+  } finally {
+    closeYukinoDatabase();
+    vi.unstubAllEnvs();
+    await fixture.dispose();
+  }
+});
+
+it("keeps output-limit continuation prompts in model context and out of user history", async () => {
+  const updates: SessionNotification[] = [];
+  const app = client().onNotification(
+    methods.client.session.update,
+    ({ params }) => {
+      updates.push(params);
+    },
+  );
+  const fixture = await acpCli(app, (_request, response, number) => {
+    reply(
+      response,
+      { role: "assistant", content: `Response ${String(number)}` },
+      number === 1 ? "length" : "stop",
+    );
+  });
+  const { agent, cwd } = fixture;
+  try {
+    await agent.request(methods.agent.initialize, {
+      protocolVersion: PROTOCOL_VERSION,
+    });
+    const { sessionId } = await agent.request(sessionMethods.new, {
+      cwd,
+      mcpServers: [],
+    });
+    await agent.request(sessionMethods.prompt, {
+      sessionId,
+      prompt: [{ type: "text", text: "Start" }],
+    });
+    expect(
+      fixture.requests[1].messages.some(
+        ({ content }) => content === MAX_TOKENS_RECOVERY_PROMPT,
+      ),
+    ).toBe(true);
+    await agent.request(sessionMethods.prompt, {
+      sessionId,
+      prompt: [{ type: "text", text: MAX_TOKENS_RECOVERY_PROMPT }],
+    });
+    await agent.request(sessionMethods.close, { sessionId });
+    updates.length = 0;
+    await agent.request(sessionMethods.load, {
+      sessionId,
+      cwd,
+      mcpServers: [],
+    });
+    expect(
+      updates.flatMap(({ update }) =>
+        update.sessionUpdate === "user_message_chunk" &&
+        update.content.type === "text"
+          ? [update.content.text]
+          : [],
+      ),
+    ).toEqual(["Start", MAX_TOKENS_RECOVERY_PROMPT]);
+    await agent.request(sessionMethods.prompt, {
+      sessionId,
+      prompt: [{ type: "text", text: "Continue" }],
+    });
+    expect(
+      fixture.requests[3].messages.filter(
+        ({ content }) => content === MAX_TOKENS_RECOVERY_PROMPT,
+      ),
+    ).toHaveLength(2);
   } finally {
     await fixture.dispose();
   }

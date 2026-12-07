@@ -10,9 +10,13 @@ import { ACP_MODEL_CONFIG_ID } from "@/acp/constants.js";
 import type { ProviderConfig } from "@/config/provider-config.js";
 import type { AgentSession } from "@/sdk/index.js";
 
-function modelId(model: Pick<ProviderConfig, "name" | "protocol" | "base_url" | "model">): string {
+function modelId(
+  model: Pick<ProviderConfig, "name" | "protocol" | "base_url" | "model">,
+): string {
   return createHash("sha256")
-    .update(JSON.stringify([model.name, model.protocol, model.base_url, model.model]))
+    .update(
+      JSON.stringify([model.name, model.protocol, model.base_url, model.model]),
+    )
     .digest("hex");
 }
 
@@ -25,7 +29,9 @@ export function sessionConfig(session: AgentSession): SessionConfigOption[] {
   )
     ? models
     : [model, ...models];
-  const labels = available.map((candidate) => `${candidate.model} (${candidate.name})`);
+  const labels = available.map(
+    (candidate) => `${candidate.model} (${candidate.name})`,
+  );
   return [
     {
       id: ACP_MODEL_CONFIG_ID,
@@ -35,9 +41,10 @@ export function sessionConfig(session: AgentSession): SessionConfigOption[] {
       currentValue,
       options: available.map((candidate, index) => ({
         value: modelId(candidate),
-        name: labels.indexOf(labels[index]) === labels.lastIndexOf(labels[index])
-          ? labels[index]
-          : `${labels[index]} [${String(index + 1)}]`,
+        name:
+          labels.indexOf(labels[index]) === labels.lastIndexOf(labels[index])
+            ? labels[index]
+            : `${labels[index]} [${String(index + 1)}]`,
       })),
     },
   ];

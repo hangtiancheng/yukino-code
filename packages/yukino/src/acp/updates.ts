@@ -9,7 +9,10 @@ import {
 
 import { ACP_TOOL_KINDS } from "@/acp/constants.js";
 import { textBlock, toAcpContent } from "@/acp/content.js";
-import { MAX_TOKENS_RECOVERY_PROMPT, MAX_TOKENS_RESUME_PROMPT } from "@/agent/prompts.js";
+import {
+  MAX_TOKENS_RECOVERY_PROMPT,
+  MAX_TOKENS_RESUME_PROMPT,
+} from "@/agent/prompts.js";
 import { SYSTEM_REMINDER_OPEN } from "@/conversation/constants.js";
 import type { SessionMessage } from "@/session/records.js";
 import { resolveToolPath } from "@/utils/paths.js";
