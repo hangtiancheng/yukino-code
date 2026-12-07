@@ -82,7 +82,7 @@ describe("extracted headless runtime", () => {
       expect(existsSync(getSessionLockPath(cwd, runtime.sessionId))).toBe(
         false,
       );
-      expect(existsSync(join(getYukinoDir(), "yukino.sqlite"))).toBe(false);
+      expect(existsSync(join(getYukinoDir(), "yukino.db"))).toBe(false);
       expect([
         process.listenerCount("SIGINT"),
         process.listenerCount("SIGTERM"),

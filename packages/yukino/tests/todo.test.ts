@@ -14,7 +14,7 @@ describe("todo store-backed persistence", () => {
     list.write({
       todos: [{ subject: "second task", description: "do another" }],
     });
-    expect(existsSync(yukinoPath("yukino.sqlite"))).toBe(true);
+    expect(existsSync(yukinoPath("yukino.db"))).toBe(true);
     const reloaded = new TaskList(new TaskStore("sess1"));
     expect(reloaded.list()).toHaveLength(2);
     expect(reloaded.list()[0].subject).toBe("first task");

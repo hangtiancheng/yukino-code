@@ -17,7 +17,7 @@ let logPath: string;
 
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), "yukino-environment-"));
-  logPath = yukinoPath("yukino.sqlite");
+  logPath = yukinoPath("yukino.db");
   initLogger({
     sessionId: "environment-test",
     mode: "remote",

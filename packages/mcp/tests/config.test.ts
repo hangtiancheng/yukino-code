@@ -10,7 +10,7 @@ describe("loadConfig", () => {
     const config = loadConfig({});
     expect(config.redis).toEqual({ url: "redis://localhost:6379" });
     expect(config.index.dbPath).toBe(
-      path.join(os.homedir(), ".yukino", "yukino.sqlite"),
+      path.join(os.homedir(), ".yukino", "yukino.db"),
     );
     expect(config.docsDir).toBe(path.join(os.homedir(), ".yukino", "docs"));
     expect(config.port).toBe(3300);

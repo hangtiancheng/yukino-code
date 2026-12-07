@@ -291,7 +291,7 @@ describe("atomic task/TODO list", () => {
   });
   it("refuses corrupt stores rather than overwriting their contents", () => {
     mkdirSync(yukinoPath(), { recursive: true });
-    const path = yukinoPath("yukino.sqlite");
+    const path = yukinoPath("yukino.db");
     writeFileSync(path, "broken");
     expect(() => new TaskList(new TaskStore("s"))).toThrow("unreadable");
     expect(readFileSync(path, "utf8")).toBe("broken");

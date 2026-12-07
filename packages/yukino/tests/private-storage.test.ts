@@ -149,7 +149,7 @@ describe.skipIf(process.platform === "win32")(
     });
 
     it("tightens shared database permissions on read or append", () => {
-      const log = yukinoPath("yukino.sqlite");
+      const log = yukinoPath("yukino.db");
       saveMessage(directory, "existing", {
         role: "user",
         content: "test",

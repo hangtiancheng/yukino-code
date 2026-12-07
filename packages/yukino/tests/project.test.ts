@@ -831,7 +831,7 @@ describe("persistent identity, review and revocation", () => {
   it("stores private atomic grants, resumes only the exact canonical project, and revokes", async () => {
     writeMcp({ repo: { command: "binary" } });
     const first = await resolve({ trust: "persistent" });
-    const store = yukinoPath("yukino.sqlite");
+    const store = yukinoPath("yukino.db");
     expect(lstatSync(store).mode & 0o777).toBe(0o600);
     expect(lstatSync(yukinoPath()).mode & 0o777).toBe(0o700);
     expect(
@@ -955,7 +955,7 @@ describe("persistent identity, review and revocation", () => {
     const outside = join(cwd, "outside.json");
     writeFileSync(outside, "keep", { mode: 0o600 });
     mkdirSync(yukinoPath("project-trust"), { recursive: true, mode: 0o700 });
-    symlinkSync(outside, yukinoPath("yukino.sqlite"));
+    symlinkSync(outside, yukinoPath("yukino.db"));
     await expect(resolve({ trust: "persistent" })).rejects.toThrow(/symlinks/);
     expect(readFileSync(outside, "utf8")).toBe("keep");
   });

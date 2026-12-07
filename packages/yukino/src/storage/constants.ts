@@ -33,4 +33,4 @@ export const PUBLIC_STATE_SEGMENTS = new Set([
 
 export const WRITE_STALLED_ERROR = "File write made no progress";
 
-export const YUKINO_DATABASE_NAME = "yukino.sqlite";
+export const YUKINO_DATABASE_NAME = "yukino.db";

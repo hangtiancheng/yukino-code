@@ -110,7 +110,7 @@ describe("incremental session snapshots", () => {
     const path = getSessionLockPath(manager.cwd, manager.id);
     const before = getTranscriptIndex(path);
     const original = readSessionDocument(path)?.entries[0];
-    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+    withPrivateDatabase(yukinoPath("yukino.db"), (database) => {
       database
         .update(sessionRecords)
         .set({
@@ -738,13 +738,13 @@ describe("strict validation and safe tool boundaries", () => {
     const manager = SessionManager.create(cwd);
     manager.append({ role: "user", content: "valid" });
     const path = getSessionLockPath(cwd, manager.id);
-    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+    withPrivateDatabase(yukinoPath("yukino.db"), (database) => {
       database
         .insert(sessionRecords)
         .values({ key: path, revision: 3, payload: Buffer.from("{broken") })
         .run();
     });
-    const databasePath = yukinoPath("yukino.sqlite");
+    const databasePath = yukinoPath("yukino.db");
     const corrupted = readFileSync(databasePath);
     expect(() => loadSession(cwd, manager.id)).toThrow();
     expect(() =>
@@ -761,7 +761,7 @@ describe("strict validation and safe tool boundaries", () => {
     const manager = SessionManager.create(cwd);
     manager.append({ role: "user", content: "original" });
     const path = getSessionLockPath(cwd, manager.id);
-    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+    withPrivateDatabase(yukinoPath("yukino.db"), (database) => {
       database
         .update(sessions)
         .set({ sessionId: "different-identity" })
@@ -1023,7 +1023,7 @@ describe("path-local compaction and activity", () => {
     manager.setMetadata({ name: "keep", archived: true });
     const path = getSessionLockPath(cwd, manager.id);
     const modifiedAt = Date.now() - 100 * 24 * 60 * 60 * 1000;
-    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+    withPrivateDatabase(yukinoPath("yukino.db"), (database) => {
       database
         .update(sessions)
         .set({ modifiedAt })

@@ -19,10 +19,7 @@ import {
   YUKINO_DATABASE_NAME,
 } from "@/storage/constants.js";
 import { yukinoPath } from "@/storage/index.js";
-import {
-  SQLITE_INITIAL_SCHEMA,
-  SQLITE_STORAGE_SCHEMA_V2,
-} from "@/storage/migrations.js";
+import { SQLITE_STORAGE_SCHEMA } from "@/storage/migrations.js";
 import { mkdirPrivateSync, openPrivateFileSync } from "@/storage/private.js";
 
 export type SqliteDatabase = Pick<
@@ -135,20 +132,14 @@ function initializeSchema(database: SqliteDatabase): void {
   }
   database.transaction(
     (transaction) => {
-      switch (version(transaction)) {
-        case SQLITE_SCHEMA_VERSION:
-          return;
-        case 0:
-          for (const statement of SQLITE_INITIAL_SCHEMA) {
-            transaction.run(statement);
-          }
-          break;
-        case 1:
-          break;
-        default:
-          throw new Error(SQLITE_UNSUPPORTED_SCHEMA_ERROR);
+      const current = version(transaction);
+      if (current === SQLITE_SCHEMA_VERSION) {
+        return;
       }
-      for (const statement of SQLITE_STORAGE_SCHEMA_V2) {
+      if (current !== 0) {
+        throw new Error(SQLITE_UNSUPPORTED_SCHEMA_ERROR);
+      }
+      for (const statement of SQLITE_STORAGE_SCHEMA) {
         transaction.run(statement);
       }
       transaction.run(

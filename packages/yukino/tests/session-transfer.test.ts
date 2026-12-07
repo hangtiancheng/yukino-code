@@ -616,7 +616,7 @@ describe("structured full-result artifacts", () => {
       { id: "call", path, hash: "0".repeat(64) },
     ];
     for (const artifact of variants) {
-      withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+      withPrivateDatabase(yukinoPath("yukino.db"), (database) => {
         const update = database
           .update(sessionRecords)
           .set({ payload: sql.placeholder("payload") })
@@ -1062,13 +1062,13 @@ describe("import and export security limits", () => {
     const destination = project("destination");
     SessionManager.create(project("initialize"));
     const importSession = () => SessionManager.import(destination, serialized);
-    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+    withPrivateDatabase(yukinoPath("yukino.db"), (database) => {
       database.run(sql`CREATE TRIGGER reject_import BEFORE INSERT ON session_records
         WHEN new.revision > 0 BEGIN SELECT RAISE(ABORT, 'reject import'); END`);
     });
     expect(importSession).toThrow("reject import");
     expect(listSessions(destination)).toEqual([]);
-    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+    withPrivateDatabase(yukinoPath("yukino.db"), (database) => {
       database.run(sql`DROP TRIGGER reject_import`);
     });
     const imported = importSession();

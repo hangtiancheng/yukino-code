@@ -138,7 +138,7 @@ describe("MCP OAuth SDK provider", () => {
         .digest("base64url"),
     ).toBe(challenge);
     expect(await readdir(dir)).toEqual([]);
-    const databasePath = yukinoPath("yukino.sqlite");
+    const databasePath = yukinoPath("yukino.db");
     expect((await stat(databasePath)).mode & 0o777).toBe(0o600);
     const raw = withPrivateDatabase(
       databasePath,

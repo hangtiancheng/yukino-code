@@ -778,7 +778,7 @@ describe("CodeMode durable history", () => {
     const cwd = directory();
     const path = join(cwd, "session");
     mkdirSync(yukinoPath(), { recursive: true });
-    writeFileSync(yukinoPath("yukino.sqlite"), "invalid database");
+    writeFileSync(yukinoPath("yukino.db"), "invalid database");
     const execute = vi.fn();
     const host: CodeModeHost = {
       stateKey: {},

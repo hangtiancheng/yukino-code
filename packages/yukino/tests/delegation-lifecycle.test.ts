@@ -828,7 +828,7 @@ describe("team approval and persistence regressions", () => {
     const path = join(directory, "team");
     const store = new SharedTaskStore(path);
     store.write({ todos: [{ subject: "original" }] });
-    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) =>
+    withPrivateDatabase(yukinoPath("yukino.db"), (database) =>
       database
         .update(sharedTaskBoard)
         .set({ payload: "not valid JSON" })
@@ -845,7 +845,7 @@ describe("team approval and persistence regressions", () => {
     ).toThrow("unreadable");
     expect(
       withPrivateDatabase(
-        yukinoPath("yukino.sqlite"),
+        yukinoPath("yukino.db"),
         (database) =>
           database
             .select({ payload: sharedTaskBoard.payload })

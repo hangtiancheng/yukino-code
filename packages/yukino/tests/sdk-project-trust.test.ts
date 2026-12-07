@@ -334,7 +334,7 @@ describe("SDK project authorization across rebuilds", () => {
     );
     expect(readFileSync(join(cwd, "cleanups"), "utf8")).toBe("cleanup\n");
     expect(
-      withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) =>
+      withPrivateDatabase(yukinoPath("yukino.db"), (database) =>
         database
           .select({ identity: trustGrants.identity })
           .from(trustGrants)
@@ -360,7 +360,7 @@ describe("SDK project authorization across rebuilds", () => {
       await expect(session.revokeProjectTrust()).rejects.toBe(primary);
       expect(activations()).toEqual(["initial"]);
       expect(
-        withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) =>
+        withPrivateDatabase(yukinoPath("yukino.db"), (database) =>
           database
             .select({ identity: trustGrants.identity })
             .from(trustGrants)
@@ -381,7 +381,7 @@ describe("SDK project authorization across rebuilds", () => {
       );
       expect(activations()).toEqual(["initial"]);
       expect(
-        withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) =>
+        withPrivateDatabase(yukinoPath("yukino.db"), (database) =>
           database
             .select({ identity: trustGrants.identity })
             .from(trustGrants)

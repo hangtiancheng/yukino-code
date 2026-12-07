@@ -261,7 +261,7 @@ describe("team config persistence", () => {
           "  catch (err) { process.stdout.write(`invalid:${String(err)}\\n`); break; }",
           "}",
         ].join("\n"),
-        yukinoPath("yukino.sqlite"),
+        yukinoPath("yukino.db"),
         path,
         stopPath,
       ],

@@ -21,16 +21,14 @@ it("commits all log entries across logger reinitialization", () => {
     closeLogger();
     closeLogger();
     for (let index = 0; index < 10; index++) {
-      const entries = withPrivateDatabase(
-        yukinoPath("yukino.sqlite"),
-        (database) =>
-          database
-            .select({ payload: logEntries.payload })
-            .from(logEntries)
-            .where(eq(logEntries.sessionId, `session-${index}`))
-            .orderBy(logEntries.seq)
-            .all()
-            .map(({ payload }): unknown => JSON.parse(payload)),
+      const entries = withPrivateDatabase(yukinoPath("yukino.db"), (database) =>
+        database
+          .select({ payload: logEntries.payload })
+          .from(logEntries)
+          .where(eq(logEntries.sessionId, `session-${index}`))
+          .orderBy(logEntries.seq)
+          .all()
+          .map(({ payload }): unknown => JSON.parse(payload)),
       );
       expect(entries).toEqual(
         Array.from({ length: 20 }, (_, entry): unknown =>

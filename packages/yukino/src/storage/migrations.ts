@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 
-export const SQLITE_INITIAL_SCHEMA = [
+export const SQLITE_STORAGE_SCHEMA = [
   sql`CREATE TABLE projects (
       projectKey TEXT PRIMARY KEY,
       cwd TEXT NOT NULL,
@@ -27,6 +27,13 @@ export const SQLITE_INITIAL_SCHEMA = [
     sessionId TEXT NOT NULL,
     PRIMARY KEY (projectKey, id)
   ) STRICT`,
+  sql`CREATE INDEX contexts_by_session ON contexts (projectKey, sessionId)`,
+  sql`CREATE TABLE project_approvals (
+    projectKey TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    pattern TEXT NOT NULL,
+    PRIMARY KEY (projectKey, tool, pattern)
+  ) STRICT, WITHOUT ROWID`,
   sql`CREATE TABLE credentials (
     key TEXT PRIMARY KEY,
     payload TEXT NOT NULL
@@ -105,14 +112,4 @@ export const SQLITE_INITIAL_SCHEMA = [
     payload TEXT NOT NULL,
     PRIMARY KEY (directory, runId, seq)
   ) STRICT`,
-];
-
-export const SQLITE_STORAGE_SCHEMA_V2 = [
-  sql`CREATE INDEX contexts_by_session ON contexts (projectKey, sessionId)`,
-  sql`CREATE TABLE project_approvals (
-    projectKey TEXT NOT NULL,
-    tool TEXT NOT NULL,
-    pattern TEXT NOT NULL,
-    PRIMARY KEY (projectKey, tool, pattern)
-  ) STRICT, WITHOUT ROWID`,
 ];

@@ -23,9 +23,8 @@ import {
 } from "@/session/index.js";
 import { YUKINO_DATABASE_NAME } from "@/storage/constants.js";
 import { getYukinoDir, projectKey, yukinoPath } from "@/storage/index.js";
-import { SQLITE_INITIAL_SCHEMA } from "@/storage/migrations.js";
 import { projectApprovals, projects } from "@/storage/schema.js";
-import { withPrivateDatabase, withYukinoDatabase } from "@/storage/sqlite.js";
+import { closeYukinoDatabase, withYukinoDatabase } from "@/storage/sqlite.js";
 import { TaskStore } from "@/todo/store.js";
 
 describe("global storage", () => {
@@ -72,9 +71,9 @@ describe("global storage", () => {
       new TaskStore("first-session").update(() => ({ nextId: 1, tasks: [] }));
       expect(
         readdirSync(getYukinoDir(), { recursive: true }).filter((file) =>
-          String(file).endsWith(".sqlite"),
+          String(file).endsWith(".db"),
         ),
-      ).toEqual(["yukino.sqlite"]);
+      ).toEqual(["yukino.db"]);
       expect(createPlanPath()).toContain(getYukinoDir());
       expect(existsSync(join(first, ".yukino"))).toBe(false);
       expect(existsSync(join(second, ".yukino"))).toBe(false);
@@ -83,26 +82,18 @@ describe("global storage", () => {
     }
   });
 
-  it("upgrades existing SQLite state and reuses a WAL connection", () => {
+  it("initializes SQLite state and reuses a WAL connection", () => {
     const path = yukinoPath(YUKINO_DATABASE_NAME);
     const project = {
       projectKey: "existing",
       cwd: getYukinoDir(),
       createdAt: 1,
     };
-    withPrivateDatabase(
-      path,
-      (database) => {
-        for (const statement of SQLITE_INITIAL_SCHEMA) {
-          database.run(statement);
-        }
-        database.run(sql`PRAGMA user_version = 1`);
-        database.insert(projects).values(project).run();
-      },
-      true,
-    );
+    const connection = withYukinoDatabase((database) => {
+      database.insert(projects).values(project).run();
+      return database;
+    }, true);
 
-    const connection = withYukinoDatabase((database) => database);
     expect(withYukinoDatabase((database) => database)).toBe(connection);
     withYukinoDatabase((database) => {
       expect(database.get(sql`PRAGMA journal_mode`)).toEqual({
@@ -111,6 +102,14 @@ describe("global storage", () => {
       expect(database.select().from(projects).all()).toEqual([project]);
       expect(database.select().from(projectApprovals).all()).toEqual([]);
     });
+    expect(existsSync(`${path}-wal`)).toBe(true);
+    expect(existsSync(`${path}-shm`)).toBe(true);
+    closeYukinoDatabase();
+    expect(existsSync(`${path}-wal`)).toBe(false);
+    expect(existsSync(`${path}-shm`)).toBe(false);
+    expect(
+      withYukinoDatabase((database) => database.select().from(projects).all()),
+    ).toEqual([project]);
   });
 
   it("does not create a database or session lock for a missing transcript read", () => {

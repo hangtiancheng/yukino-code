@@ -515,7 +515,7 @@ describe("teams orchestration", () => {
       .getTaskStore("Auth Work")
       .write({ todos: [{ subject: "saved work" }] });
     const path = teamDir(project, "Auth Work");
-    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) =>
+    withPrivateDatabase(yukinoPath("yukino.db"), (database) =>
       database
         .update(roster)
         .set({ payload: "{broken config" })
@@ -531,7 +531,7 @@ describe("teams orchestration", () => {
     expect(result.isError).toBe(true);
     expect(
       withPrivateDatabase(
-        yukinoPath("yukino.sqlite"),
+        yukinoPath("yukino.db"),
         (database) =>
           database
             .select({ payload: roster.payload })

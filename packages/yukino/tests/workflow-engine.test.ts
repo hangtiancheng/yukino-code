@@ -890,7 +890,7 @@ describe("workflow execution from the Claude Code script contract", () => {
   it("rejects unknown new journal records before effects", async () => {
     const f = fixture();
     await f.execute("return await agent('once')");
-    const path = yukinoPath("yukino.sqlite");
+    const path = yukinoPath("yukino.db");
     withPrivateDatabase(path, (database) => {
       const seq = database.$count(workflowJournal).sync() + 1;
       database
@@ -912,18 +912,18 @@ describe("workflow execution from the Claude Code script contract", () => {
   it("rejects corrupt journals rather than silently repeating side effects", async () => {
     const f = fixture();
     await f.execute("return await agent('task')");
-    writeFileSync(yukinoPath("yukino.sqlite"), "invalid database");
+    writeFileSync(yukinoPath("yukino.db"), "invalid database");
     expect(
       (await f.execute("return await agent('task')", { resume: true })).status,
     ).toBe("failed");
     expect(f.invoke).toHaveBeenCalledTimes(1);
-    await expect(access(yukinoPath("yukino.sqlite"))).resolves.toBeUndefined();
+    await expect(access(yukinoPath("yukino.db"))).resolves.toBeUndefined();
   });
 
   it("rejects entries over the remaining journal budget before transferring their payloads", async () => {
     const f = fixture();
     expect((await f.execute("return 1")).status).toBe("completed");
-    const path = yukinoPath("yukino.sqlite");
+    const path = yukinoPath("yukino.db");
     withPrivateDatabase(path, (database) => {
       const seq = database.$count(workflowJournal).sync() + 1;
       database

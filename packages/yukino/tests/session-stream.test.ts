@@ -509,7 +509,7 @@ describe("bounded session stream and file transport", () => {
     const source = SessionManager.create(project());
     source.append({ role: "user", content: "original" });
     const revision = source.revision;
-    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+    withPrivateDatabase(yukinoPath("yukino.db"), (database) => {
       database.run(sql`
       CREATE TRIGGER fail_leaf BEFORE INSERT ON session_records
       WHEN NEW.revision = ${sql.raw(String(revision + 2))}
@@ -523,7 +523,7 @@ describe("bounded session stream and file transport", () => {
     );
     expect(SessionManager.open(source.cwd, source.id).revision).toBe(revision);
     expect(source.revision).toBe(revision);
-    withPrivateDatabase(yukinoPath("yukino.sqlite"), (database) => {
+    withPrivateDatabase(yukinoPath("yukino.db"), (database) => {
       database.run(sql`DROP TRIGGER fail_leaf`);
     });
     source.append({ role: "user", content: "next" });
