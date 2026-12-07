@@ -2,7 +2,7 @@
 // `logger` export and the createChildLogger() factory.
 //
 
-import { lt } from "drizzle-orm";
+import { lt, sql } from "drizzle-orm";
 import pino, { type Logger, type LoggerOptions } from "pino";
 
 import {
@@ -13,7 +13,7 @@ import {
   UNSAFE_NAME_SEGMENT_PATTERN,
 } from "@/logger/constants.js";
 import { logEntries } from "@/storage/schema.js";
-import { withYukinoDatabase } from "@/storage/sqlite.js";
+import { withYukinoDatabase, type SqliteDatabase } from "@/storage/sqlite.js";
 
 export * from "@/logger/constants.js";
 
@@ -44,20 +44,42 @@ export function sanitizeNameSegment(name: string): string {
   return cleaned || DEFAULT_NAME_SEGMENT;
 }
 
+function prepareLogInsert(database: SqliteDatabase) {
+  return database
+    .insert(logEntries)
+    .values({
+      sessionId: sql.placeholder("sessionId"),
+      timestamp: sql.placeholder("timestamp"),
+      payload: sql.placeholder("payload"),
+    })
+    .prepare();
+}
+
+const logInserts = new WeakMap<
+  SqliteDatabase,
+  ReturnType<typeof prepareLogInsert>
+>();
+
 export function initLogger(opts: InitLoggerOptions): Logger {
   withYukinoDatabase(() => undefined, true);
   const destination = {
     write(payload: string) {
-      withYukinoDatabase((database) => {
-        database
-          .insert(logEntries)
-          .values({
+      try {
+        withYukinoDatabase((database) => {
+          let insert = logInserts.get(database);
+          if (!insert) {
+            insert = prepareLogInsert(database);
+            logInserts.set(database, insert);
+          }
+          insert.run({
             sessionId: opts.sessionId,
             timestamp: Date.now(),
             payload: payload.trimEnd(),
-          })
-          .run();
-      }, true);
+          });
+        }, true);
+      } catch {
+        // Diagnostic write failures must not interrupt the caller.
+      }
     },
   };
 

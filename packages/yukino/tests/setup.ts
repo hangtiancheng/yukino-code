@@ -22,7 +22,9 @@ function resetHome(): void {
 
 resetHome();
 beforeEach(resetHome);
-afterAll(() => {
+afterAll(async () => {
+  const { closeYukinoDatabase } = await import("@/storage/sqlite.js");
+  closeYukinoDatabase();
   for (const home of homes) {
     rmSync(home, { recursive: true, force: true });
   }

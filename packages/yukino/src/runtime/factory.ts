@@ -18,6 +18,7 @@ import { registerProject } from "@/history/index.js";
 import { HookEngine, validate as validateHooks } from "@/hooks/index.js";
 import { createClient } from "@/llm/client.js";
 import { createChildLogger } from "@/logger/index.js";
+import { MCP_RESOURCE_ARTIFACT_DIR } from "@/mcp/constants.js";
 import { MCPManager } from "@/mcp/manager.js";
 import {
   DirectoryMCPArtifactStore,
@@ -431,7 +432,9 @@ export async function createAgentRuntime(
     registerRuntimeTool(
       new MCPReadResourceTool(
         mcpManager,
-        new DirectoryMCPArtifactStore(sessionPath(sessionId, "mcp-resources")),
+        new DirectoryMCPArtifactStore(
+          sessionPath(sessionId, MCP_RESOURCE_ARTIFACT_DIR),
+        ),
       ),
     );
     if (opts.mcpServers?.length) {

@@ -20,11 +20,12 @@ import { logger } from "@/shared/logger.js";
 const BUSY_TIMEOUT_MS = 5_000;
 
 const SCHEMA_VERSION = "1";
+const VECTOR_REVISION_KEY = "vector_revision";
 
 const SQLITE_BUSY = 5;
 
 export interface VectorCache {
-  dataVersion: number;
+  revision: string | null;
   dim: number;
   ids: string[];
   matrix: Float32Array;
@@ -75,13 +76,6 @@ export function isBusyError(err: unknown): boolean {
   );
 }
 
-export function currentDataVersion(db: Database): number {
-  const row = db.prepare("PRAGMA data_version").get() as
-    { data_version?: unknown } | undefined;
-  const value = Number(row?.data_version ?? Number.NaN);
-  return Number.isFinite(value) ? value : 0;
-}
-
 export function readMeta(db: Database, key: string): string | null {
   const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as
     { value?: unknown } | undefined;
@@ -95,8 +89,28 @@ export function writeMeta(db: Database, key: string, value: string): void {
   ).run(key, value);
 }
 
-export function invalidateCache(ctx: DocsContext): void {
-  ctx.cache = null;
+export function readVectorRevision(db: Database): string | null {
+  return readMeta(db, VECTOR_REVISION_KEY);
+}
+
+export function updateVectorIndex<T>(ctx: DocsContext, work: () => T): T {
+  ctx.db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    ctx.db
+      .prepare(
+        "INSERT INTO meta(key, value) VALUES (?, '1') " +
+          "ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1",
+      )
+      .run(VECTOR_REVISION_KEY);
+    ctx.db.exec("COMMIT");
+    return result;
+  } catch (err) {
+    try {
+      ctx.db.exec("ROLLBACK");
+    } catch {}
+    throw err;
+  }
 }
 
 function assertPrivateDatabaseFile(filePath: string): void {
@@ -175,22 +189,32 @@ export async function ensureSchema(ctx: DocsContext): Promise<void> {
     throw new Error("Embedding provider returned an empty vector.");
   }
 
-  const storedVersion = readMeta(ctx.db, "schema_version");
-  const storedDim = readMeta(ctx.db, "dim");
-  if (storedVersion === SCHEMA_VERSION && storedDim === String(dim)) {
+  const expectedDim = String(dim);
+  const isCurrent = () =>
+    readMeta(ctx.db, "schema_version") === SCHEMA_VERSION &&
+    readMeta(ctx.db, "dim") === expectedDim;
+  if (isCurrent()) {
     return;
   }
 
-  if (storedVersion === SCHEMA_VERSION && storedDim !== null) {
-    logger.warn(
-      { storedDim, dim },
-      "index dimension mismatch, wiping and rebuilding the index",
-    );
+  const initialized = updateVectorIndex(ctx, () => {
+    if (isCurrent()) {
+      return false;
+    }
+    const storedDim = readMeta(ctx.db, "dim");
+    if (storedDim !== null && storedDim !== expectedDim) {
+      logger.warn(
+        { storedDim, dim },
+        "index dimension mismatch, wiping and rebuilding the index",
+      );
+    }
+    ctx.db.exec("DELETE FROM chunks");
+    ctx.db.exec("DELETE FROM sources");
+    writeMeta(ctx.db, "schema_version", SCHEMA_VERSION);
+    writeMeta(ctx.db, "dim", expectedDim);
+    return true;
+  });
+  if (initialized) {
+    logger.info({ dim, path: ctx.index.dbPath }, "vector index created");
   }
-  ctx.db.exec("DELETE FROM chunks");
-  ctx.db.exec("DELETE FROM sources");
-  writeMeta(ctx.db, "schema_version", SCHEMA_VERSION);
-  writeMeta(ctx.db, "dim", String(dim));
-  invalidateCache(ctx);
-  logger.info({ dim, path: ctx.index.dbPath }, "vector index created");
 }

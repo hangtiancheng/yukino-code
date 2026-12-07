@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -22,7 +21,14 @@ import { MemoryPermissionChecker } from "@/memory/permissions.js";
 import { PermissionChecker, type PermissionMode } from "@/permissions/index.js";
 import { requestToolPermission } from "@/permissions/request.js";
 import { analyzeShell } from "@/permissions/shell.js";
-import { projectPath, yukinoPath, getSessionsDir } from "@/storage/index.js";
+import {
+  projectKey,
+  projectPath,
+  yukinoPath,
+  getSessionsDir,
+} from "@/storage/index.js";
+import { projectApprovals } from "@/storage/schema.js";
+import { withYukinoDatabase } from "@/storage/sqlite.js";
 import { GlobTool } from "@/tools/glob.js";
 import { GrepTool } from "@/tools/grep.js";
 import { ReadFileTool } from "@/tools/read-file.js";
@@ -370,12 +376,18 @@ describe("remembered scopes", () => {
     const directory = cwd();
     const checker = new PermissionChecker(directory);
     checker.allowAlways("Bash", { command: "git push origin main" });
+    expect(existsSync(projectPath(directory, "permissions.yaml"))).toBe(false);
     expect(
-      readFileSync(projectPath(directory, "permissions.yaml"), "utf8"),
-    ).toContain("Bash(git push*)");
+      withYukinoDatabase((database) =>
+        database.select().from(projectApprovals).all(),
+      ),
+    ).toEqual([
+      { projectKey: projectKey(directory), tool: "Bash", pattern: "git push*" },
+    ]);
     expect(
-      checker.check("Bash", "command", { command: "git push upstream dev" })
-        .effect,
+      new PermissionChecker(directory).check("Bash", "command", {
+        command: "git push upstream dev",
+      }).effect,
     ).toBe("allow");
     for (const separator of separators) {
       expect(

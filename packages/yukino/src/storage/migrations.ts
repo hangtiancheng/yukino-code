@@ -106,3 +106,13 @@ export const SQLITE_INITIAL_SCHEMA = [
     PRIMARY KEY (directory, runId, seq)
   ) STRICT`,
 ];
+
+export const SQLITE_STORAGE_SCHEMA_V2 = [
+  sql`CREATE INDEX contexts_by_session ON contexts (projectKey, sessionId)`,
+  sql`CREATE TABLE project_approvals (
+    projectKey TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    pattern TEXT NOT NULL,
+    PRIMARY KEY (projectKey, tool, pattern)
+  ) STRICT, WITHOUT ROWID`,
+];

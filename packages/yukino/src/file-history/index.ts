@@ -140,8 +140,8 @@ export class FileHistory {
       if (!this.trackedFiles.has(filePath)) {
         this.baselines.set(filePath, this.captureBaseline(filePath));
         this.trackedFiles.add(filePath);
+        this.saveUnlocked();
       }
-      this.saveUnlocked();
     });
   }
 

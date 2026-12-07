@@ -11,9 +11,13 @@ export const PRIVATE_FILE_MODE = 0o600;
 export const PRIVATE_STATE_NOT_FILE_ERROR =
   "Private state must be a regular file";
 export const SQLITE_BUSY_TIMEOUT_MS = 5_000;
+export const SQLITE_HEADER_SIZE = 100n;
 export const SQLITE_PAGE_SIZE = 16;
+export const SQLITE_SCHEMA_VERSION = 2;
 export const SQLITE_UNSUPPORTED_SCHEMA_ERROR =
   "Unsupported SQLite storage schema";
+export const SQLITE_DATABASE_REPLACED_ERROR =
+  "SQLite database was replaced or truncated while open. Restart Yukino to reopen it.";
 export const SQLITE_ROLLBACK_SUFFIX = "-journal";
 export const SQLITE_SIDECAR_SUFFIXES = [SQLITE_ROLLBACK_SUFFIX, "-wal", "-shm"];
 export const SQLITE_UNSAFE_FILE_ERROR =

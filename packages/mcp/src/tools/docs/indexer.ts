@@ -1,5 +1,5 @@
 import type { DocsContext } from "./store.js";
-import { invalidateCache, isBusyError } from "./store.js";
+import { isBusyError, updateVectorIndex } from "./store.js";
 import { normalizeVector, vectorToBlob } from "./utils.js";
 
 export interface IndexChunk {
@@ -19,19 +19,9 @@ export class LockConflictError extends Error {
 
 function transact<T>(ctx: DocsContext, label: string, work: () => T): T {
   try {
-    ctx.db.exec("BEGIN IMMEDIATE");
+    return updateVectorIndex(ctx, work);
   } catch (err) {
     throw isBusyError(err) ? new LockConflictError(label) : err;
-  }
-  try {
-    const result = work();
-    ctx.db.exec("COMMIT");
-    return result;
-  } catch (err) {
-    try {
-      ctx.db.exec("ROLLBACK");
-    } catch {}
-    throw err;
   }
 }
 
@@ -89,7 +79,6 @@ export async function indexChunks(
       );
     }
   });
-  invalidateCache(ctx);
   return chunks.length;
 }
 
@@ -127,7 +116,6 @@ export async function replaceSource(
         .run(source, hash);
     }
   });
-  invalidateCache(ctx);
   return chunks.length;
 }
 

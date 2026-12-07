@@ -2,6 +2,7 @@ import { lstatSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, dirname, sep } from "node:path";
 
+import { eq, sql } from "drizzle-orm";
 import yaml from "js-yaml";
 import z, { parse } from "zod";
 
@@ -19,14 +20,11 @@ import {
   SAFE_PREFIXES,
 } from "@/permissions/constants.js";
 import { analyzeShell } from "@/permissions/shell.js";
-import { projectPath, yukinoPath } from "@/storage/index.js";
-import { writePrivateFileAtomicallySync } from "@/storage/private.js";
-import {
-  readPrivateFileSync as readFileSync,
-  mkdirPrivateSync as mkdirSync,
-} from "@/storage/private.js";
+import { PROJECTS_DIR_NAME, projectKey, yukinoPath } from "@/storage/index.js";
+import { readPrivateFileSync as readFileSync } from "@/storage/private.js";
+import { projectApprovals } from "@/storage/schema.js";
+import { withYukinoDatabase, type SqliteDatabase } from "@/storage/sqlite.js";
 import { TEAMMATE_COORDINATION_TOOLS } from "@/teams/constants.js";
-import { withFileSyncLock } from "@/teams/file-lock.js";
 import { mcpCallPermissionContent } from "@/tools/mcp-call.js";
 import { parseFilePatches, patchPaths } from "@/tools/patch.js";
 import { asErrorString, isObject, strArg } from "@/utils/index.js";
@@ -295,14 +293,33 @@ interface CachedRules {
   rules: Rule[];
 }
 
+function prepareProjectApprovals(database: SqliteDatabase) {
+  return database
+    .select({ tool: projectApprovals.tool, pattern: projectApprovals.pattern })
+    .from(projectApprovals)
+    .where(eq(projectApprovals.projectKey, sql.placeholder("projectKey")))
+    .prepare();
+}
+
+const approvalQueries = new WeakMap<
+  SqliteDatabase,
+  ReturnType<typeof prepareProjectApprovals>
+>();
+
 export class RuleEngine {
   private userPath: string;
   private projectPath: string;
+  private projectKey: string;
   private cache = new Map<string, CachedRules>();
 
   constructor(cwd: string) {
     this.userPath = yukinoPath(PERMISSIONS_RULES_FILENAME);
-    this.projectPath = projectPath(cwd, PERMISSIONS_RULES_FILENAME);
+    this.projectKey = projectKey(cwd);
+    this.projectPath = yukinoPath(
+      PROJECTS_DIR_NAME,
+      this.projectKey,
+      PERMISSIONS_RULES_FILENAME,
+    );
   }
 
   // Read a single rules file; skips re-reading and parsing on cache hit.
@@ -338,33 +355,35 @@ export class RuleEngine {
   // still stats both files; callers that evaluate repeatedly within one
   // decision (e.g. compound-command checks) memoize and share one snapshot.
   snapshot(): Rule[] {
-    return [this.userPath, this.projectPath].flatMap((p) => this.rulesFor(p));
+    const configured = [this.userPath, this.projectPath].flatMap((path) =>
+      this.rulesFor(path),
+    );
+    const remembered =
+      withYukinoDatabase((database) => {
+        let query = approvalQueries.get(database);
+        if (!query) {
+          query = prepareProjectApprovals(database);
+          approvalQueries.set(database, query);
+        }
+        return query.all({ projectKey: this.projectKey });
+      }) ?? [];
+    return [
+      ...configured,
+      ...remembered.map((rule): Rule => ({ ...rule, effect: "allow" })),
+    ];
   }
 
-  // Persists a rule to the project-level YAML file in the `Tool(pattern)`
-  // format so "allow always" survives a restart.
-  appendProjectRule(rule: Rule): void {
-    mkdirSync(dirname(this.projectPath));
-    withFileSyncLock(this.projectPath, () => {
-      const rules = loadRulesFile(this.projectPath);
-      const exists = rules.some(
-        (r) =>
-          r.tool === rule.tool &&
-          r.pattern === rule.pattern &&
-          r.effect === rule.effect,
-      );
-      if (exists) {
-        return;
-      }
-
-      rules.push(rule);
-      const entries = rules.map((r) => ({
-        rule: `${r.tool}(${r.pattern})`,
-        effect: r.effect,
-      }));
-      writePrivateFileAtomicallySync(this.projectPath, yaml.dump(entries));
-      this.cache.delete(this.projectPath);
-    });
+  rememberProjectApprovals(rules: Pick<Rule, "tool" | "pattern">[]): void {
+    if (rules.length === 0) {
+      return;
+    }
+    withYukinoDatabase((database) => {
+      database
+        .insert(projectApprovals)
+        .values(rules.map((rule) => ({ ...rule, projectKey: this.projectKey })))
+        .onConflictDoNothing()
+        .run();
+    }, true);
   }
 }
 
@@ -952,16 +971,13 @@ export class PermissionChecker {
     args: Record<string, unknown>,
     patterns = this.rememberPatterns(toolName, args),
   ): void {
-    for (const pattern of patterns) {
+    const rules = patterns.flatMap((pattern) => {
       const match = RULE_RE.exec(pattern);
-      if (match?.[1] === toolName) {
-        this.ruleEngine.appendProjectRule({
-          tool: match[1],
-          pattern: match[2],
-          effect: "allow",
-        });
-      }
-    }
+      return match?.[1] === toolName
+        ? [{ tool: toolName, pattern: match[2] }]
+        : [];
+    });
+    this.ruleEngine.rememberProjectApprovals(rules);
   }
 
   /**

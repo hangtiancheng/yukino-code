@@ -3,7 +3,6 @@ import { dirname } from "node:path";
 import { and, eq } from "drizzle-orm";
 
 import type { Message } from "@/conversation/index.js";
-import { registerProject } from "@/history/index.js";
 import {
   BRANCH_SUMMARY,
   SESSION_NOT_FOUND,
@@ -214,9 +213,11 @@ export class SessionManager {
     const path = getSessionLockPath(manager.cwd, manager.id);
     mkdirPrivateSync(dirname(path));
     withFileSyncLock(path, () => {
-      publishSession(path, document, options.signal);
+      publishSession(path, document, {
+        signal: options.signal,
+        cwd: manager.cwd,
+      });
     });
-    registerProject(manager.cwd);
     return manager;
   }
 

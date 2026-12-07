@@ -60,7 +60,7 @@ function updateActivity(operation: (database: SqliteDatabase) => void): void {
   }, true);
 }
 
-function insertProject(database: SqliteDatabase, cwd: string): void {
+export function insertProject(database: SqliteDatabase, cwd: string): void {
   database
     .insert(projects)
     .values({ projectKey: projectKey(cwd), cwd, createdAt: Date.now() })
@@ -70,9 +70,9 @@ function insertProject(database: SqliteDatabase, cwd: string): void {
 
 export function registerProject(cwd: string): void {
   const canonical = canonicalPath(cwd);
-  updateActivity((database) => {
+  withYukinoDatabase((database) => {
     insertProject(database, canonical);
-  });
+  }, true);
 }
 
 export function recordInput(options: InputOptions): InputEntry {

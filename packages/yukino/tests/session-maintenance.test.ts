@@ -20,6 +20,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FILE_HISTORY_DIR_NAME } from "@/file-history/constants.js";
+import { MCP_RESOURCE_ARTIFACT_DIR } from "@/mcp/constants.js";
 import {
   SESSION_LEASE_ACTIVE,
   SESSION_LEASE_SUFFIX,
@@ -30,6 +31,7 @@ import {
   SESSION_STORAGE_CHANGED,
   SESSION_STORAGE_UNSAFE,
 } from "@/session/constants.js";
+import { saveTranscriptMessage } from "@/session/index.js";
 import {
   acquireSessionRunLease,
   listSessionRunLeases,
@@ -54,8 +56,9 @@ import {
 } from "@/session/records.js";
 import { getYukinoDir } from "@/storage/index.js";
 import { mkdirPrivateSync, writePrivateFileSync } from "@/storage/private.js";
-import { sessions, sessionRecords } from "@/storage/schema.js";
+import { contexts, sessions, sessionRecords } from "@/storage/schema.js";
 import { withYukinoDatabase } from "@/storage/sqlite.js";
+import { TRANSCRIPT_FILENAME } from "@/subagent/constants.js";
 import { SPILL_DIR_NAME } from "@/tool-result/constants.js";
 import { canonicalPath } from "@/utils/paths.js";
 
@@ -299,6 +302,36 @@ describe("confirmed session maintenance", () => {
     writePrivateFileSync(legacy, "old state\n");
     execute(target, planSessionMaintenance(target, "delete"));
     expect(readFileSync(legacy, "utf8")).toBe("old state\n");
+  });
+
+  it("keeps spill references from the child transcript and deletes owned SQLite state", () => {
+    const { manager, target } = session();
+    const owner = getSessionArtifactsDir(manager.id);
+    const child = join(owner, TRANSCRIPT_FILENAME);
+    const resourcePath = join(owner, MCP_RESOURCE_ARTIFACT_DIR, "resource");
+    const output = spill(manager.id, "child-output");
+    saveTranscriptMessage(child, {
+      role: "user",
+      content: output,
+      timestamp: 1,
+    });
+    writePrivateFileSync(resourcePath, "resource");
+    const { projectKey } = sessionStorageIdentity(target);
+    withYukinoDatabase((database) => {
+      database
+        .insert(contexts)
+        .values({ projectKey, id: "context", sessionId: target.sessionId })
+        .run();
+    });
+
+    expect(planSessionMaintenance(target, "cleanup").paths).toEqual([]);
+    expect(existsSync(output)).toBe(true);
+    execute(target, planSessionMaintenance(target, "delete"));
+    expect(existsSync(owner)).toBe(false);
+    expect(getTranscriptIndex(child)).toBeUndefined();
+    expect(
+      withYukinoDatabase((database) => database.select().from(contexts).all()),
+    ).toEqual([]);
   });
 
   it("removes wholly orphaned spill trees and allows empty cleanup", () => {

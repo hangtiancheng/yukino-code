@@ -224,7 +224,7 @@ export class AgentRuntimeImpl implements AgentRuntime {
           identity.storageRoot,
           identity.transcriptPath,
         );
-        ensureSessionHeaderUnderLock(identity.transcriptPath);
+        ensureSessionHeaderUnderLock(identity.transcriptPath, identity.cwd);
       },
     );
   }

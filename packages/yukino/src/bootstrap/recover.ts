@@ -11,6 +11,7 @@ import {
   appendPrivateFileSync as appendFileSync,
   mkdirPrivateSync as mkdirSync,
 } from "@/storage/private.js";
+import { closeYukinoDatabase } from "@/storage/sqlite.js";
 import {
   captureTelemetryError,
   shutdownTelemetry,
@@ -162,5 +163,6 @@ export function recover(): void {
     runExitCleanups();
     closeLogger();
     recordExit(code);
+    closeYukinoDatabase();
   });
 }

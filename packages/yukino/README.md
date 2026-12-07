@@ -43,7 +43,7 @@ Yukino runs in the terminal, in non-interactive print mode, in a browser over We
 
 ### Conversation and Memory
 
-- Session persistence with JSONL-based storage for cross-session resume
+- Session persistence with SQLite storage for cross-session resume and JSONL import/export
 - Session-local persistent goals with automatic continuation, explicit pause/resume, token budgets, and completion/blocker audits
 - Automatic context compaction when conversations approach the model's context window
 - Long-term memory extraction and recall across sessions (disable with `enable_memory: false` in `~/.yukino/config.yaml`)
@@ -158,7 +158,7 @@ Yukino stores its configuration and runtime state under `~/.yukino`. The current
 ├── config.yaml                            # Provider endpoints, credentials and models; default provider, permission mode, hooks, MCP and runtime settings.
 ├── AGENTS.md                              # Global Markdown instructions and coding/workflow rules supplied to sessions in every project.
 ├── permissions.yaml                       # User-wide Tool(pattern) permission rules and their effects, evaluated alongside project-specific rules.
-├── yukino.sqlite                          # Transcripts, session and team state, activity, trust, workflows, credentials, logs and the default MCP docs index.
+├── yukino.sqlite                          # Transcripts, session and team state, activity, trust, remembered project approvals, workflows, credentials, logs and the default MCP docs index.
 ├── prompts/                               # Global reusable slash-command templates; nested directories provide command namespaces.
 │   └── <command>.md                       # Markdown prompt body and optional YAML metadata; its relative path determines the slash-command name.
 ├── agents/                                # User-defined agent profiles that add agents or override built-in agent definitions by name.
@@ -171,7 +171,7 @@ Yukino stores its configuration and runtime state under `~/.yukino`. The current
 │   └── <memory>.md                        # Individual user/feedback memory: YAML name, description and type, followed by detailed Markdown content.
 ├── projects/                              # Project-scoped permission and memory state, isolated by canonical working-directory identity.
 │   └── <project-key>/                     # One project namespace; the key is the SHA-256 hash of its canonical absolute cwd.
-│       ├── permissions.yaml               # Project Tool(pattern) rules, including persisted allow-always approvals for tool operations.
+│       ├── permissions.yaml               # User-authored project Tool(pattern) rules.
 │       ├── workflow-runs/<run-id>/         # Editable script.js snapshot.
 │       └── memory/                        # Long-term knowledge about this project, such as architecture, conventions, decisions and reference material.
 │           ├── MEMORY.md                  # Project memory entrypoint with concise links to project topics and shared global memories.
@@ -179,7 +179,7 @@ Yukino stores its configuration and runtime state under `~/.yukino`. The current
 ├── session-data/                         # Session locks, leases and artifacts.
 │   ├── <project-key>/                     # Locks and run leases for sessions in this project.
 │   └── artifacts/                         # Session-owned supporting data, keyed by session ID independently of the executing agent's current directory.
-│       └── <session-id>/                  # File backups, clipboard images and tool/shell output.
+│       └── <session-id>/                  # File backups, clipboard images, MCP resources and tool/shell output.
 │           ├── file-history/              # File-rewind checkpoints and original file bytes, together with clipboard image attachments for this session.
 │           │   ├── <file-backup>          # Original file bytes for first-tracked baselines and per-checkpoint versions used to restore workspace files.
 │           │   └── <clipboard-image>.png  # Clipboard image bytes; prompt @ references load these PNGs as image attachments in user messages.
@@ -198,9 +198,9 @@ Yukino stores its configuration and runtime state under `~/.yukino`. The current
             └── <Git working tree>         # Checked-out source files on the worktree branch, the .git link file and copied project .agents resources.
 ```
 
-Drizzle ORM defines the SQLite tables and runs synchronous queries and transactions through Node.js's built-in `node:sqlite`. Store initialization SQL lives alongside the table definitions in `src/storage/`. JSONL remains the session interchange format for `/export`, `/import`, and the corresponding SDK and RPC APIs.
+Drizzle ORM defines the SQLite tables and runs synchronous queries and transactions through Node.js's built-in `node:sqlite`. Yukino reuses one connection per process and uses WAL so readers can continue while another process commits. Store initialization SQL lives alongside the table definitions in `src/storage/`. JSONL remains the session interchange format for `/export`, `/import`, and the corresponding SDK and RPC APIs.
 
-The unified database starts fresh. Existing SQLite files stay on disk.
+Yukino creates the unified database on first use and upgrades its schema transactionally.
 
 ### Global resources
 
@@ -214,7 +214,7 @@ The unified database starts fresh. Existing SQLite files stay on disk.
 
 A project key is the lowercase hexadecimal SHA-256 of the canonical absolute `cwd`. Canonicalization resolves symlinks, so aliases of the same directory share a namespace. Distinct directories, including subdirectories and worktree directories, have distinct namespaces. Renaming or moving a project changes its key.
 
-The database stores conversation transcripts, compaction records and goal state by project. Session locks and run leases live under `session-data/<project-key>/`. `/resume` lists sessions only from the current directory's namespace. `projects/<project-key>/memory/` stores project memories, and `projects/<project-key>/permissions.yaml` stores remembered project permission rules. Teams use the same directory-based project key under `team-data/`.
+The database stores conversation transcripts, compaction records and goal state by project. Session locks and run leases live under `session-data/<project-key>/`. `/resume` lists sessions only from the current directory's namespace. `projects/<project-key>/memory/` stores project memories, and `projects/<project-key>/permissions.yaml` defines manually configured project permission rules. Remembered approvals are stored in SQLite by canonical project key. Teams use the same directory-based project key under `team-data/`.
 
 For example, starting Yukino in `/workspace/repo/app` and in `/workspace/other` produces different session lists and project memories, while both use the same input history and global prompt templates.
 
@@ -698,11 +698,11 @@ Agent defaults to `kind: "teammate"`, joins the selected team or creates one aut
 
 The same combinations work for other built-in and user-defined roles. Role tool restrictions, permissions, models, and `max_turns` apply in either context mode. `run_in_background` separately controls one-shot scheduling. For persistent teammates, `fork` seeds the initial conversation once; later assignments reuse the teammate's own history. Forking copies the conversation without sharing subsequent changes, and closes pending parent tool calls only in the copied transcript.
 
-Ordinary subagents run once. On completion, failure, or interruption, the host waits for their owned background commands to stop and releases their scoped tool registry. Parent-owned MCP tools are borrowed, not shut down by a child. Background task records and subagent transcripts persist under `~/.yukino/session-data/artifacts/`; `TaskOutput` includes the transcript path and timestamps. Finished results remain queryable from disk after the in-memory retention limit, and delivered notifications are recorded in the leader's session. Resuming restores terminal outcomes and reports abandoned running tasks as interrupted failures. Iteration-limit and model failures preserve partial text alongside the error and transcript. Cancellation callbacks are discarded when runners settle. A fork cannot create or replace teams, or stop parent-owned work.
+Ordinary subagents run once. On completion, failure, or interruption, the host waits for their owned background commands to stop and releases their scoped tool registry. Parent-owned MCP tools are borrowed, not shut down by a child. Background task records and subagent transcripts persist in `~/.yukino/yukino.sqlite`. `TaskOutput` includes the transcript session ID and timestamps. Finished results remain queryable from disk after the in-memory retention limit, and delivered notifications are recorded in the leader's session. Resuming restores terminal outcomes and reports abandoned running tasks as interrupted failures. Iteration-limit and model failures preserve partial text alongside the error and transcript. Cancellation callbacks are discarded when runners settle. A fork cannot create or replace teams, or stop parent-owned work.
 
 An explicit `run_in_background: false` overrides a predefined agent's `background: true`; when omitted, the definition supplies the default, independently of `fork`. Role files accept a UTF-8 BOM before frontmatter. Delegated agents cannot manage the main session's persistent goal.
 
-Ordinary subagents have no default model-turn limit. Role files can set a positive `max_turns` to impose one. Fresh and inherited conversations, foreground and background execution all use the selected role's limit. Reaching a configured limit reports failure with partial output and a transcript path; it does not mark the assignment complete.
+Ordinary subagents have no default model-turn limit. Role files can set a positive `max_turns` to impose one. Fresh and inherited conversations, foreground and background execution all use the selected role's limit. Reaching a configured limit reports failure with partial output and the transcript session ID.
 
 Persistent teammates become idle after each turn. They keep conversation context and access to the shared task board for follow-up assignments, but must send findings with `SendMessage`; final text is not automatically forwarded to the leader. They exit on explicit shutdown, cancellation, failure, or loss of the leader. Exit clears live permission/cancellation references, releases owned tools, and resets unfinished owned tasks to unassigned/pending. Completed and cancelled records remain intact. Teammate task ownership is not released merely because a turn becomes idle.
 

@@ -33,6 +33,7 @@ export const MCP_MAX_PAGES = 100;
 export const MCP_MAX_LIST_ITEMS = 10_000;
 export const MCP_MAX_CURSOR_BYTES = 4096;
 export const MCP_RESOURCE_CURSOR_PREFIX = "yukino-page:";
+export const MCP_RESOURCE_ARTIFACT_DIR = "mcp-resources";
 export const MCP_RESOURCE_MAX_BYTES = 8 * 1024 * 1024;
 export const MCP_RESOURCE_PREVIEW_BYTES = 16 * 1024;
 export const MCP_RESOURCE_MAX_CONTENTS = 100;

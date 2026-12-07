@@ -33,7 +33,7 @@ import {
   SESSION_STORAGE_UNSAFE,
   SHA256_RE,
 } from "@/session/constants.js";
-import { getSessionLockPath, readSessionDocument } from "@/session/records.js";
+import { getSessionLockPath, getTranscriptIndex } from "@/session/records.js";
 import { PRIVATE_FILE_MODE, SESSION_ID_RE } from "@/storage/constants.js";
 import { getYukinoDir, projectKey } from "@/storage/index.js";
 import { mkdirPrivateSync } from "@/storage/private.js";
@@ -362,7 +362,7 @@ export function acquireSessionRunLease(
 ): SessionRunLeaseHandle {
   return withSessionStorageLock(target, (identity) => {
     if (
-      readSessionDocument(identity.transcriptPath)?.header.sessionId !==
+      getTranscriptIndex(identity.transcriptPath)?.sessionId !==
       identity.sessionId
     ) {
       throw new Error(SESSION_NOT_FOUND);

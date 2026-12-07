@@ -17,7 +17,11 @@ import type {
   ToolResultBlock,
   UserBashResult,
 } from "@/conversation/index.js";
-import { UserInputSchema, type UserInput } from "@/history/index.js";
+import {
+  insertProject,
+  UserInputSchema,
+  type UserInput,
+} from "@/history/index.js";
 import {
   ARTIFACT_ID_RE,
   ARTIFACT_URI_PREFIX,
@@ -72,7 +76,6 @@ import {
   SESSION_ID_RE,
 } from "@/storage/constants.js";
 import { getSessionsDir, sessionPath, yukinoPath } from "@/storage/index.js";
-import { mkdirPrivateSync } from "@/storage/private.js";
 import { sessionRecords, sessions } from "@/storage/schema.js";
 import {
   scanSqliteRows,
@@ -770,9 +773,10 @@ function validateRecords(
     completeTools?: boolean;
     parsed?: boolean;
     previous?: SessionDocument;
+    encodedBytes?: number;
   },
 ): SessionDocument {
-  const { previous, parsed, completeTools } = options;
+  const { previous, parsed, completeTools, encodedBytes } = options;
   if (
     records.length + (previous?.records.length ?? 0) + 1 >
     MAX_SESSION_RECORDS
@@ -798,7 +802,7 @@ function validateRecords(
   const toolIds = new Set(prior?.toolIds);
   const empty: ToolPathState = { pending: new Set(), depth: 0 };
   let artifactBytes = prior?.artifactBytes ?? 0;
-  let bytes = prior?.bytes ?? sessionRecordByteLength(header);
+  let bytes = encodedBytes ?? prior?.bytes ?? sessionRecordByteLength(header);
   let hasActiveLeaf = prior?.hasActiveLeaf ?? false;
   for (const raw of records) {
     if (!parsed) {
@@ -812,9 +816,11 @@ function validateRecords(
     }
     document.revision = record.revision;
     document.records.push(record);
-    bytes += sessionRecordByteLength(record);
-    if (bytes > MAX_SESSION_STREAM_BYTES) {
-      throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
+    if (encodedBytes === undefined) {
+      bytes += sessionRecordByteLength(record);
+      if (bytes > MAX_SESSION_STREAM_BYTES) {
+        throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
+      }
     }
     switch (record.type) {
       case "message": {
@@ -1646,105 +1652,108 @@ export function getTranscriptIndex(lockPath: string) {
 export function readSessionDocument(
   lockPath: string,
   previous?: SessionDocument,
+  database?: SqliteDatabase,
 ): SessionDocument | null {
   const key = transcriptKey(lockPath);
-  return (
-    withYukinoDatabase((database) =>
-      database.transaction((transaction) => {
-        const index = findTranscript(transaction, key);
-        if (!index) {
-          return null;
-        }
-        if (index.size > MAX_SESSION_STREAM_BYTES) {
-          throw new Error(
-            `${INVALID_SESSION_RECORD}: transcript byte limit exceeded.`,
-          );
-        }
-        const cached = previous && documentRows.get(previous);
-        if (
-          previous &&
-          cached?.key === key &&
-          cached.generation === index.generation &&
-          cached.revision === index.revision &&
-          cached.size === index.size
-        ) {
-          return previous;
-        }
-        let header: SessionHeader | undefined;
-        const records: SessionRecord[] = [];
-        const decoder = new TextDecoder("utf-8", {
-          fatal: true,
-          ignoreBOM: true,
-        });
-        let bytes = 0;
-        const rows = scanSqliteRows(
-          (after, limit) =>
-            transaction
-              .select({
-                revision: sessionRecords.revision,
-                payload: sql<Uint8Array | null>`CASE WHEN length(${sessionRecords.payload}) < ${MAX_SESSION_RECORD_BYTES} THEN ${sessionRecords.payload} END`,
-              })
-              .from(sessionRecords)
-              .where(
-                and(
-                  eq(sessionRecords.key, key),
-                  after === undefined
-                    ? undefined
-                    : gt(sessionRecords.revision, after),
-                ),
-              )
-              .orderBy(sessionRecords.revision)
-              .limit(limit)
-              .all(),
-          (row) => row.revision,
-        );
-        for (const { revision, payload } of rows) {
-          if (
-            !(payload instanceof Uint8Array) ||
-            payload.byteLength >= MAX_SESSION_RECORD_BYTES ||
-            (bytes += payload.byteLength + 1) > MAX_SESSION_STREAM_BYTES ||
-            records.length + 2 > MAX_SESSION_RECORDS ||
-            revision !== (header ? records.length + 1 : 0)
-          ) {
-            throw new Error(INVALID_SESSION_RECORD);
-          }
-          const raw: unknown = JSON.parse(decoder.decode(payload));
-          assertBoundedJson(raw);
-          if (header) {
-            const record = SessionRecordSchema.parse(raw);
-            if (record.revision !== revision) {
-              throw new Error(INVALID_SESSION_RECORD);
-            }
-            if (record.type === "artifact") {
-              decodeArtifact(record);
-            }
-            records.push(record);
-          } else {
-            header = SessionHeaderSchema.parse(raw);
-          }
-        }
-        if (
-          header?.sessionId !== index.sessionId ||
-          header.sessionId !== transcriptSessionId(lockPath) ||
-          records.length !== index.revision ||
-          bytes !== index.size
-        ) {
+  const read = (transaction: SqliteDatabase): SessionDocument | null => {
+    const index = findTranscript(transaction, key);
+    if (!index) {
+      return null;
+    }
+    if (index.size > MAX_SESSION_STREAM_BYTES) {
+      throw new Error(
+        `${INVALID_SESSION_RECORD}: transcript byte limit exceeded.`,
+      );
+    }
+    const cached = previous && documentRows.get(previous);
+    if (
+      previous &&
+      cached?.key === key &&
+      cached.generation === index.generation &&
+      previous.header.sessionId === index.sessionId &&
+      cached.revision === index.revision &&
+      cached.size === index.size
+    ) {
+      return previous;
+    }
+    let header: SessionHeader | undefined;
+    const records: SessionRecord[] = [];
+    const decoder = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    });
+    let bytes = 0;
+    const page = transaction
+      .select({
+        revision: sessionRecords.revision,
+        payload: sql<Uint8Array | null>`CASE WHEN length(${sessionRecords.payload}) < ${MAX_SESSION_RECORD_BYTES} THEN ${sessionRecords.payload} END`,
+      })
+      .from(sessionRecords)
+      .where(
+        and(
+          eq(sessionRecords.key, key),
+          gt(sessionRecords.revision, sql.placeholder("after")),
+        ),
+      )
+      .orderBy(sessionRecords.revision)
+      .limit(sql.placeholder("limit"))
+      .prepare();
+    const rows = scanSqliteRows(
+      (after, limit) => page.all({ after: after ?? -1, limit }),
+      (row) => row.revision,
+    );
+    for (const { revision, payload } of rows) {
+      if (
+        !(payload instanceof Uint8Array) ||
+        payload.byteLength >= MAX_SESSION_RECORD_BYTES ||
+        (bytes += payload.byteLength + 1) > MAX_SESSION_STREAM_BYTES ||
+        records.length + 2 > MAX_SESSION_RECORDS ||
+        revision !== (header ? records.length + 1 : 0)
+      ) {
+        throw new Error(INVALID_SESSION_RECORD);
+      }
+      const raw: unknown = JSON.parse(decoder.decode(payload));
+      assertBoundedJson(raw);
+      if (header) {
+        const record = SessionRecordSchema.parse(raw);
+        if (record.revision !== revision) {
           throw new Error(INVALID_SESSION_RECORD);
         }
-        const document = validateRecords(header, records, { parsed: true });
-        documentRows.set(document, index);
-        return document;
-      }),
-    ) ?? null
-  );
+        if (record.type === "artifact") {
+          decodeArtifact(record);
+        }
+        records.push(record);
+      } else {
+        header = SessionHeaderSchema.parse(raw);
+      }
+    }
+    if (
+      header?.sessionId !== index.sessionId ||
+      header.sessionId !== transcriptSessionId(lockPath) ||
+      records.length !== index.revision ||
+      bytes !== index.size
+    ) {
+      throw new Error(INVALID_SESSION_RECORD);
+    }
+    const document = validateRecords(header, records, {
+      parsed: true,
+      encodedBytes: bytes,
+    });
+    documentRows.set(document, index);
+    return document;
+  };
+  return database
+    ? read(database)
+    : (withYukinoDatabase((connection) => connection.transaction(read)) ??
+        null);
 }
 
 function writeSessionRecords(
   lockPath: string,
   document: SessionDocument,
   records: Iterable<SessionHeader | SessionRecord>,
-  expectedRevision: number,
-  signal?: AbortSignal,
+  expected: typeof sessions.$inferSelect | undefined,
+  options: { signal?: AbortSignal; cwd?: string } = {},
 ): void {
   const key = transcriptKey(lockPath);
   const index = withYukinoDatabase(
@@ -1752,8 +1761,12 @@ function writeSessionRecords(
       database.transaction(
         (transaction) => {
           const current = findTranscript(transaction, key);
+          const expectedRevision = expected?.revision ?? -1;
           const actual = current?.revision ?? -1;
-          if (actual !== expectedRevision) {
+          if (
+            actual !== expectedRevision ||
+            current?.generation !== expected?.generation
+          ) {
             throw new SessionConflictError(expectedRevision, actual);
           }
           const row = {
@@ -1774,6 +1787,9 @@ function writeSessionRecords(
             })
             .prepare();
           if (!current) {
+            if (options.cwd !== undefined) {
+              insertProject(transaction, options.cwd);
+            }
             // The catalog entry owns the records through a foreign key.
             transaction
               .insert(sessions)
@@ -1781,7 +1797,7 @@ function writeSessionRecords(
               .run();
           }
           for (const record of records) {
-            signal?.throwIfAborted();
+            options.signal?.throwIfAborted();
             const payload = Buffer.from(JSON.stringify(record));
             row.size += payload.byteLength + 1;
             if (row.size > MAX_SESSION_STREAM_BYTES) {
@@ -1789,7 +1805,7 @@ function writeSessionRecords(
             }
             insert.run({ revision: record.revision, payload });
           }
-          signal?.throwIfAborted();
+          options.signal?.throwIfAborted();
           transaction
             .update(sessions)
             .set({
@@ -1811,20 +1827,24 @@ function writeSessionRecords(
 export function publishSession(
   lockPath: string,
   document: SessionDocument,
-  signal?: AbortSignal,
+  options: { signal?: AbortSignal; cwd?: string } = {},
 ): void {
   function* records(): Generator<SessionHeader | SessionRecord> {
     yield document.header;
     yield* document.records;
   }
-  writeSessionRecords(lockPath, document, records(), -1, signal);
+  writeSessionRecords(lockPath, document, records(), undefined, options);
 }
 
-export function ensureSessionHeaderUnderLock(lockPath: string): void {
-  if (!readSessionDocument(lockPath)) {
+export function ensureSessionHeaderUnderLock(
+  lockPath: string,
+  cwd?: string,
+): void {
+  if (!getTranscriptIndex(lockPath)) {
     publishSession(
       lockPath,
       validateDocument(createSessionHeader(transcriptSessionId(lockPath)), []),
+      { cwd },
     );
   }
 }
@@ -1903,20 +1923,24 @@ export function extendValidatedSession(
   document: SessionDocument,
   records: SessionRecord[],
   filePath?: string,
+  cwd?: string,
 ): SessionDocument {
   const next = validateRecords(document.header, records, {
     previous: document,
   });
   if (filePath !== undefined) {
-    if (documentRows.has(document)) {
+    const expected = documentRows.get(document);
+    if (expected) {
       writeSessionRecords(
         filePath,
         next,
         next.records.slice(document.records.length),
-        document.revision,
+        expected,
       );
     } else {
-      publishSession(filePath, next);
+      publishSession(filePath, next, {
+        cwd: cwd === undefined ? undefined : canonicalPath(cwd),
+      });
     }
   }
   return next;
@@ -1925,8 +1949,8 @@ export function appendTranscriptMessage(
   filePath: string,
   message: SessionMessage,
   expectedRevision?: number,
+  cwd?: string,
 ): string {
-  mkdirPrivateSync(dirname(filePath));
   return withFileSyncLock(filePath, () => {
     const document =
       readSessionDocument(filePath, appendSnapshots.get(filePath)) ??
@@ -1949,6 +1973,7 @@ export function appendTranscriptMessage(
         },
       ],
       filePath,
+      cwd,
     );
     appendSnapshots.set(filePath, updated);
     return entry.entryId;

@@ -72,15 +72,24 @@ export class FileMailbox {
   receiveMatchingSync(
     predicate: (message: FileMailMessage) => boolean,
   ): FileMailMessage[] {
+    const unreadMessages = and(
+      eq(mailbox.team, this.directory),
+      eq(mailbox.recipient, this.memberName),
+      eq(mailbox.read, false),
+    );
     return (
-      this.use((database) =>
-        database.transaction(
+      this.use((database) => {
+        const pending = database
+          .select({ seq: mailbox.seq })
+          .from(mailbox)
+          .where(unreadMessages)
+          .limit(1)
+          .get();
+        if (!pending) {
+          return [];
+        }
+        return database.transaction(
           (transaction) => {
-            const unreadMessages = and(
-              eq(mailbox.team, this.directory),
-              eq(mailbox.recipient, this.memberName),
-              eq(mailbox.read, false),
-            );
             const readMessages = and(
               eq(mailbox.team, this.directory),
               eq(mailbox.recipient, this.memberName),
@@ -121,8 +130,8 @@ export class FileMailbox {
             return unread;
           },
           { behavior: "immediate" },
-        ),
-      ) ?? []
+        );
+      }) ?? []
     );
   }
 

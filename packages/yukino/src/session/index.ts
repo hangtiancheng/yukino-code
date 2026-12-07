@@ -1,11 +1,7 @@
 import { eq } from "drizzle-orm";
 import { LRUCache } from "lru-cache";
 
-import {
-  listProjects,
-  registerProject,
-  type InputEntry,
-} from "@/history/index.js";
+import { listProjects, type InputEntry } from "@/history/index.js";
 import { createChildLogger } from "@/logger/index.js";
 import {
   COMPACT_BOUNDARY,
@@ -28,7 +24,6 @@ import { getSessionsDir, projectKey, sessionPath } from "@/storage/index.js";
 import { sessions as sessionIndex } from "@/storage/schema.js";
 import { withYukinoDatabase } from "@/storage/sqlite.js";
 import { TRANSCRIPT_FILENAME } from "@/subagent/constants.js";
-import { withFileSyncLock } from "@/teams/file-lock.js";
 import { contentToText } from "@/utils/index.js";
 import { canonicalPath } from "@/utils/paths.js";
 
@@ -76,12 +71,12 @@ export function saveMessage(
   sessionId: string,
   message: SessionMessage,
 ): string {
-  const entryId = appendTranscriptMessage(
+  return appendTranscriptMessage(
     getSessionLockPath(cwd, sessionId),
     message,
+    undefined,
+    cwd,
   );
-  registerProject(cwd);
-  return entryId;
 }
 export function saveUserMessage(
   cwd: string,
@@ -112,23 +107,28 @@ export function saveCompactBoundary(
   sessionId: string,
   payload: CompactBoundaryPayload,
 ): string {
-  const entryId = saveTranscriptCompactBoundary(
+  return saveTranscriptCompactBoundary(
     getSessionLockPath(cwd, sessionId),
     payload,
+    cwd,
   );
-  registerProject(cwd);
-  return entryId;
 }
 export function saveTranscriptCompactBoundary(
   filePath: string,
   payload: CompactBoundaryPayload,
+  cwd?: string,
 ): string {
-  return appendTranscriptMessage(filePath, {
-    role: "system",
-    type: COMPACT_BOUNDARY,
-    timestamp: Date.now() / 1000,
-    content: JSON.stringify(payload),
-  });
+  return appendTranscriptMessage(
+    filePath,
+    {
+      role: "system",
+      type: COMPACT_BOUNDARY,
+      timestamp: Date.now() / 1000,
+      content: JSON.stringify(payload),
+    },
+    undefined,
+    cwd,
+  );
 }
 export function loadSession(cwd: string, sessionId: string): SessionMessage[] {
   return loadTranscript(getSessionLockPath(cwd, sessionId));
@@ -137,14 +137,12 @@ export function loadSubagentTranscript(sessionId: string): SessionMessage[] {
   return loadTranscript(sessionPath(sessionId, TRANSCRIPT_FILENAME));
 }
 export function loadTranscript(filePath: string): SessionMessage[] {
-  return withFileSyncLock(filePath, () => {
-    const document = readSessionDocument(filePath);
-    return document
-      ? getEntryPath(document).map((entry) =>
-          hydrateMessage(entry.message, document.artifacts),
-        )
-      : [];
-  });
+  const document = readSessionDocument(filePath);
+  return document
+    ? getEntryPath(document).map((entry) =>
+        hydrateMessage(entry.message, document.artifacts),
+      )
+    : [];
 }
 export function loadSessionForResume(
   cwd: string,
@@ -158,90 +156,91 @@ export function loadSessionEntries(
   sessionId: string,
 ): SessionEntry[] {
   const path = getSessionLockPath(cwd, sessionId);
-  return withFileSyncLock(path, () =>
-    structuredClone(readSessionDocument(path)?.entries ?? []),
-  );
+  return structuredClone(readSessionDocument(path)?.entries ?? []);
 }
 
 export function listSessions(cwd: string): SessionInfo[] {
   const directory = canonicalPath(getSessionsDir(cwd));
-  const rows =
+  const failures: { path: string; error: unknown }[] = [];
+  const sessions =
     withYukinoDatabase((database) =>
-      database
-        .select()
-        .from(sessionIndex)
-        .where(eq(sessionIndex.directory, directory))
-        .all(),
+      database.transaction((transaction) => {
+        const rows = transaction
+          .select()
+          .from(sessionIndex)
+          .where(eq(sessionIndex.directory, directory))
+          .all();
+        const result: SessionInfo[] = [];
+        for (const row of rows) {
+          const { key: path, sessionId: id } = row;
+          const base = {
+            id,
+            size: row.size,
+            modTime: new Date(row.modifiedAt),
+          };
+          const signature = `${row.generation}:${row.revision}`;
+          const cached = sessionListCache.get(path);
+          if (cached?.signature === signature) {
+            result.push(structuredClone(cached.info));
+            continue;
+          }
+          try {
+            const document = readSessionDocument(path, undefined, transaction);
+            if (!document) {
+              continue;
+            }
+            let firstMessage: string | undefined;
+            let messageCount = 0;
+            let lastInput: number | undefined;
+            for (const { message } of getEntryPath(document)) {
+              if (message.type) {
+                continue;
+              }
+              messageCount++;
+              if (message.role !== "user" || message.tool_results?.length) {
+                continue;
+              }
+              if (firstMessage === undefined && message.content.length) {
+                firstMessage = contentToText(message.content).slice(
+                  0,
+                  FIRST_MESSAGE_PREVIEW_CHARS,
+                );
+              }
+              if (
+                message.user_input &&
+                (lastInput === undefined ||
+                  message.user_input.timestamp > lastInput)
+              ) {
+                lastInput = message.user_input.timestamp;
+              }
+            }
+            const info = {
+              ...base,
+              firstMessage: firstMessage ?? "",
+              messageCount,
+              lastUserMessageTime:
+                lastInput === undefined ? null : new Date(lastInput),
+              metadata: document.metadata,
+            };
+            sessionListCache.set(path, { signature, info });
+            result.push(structuredClone(info));
+          } catch (error) {
+            failures.push({ path, error });
+            result.push({
+              ...base,
+              firstMessage: "",
+              messageCount: 0,
+              lastUserMessageTime: null,
+              metadata: {},
+              error: error instanceof Error ? error.message : "Invalid session",
+            });
+          }
+        }
+        return result;
+      }),
     ) ?? [];
-  const sessions: SessionInfo[] = [];
-  for (const row of rows) {
-    const { key: path, sessionId: id } = row;
-    const base = { id, size: row.size, modTime: new Date(row.modifiedAt) };
-    const signature = `${row.generation}:${row.revision}`;
-    try {
-      const info = withFileSyncLock(path, (): SessionInfo | null => {
-        const cached = sessionListCache.get(path);
-        if (cached?.signature === signature) {
-          return structuredClone(cached.info);
-        }
-        try {
-          const document = readSessionDocument(path);
-          if (!document) {
-            return null;
-          }
-          let firstMessage: string | undefined;
-          let messageCount = 0;
-          let lastInput: number | undefined;
-          for (const { message } of getEntryPath(document)) {
-            if (message.type) {
-              continue;
-            }
-            messageCount++;
-            if (message.role !== "user" || message.tool_results?.length) {
-              continue;
-            }
-            if (firstMessage === undefined && message.content.length) {
-              firstMessage = contentToText(message.content).slice(
-                0,
-                FIRST_MESSAGE_PREVIEW_CHARS,
-              );
-            }
-            if (
-              message.user_input &&
-              (lastInput === undefined ||
-                message.user_input.timestamp > lastInput)
-            ) {
-              lastInput = message.user_input.timestamp;
-            }
-          }
-          const info = {
-            ...base,
-            firstMessage: firstMessage ?? "",
-            messageCount,
-            lastUserMessageTime:
-              lastInput === undefined ? null : new Date(lastInput),
-            metadata: document.metadata,
-          };
-          sessionListCache.set(path, { signature, info });
-          return structuredClone(info);
-        } catch (error) {
-          log.error({ err: error, filePath: path }, "Session is unavailable");
-          return {
-            ...base,
-            firstMessage: "",
-            messageCount: 0,
-            lastUserMessageTime: null,
-            metadata: {},
-            error: error instanceof Error ? error.message : "Invalid session",
-          };
-        }
-      });
-      if (info) {
-        sessions.push(info);
-      }
-    } catch (error) {
-      log.error({ err: error, filePath: path }, "Session listing failed");
-    }
+  for (const { path, error } of failures) {
+    log.error({ err: error, filePath: path }, "Session is unavailable");
   }
   return sessions.sort(compareSessions);
 }

@@ -79,7 +79,7 @@ const externalizeNodeBuiltinsPlugin: EsbuildPlugin = {
     build.onResolve(
       {
         filter:
-          /^(?:@jsquash\/|quickjs-wasi(?:\/|$)|@anthropic-ai\/sandbox-runtime(?:\/|$)|@vscode\/ripgrep(?:\/|$)|write-file-atomic(?:\/|$)|file-type(?:\/|$))/,
+          /^(?:@jsquash\/|quickjs-wasi(?:\/|$)|@anthropic-ai\/sandbox-runtime(?:\/|$)|@vscode\/ripgrep(?:\/|$)|write-file-atomic(?:\/|$)|file-type(?:\/|$)|drizzle-orm(?:\/|$))/,
       },
       (args) => ({
         path: args.path,

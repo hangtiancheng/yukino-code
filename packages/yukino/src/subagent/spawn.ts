@@ -35,7 +35,7 @@ import {
 } from "@/session/lease.js";
 import {
   ensureSessionHeaderUnderLock,
-  readSessionDocument,
+  getTranscriptIndex,
 } from "@/session/records.js";
 import { sessionPath } from "@/storage/index.js";
 import {
@@ -140,7 +140,7 @@ export async function spawnSubagent(
             identity.storageRoot,
             identity.transcriptPath,
           );
-          ensureSessionHeaderUnderLock(identity.transcriptPath);
+          ensureSessionHeaderUnderLock(identity.transcriptPath, identity.cwd);
         });
       }
       leases.push(
@@ -156,7 +156,7 @@ export async function spawnSubagent(
       }).transcriptPath;
       if (
         childProjectPath !== identity.transcriptPath &&
-        readSessionDocument(childProjectPath)
+        getTranscriptIndex(childProjectPath)
       ) {
         leases.push(
           acquireSessionRunLease(
@@ -298,7 +298,7 @@ async function runSubagent(
     }
     conversation.addUserMessage(prompt);
     const initialMessages =
-      transcriptPath && readSessionDocument(transcriptPath)?.records.length
+      transcriptPath && getTranscriptIndex(transcriptPath)?.revision
         ? conversation.getMessages().slice(-1)
         : conversation.getMessages();
     if (transcriptPath) {

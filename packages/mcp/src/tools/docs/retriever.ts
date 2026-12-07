@@ -1,5 +1,5 @@
 import type { DocsContext, VectorCache } from "./store.js";
-import { currentDataVersion, readMeta } from "./store.js";
+import { readVectorRevision, readMeta } from "./store.js";
 import { blobToVector, normalizeVector } from "./utils.js";
 
 export interface RetrievedDoc {
@@ -25,30 +25,31 @@ function parseMetadata(raw: unknown): Record<string, unknown> {
   }
 }
 
-function buildCache(ctx: DocsContext, dataVersion: number): VectorCache {
+function buildCache(ctx: DocsContext, revision: string | null): VectorCache {
   const dim = Number(readMeta(ctx.db, "dim"));
-  const rows = ctx.db.prepare("SELECT id, vector FROM chunks").all() as {
-    id: unknown;
-    vector: unknown;
-  }[];
   if (!Number.isInteger(dim) || dim <= 0) {
-    return { dataVersion, dim: 0, ids: [], matrix: new Float32Array(0) };
+    return { revision, dim: 0, ids: [], matrix: new Float32Array(0) };
   }
 
-  const matrix = new Float32Array(rows.length * dim);
+  const count = Number(
+    ctx.db.prepare("SELECT count(*) AS count FROM chunks").get()?.["count"],
+  );
+  const matrix = new Float32Array(count * dim);
   const ids: string[] = [];
-  for (const row of rows) {
-    if (typeof row.id !== "string" || !(row.vector instanceof Uint8Array)) {
+  for (const { id, vector } of ctx.db
+    .prepare("SELECT id, vector FROM chunks")
+    .iterate()) {
+    if (typeof id !== "string" || !(vector instanceof Uint8Array)) {
       continue;
     }
-    if (row.vector.byteLength !== dim * 4) {
+    if (vector.byteLength !== dim * 4) {
       continue;
     }
-    matrix.set(blobToVector(row.vector, dim), ids.length * dim);
-    ids.push(row.id);
+    matrix.set(blobToVector(vector, dim), ids.length * dim);
+    ids.push(id);
   }
   return {
-    dataVersion,
+    revision,
     dim,
     ids,
     matrix: matrix.subarray(0, ids.length * dim),
@@ -56,12 +57,12 @@ function buildCache(ctx: DocsContext, dataVersion: number): VectorCache {
 }
 
 function ensureCache(ctx: DocsContext): VectorCache {
-  const dataVersion = currentDataVersion(ctx.db);
+  const revision = readVectorRevision(ctx.db);
   const cache = ctx.cache;
-  if (cache !== null && cache.dataVersion === dataVersion) {
+  if (cache !== null && cache.revision === revision) {
     return cache;
   }
-  const rebuilt = buildCache(ctx, dataVersion);
+  const rebuilt = buildCache(ctx, revision);
   ctx.cache = rebuilt;
   return rebuilt;
 }
@@ -96,6 +97,19 @@ export async function retrieve(
   limit: number,
 ): Promise<RetrievedDoc[]> {
   const queryVector = normalizeVector(await ctx.embedder.embedText(query));
+  ctx.db.exec("BEGIN");
+  try {
+    return findMatches(ctx, queryVector, limit);
+  } finally {
+    ctx.db.exec("ROLLBACK");
+  }
+}
+
+function findMatches(
+  ctx: DocsContext,
+  queryVector: Float32Array,
+  limit: number,
+): RetrievedDoc[] {
   const cache = ensureCache(ctx);
   if (cache.ids.length === 0 || queryVector.length !== cache.dim) {
     return [];

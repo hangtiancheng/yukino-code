@@ -20,12 +20,18 @@ interface FakeStatement {
 
 interface FakeDb {
   isOpen: boolean;
+  exec: (sql: string) => void;
   prepare: (sql: string) => FakeStatement;
 }
 
 function makeFakeDb(): FakeDb {
   return {
     isOpen: true,
+    exec() {
+      if (!this.isOpen) {
+        throw new Error("database is closed");
+      }
+    },
     prepare() {
       if (!storeState.db?.isOpen) {
         throw new Error("database is closed");

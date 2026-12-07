@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { FileHistory } from "@/file-history/index.js";
@@ -16,10 +17,15 @@ import { recordInput, loadInputTexts } from "@/history/index.js";
 import { createPlanPath } from "@/plan-file/index.js";
 import {
   getSessionLockPath,
+  loadSession,
   listSessions,
   saveMessage,
 } from "@/session/index.js";
-import { getYukinoDir, projectKey } from "@/storage/index.js";
+import { YUKINO_DATABASE_NAME } from "@/storage/constants.js";
+import { getYukinoDir, projectKey, yukinoPath } from "@/storage/index.js";
+import { SQLITE_INITIAL_SCHEMA } from "@/storage/migrations.js";
+import { projectApprovals, projects } from "@/storage/schema.js";
+import { withPrivateDatabase, withYukinoDatabase } from "@/storage/sqlite.js";
 import { TaskStore } from "@/todo/store.js";
 
 describe("global storage", () => {
@@ -75,6 +81,41 @@ describe("global storage", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it("upgrades existing SQLite state and reuses a WAL connection", () => {
+    const path = yukinoPath(YUKINO_DATABASE_NAME);
+    const project = {
+      projectKey: "existing",
+      cwd: getYukinoDir(),
+      createdAt: 1,
+    };
+    withPrivateDatabase(
+      path,
+      (database) => {
+        for (const statement of SQLITE_INITIAL_SCHEMA) {
+          database.run(statement);
+        }
+        database.run(sql`PRAGMA user_version = 1`);
+        database.insert(projects).values(project).run();
+      },
+      true,
+    );
+
+    const connection = withYukinoDatabase((database) => database);
+    expect(withYukinoDatabase((database) => database)).toBe(connection);
+    withYukinoDatabase((database) => {
+      expect(database.get(sql`PRAGMA journal_mode`)).toEqual({
+        journal_mode: "wal",
+      });
+      expect(database.select().from(projects).all()).toEqual([project]);
+      expect(database.select().from(projectApprovals).all()).toEqual([]);
+    });
+  });
+
+  it("does not create a database or session lock for a missing transcript read", () => {
+    expect(loadSession(getYukinoDir(), "missing")).toEqual([]);
+    expect(existsSync(getYukinoDir())).toBe(false);
   });
 
   it("uses the same project namespace through a symlink", () => {

@@ -39,7 +39,10 @@ export const contexts = sqliteTable(
     id: text().notNull(),
     sessionId: text().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.projectKey, table.id] })],
+  (table) => [
+    primaryKey({ columns: [table.projectKey, table.id] }),
+    index("contexts_by_session").on(table.projectKey, table.sessionId),
+  ],
 );
 
 export const trustGrants = sqliteTable("trust_grants", {
@@ -47,6 +50,18 @@ export const trustGrants = sqliteTable("trust_grants", {
   cwd: text().notNull(),
   fingerprint: text().notNull(),
 });
+
+export const projectApprovals = sqliteTable(
+  "project_approvals",
+  {
+    projectKey: text().notNull(),
+    tool: text().notNull(),
+    pattern: text({ mode: "json" }).$type<string>().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectKey, table.tool, table.pattern] }),
+  ],
+);
 
 export const credentials = sqliteTable("credentials", {
   key: text().primaryKey(),

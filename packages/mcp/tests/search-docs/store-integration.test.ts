@@ -196,6 +196,14 @@ describe("sqlite vector index", () => {
     try {
       await ensureSchema(reader.ctx);
       expect(await retrieve(reader.ctx, "alpha", 3)).toEqual([]);
+      const cached = reader.ctx.cache;
+
+      writer.db.exec("CREATE TABLE unrelated_runtime_state (value TEXT)");
+      writer.db.exec(
+        "INSERT INTO unrelated_runtime_state VALUES ('session entry')",
+      );
+      expect(await retrieve(reader.ctx, "alpha", 3)).toEqual([]);
+      expect(reader.ctx.cache).toBe(cached);
 
       await indexChunks(writer, [
         { id: "a:0", content: "alpha", metadata: { _source: "a.md" } },
@@ -203,6 +211,7 @@ describe("sqlite vector index", () => {
 
       const docs = await retrieve(reader.ctx, "alpha", 3);
       expect(docs.map((d) => d.content)).toEqual(["alpha"]);
+      expect(reader.ctx.cache).not.toBe(cached);
     } finally {
       reader.cleanup();
     }

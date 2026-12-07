@@ -15,10 +15,11 @@ import {
   resolve,
 } from "node:path";
 
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { FILE_HISTORY_DIR_NAME } from "@/file-history/constants.js";
+import { MCP_RESOURCE_ARTIFACT_DIR } from "@/mcp/constants.js";
 import {
   MAX_JSON_DEPTH,
   MAX_JSON_REFERENCES,
@@ -68,6 +69,7 @@ import { getYukinoDir } from "@/storage/index.js";
 import { mkdirPrivateSync } from "@/storage/private.js";
 import {
   backgroundTasks,
+  contexts,
   fileHistory,
   taskBoard,
   sessions,
@@ -180,9 +182,10 @@ function inspectTree(
 function documentAt(
   identity: SessionStorageIdentity,
   path: string,
+  database?: SqliteDatabase,
 ): SessionDocument {
   assertSessionStoragePath(identity.storageRoot, path);
-  const document = readSessionDocument(path);
+  const document = readSessionDocument(path, undefined, database);
   if (!document) {
     throw new Error(SESSION_NOT_FOUND);
   }
@@ -264,7 +267,12 @@ function assertKnownOwner(
     return;
   }
   for (const name of readdirSync(owner)) {
-    if (name !== SPILL_DIR_NAME && name !== FILE_HISTORY_DIR_NAME) {
+    if (
+      name !== SPILL_DIR_NAME &&
+      name !== FILE_HISTORY_DIR_NAME &&
+      name !== MCP_RESOURCE_ARTIFACT_DIR &&
+      name !== `${TRANSCRIPT_FILENAME}.lock`
+    ) {
       throw new Error(SESSION_MAINTENANCE_UNKNOWN);
     }
     assertSessionStoragePath(identity.storageRoot, join(owner, name));
@@ -304,6 +312,7 @@ function statePayloads(database: SqliteDatabase, sessionId: string): string[] {
 function referenceCatalog(
   identity: SessionStorageIdentity,
   database: SqliteDatabase,
+  collectReferences = true,
 ): {
   proof: string;
   references: Map<string, string[]>;
@@ -342,14 +351,16 @@ function referenceCatalog(
     if (own) {
       continue;
     }
-    const document = documentAt(identity, row.key);
-    if (document.header.sessionId === identity.sessionId) {
-      throw new Error(SESSION_MAINTENANCE_REFERENCED);
-    }
     inspection.bytes += row.size;
     checkLimits();
     const texts = owners.get(row.sessionId) ?? [];
-    texts.push(...documentStrings(document));
+    if (collectReferences) {
+      const document = documentAt(identity, row.key, database);
+      if (document.header.sessionId === identity.sessionId) {
+        throw new Error(SESSION_MAINTENANCE_REFERENCED);
+      }
+      texts.push(...documentStrings(document));
+    }
     owners.set(row.sessionId, texts);
     references.set(row.key, texts);
   }
@@ -372,7 +383,9 @@ function referenceCatalog(
       inspection.paths.push(...other.paths);
       inspection.bytes += other.bytes;
       checkLimits();
-      texts.push(...artifactStrings(other));
+      if (collectReferences) {
+        texts.push(...artifactStrings(other));
+      }
     }
   }
   for (const [id, texts] of owners) {
@@ -383,7 +396,9 @@ function referenceCatalog(
       0,
     );
     checkLimits();
-    texts.push(...stringsIn(payloads));
+    if (collectReferences) {
+      texts.push(...stringsIn(payloads));
+    }
   }
   return { proof: digest([catalog, inspection.paths]), references };
 }
@@ -394,7 +409,7 @@ function buildPlan(
   database: SqliteDatabase,
 ): SessionMaintenancePlan {
   assertNoSessionRunLeasesUnderLock(identity);
-  const document = documentAt(identity, identity.transcriptPath);
+  const document = documentAt(identity, identity.transcriptPath, database);
   const owner = artifactOwner(identity);
   assertKnownOwner(identity, owner);
   const roots = [owner];
@@ -413,8 +428,14 @@ function buildPlan(
       throw new Error(SESSION_MAINTENANCE_REFERENCED);
     }
   }
+  const child = readSessionDocument(
+    join(owner, TRANSCRIPT_FILENAME),
+    undefined,
+    database,
+  );
   const ownStrings = [
     ...documentStrings(document),
+    ...(child ? documentStrings(child) : []),
     ...artifactStrings(inspection),
     ...stringsIn(statePayloads(database, identity.sessionId)),
   ];
@@ -623,7 +644,7 @@ export function executeSessionMaintenance(
             assertNoSessionRunLeasesUnderLock(current);
             if (
               staged &&
-              referenceCatalog(current, transaction).proof !==
+              referenceCatalog(current, transaction, false).proof !==
                 recomputed.referenceProof
             ) {
               throw new Error(SESSION_MAINTENANCE_STALE);
@@ -636,6 +657,15 @@ export function executeSessionMaintenance(
                     current.transcriptPath,
                     join(artifactOwner(current), TRANSCRIPT_FILENAME),
                   ]),
+                )
+                .run();
+              transaction
+                .delete(contexts)
+                .where(
+                  and(
+                    eq(contexts.projectKey, current.projectKey),
+                    eq(contexts.sessionId, current.sessionId),
+                  ),
                 )
                 .run();
               transaction
