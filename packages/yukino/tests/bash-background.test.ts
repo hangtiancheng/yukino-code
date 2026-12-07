@@ -303,7 +303,7 @@ describe("bash background execution", () => {
     expect(outputDir).toBeDefined();
     expect(existsSync(outputDir ?? "")).toBe(true);
     const outputFiles = readdirSync(outputDir ?? "").filter((f) =>
-      /shell-[0-9a-f]{16}\.output$/.test(f),
+      /shell-[0-9a-f]{16}\.log$/.test(f),
     );
     expect(outputFiles.length).toBeGreaterThan(0);
 
@@ -332,7 +332,7 @@ describe("bash background execution", () => {
 
     const dir = sessionPath("spawn-err", "tool-results");
     const leftovers = existsSync(dir)
-      ? readdirSync(dir).filter((f) => f.endsWith(".output"))
+      ? readdirSync(dir).filter((f) => f.endsWith(".log"))
       : [];
     expect(leftovers).toHaveLength(0);
   }, 10_000);

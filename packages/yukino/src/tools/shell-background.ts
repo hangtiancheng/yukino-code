@@ -174,7 +174,7 @@ export function createShellOutputFile(
   path: string;
   fd: number;
 } {
-  const fileName = `shell-${randomBytes(8).toString("hex")}.output`;
+  const fileName = `shell-${randomBytes(8).toString("hex")}.log`;
   const candidates: string[] = [];
   let sessionStorage = !context;
   if (context) {

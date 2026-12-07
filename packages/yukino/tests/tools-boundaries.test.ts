@@ -65,7 +65,7 @@ function shellOutputFiles(root: string): string[] {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(full);
-      } else if (/shell-[0-9a-f]+\.output$/.test(entry.name)) {
+      } else if (/shell-[0-9a-f]+\.log$/.test(entry.name)) {
         out.push(full);
       }
     }

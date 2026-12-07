@@ -187,7 +187,7 @@ SQLite uses write-ahead logging. It manages `yukino.db-wal` and the shared-memor
 │           │   └── <clipboard-image>.png  # Clipboard image bytes; prompt @ references load these PNGs as image attachments in user messages.
 │           └── tool-results/              # Full tool responses and shell capture files that remain accessible beyond shortened context/UI previews.
 │               ├── <tool-call-id>.txt     # Full text of a spilled tool result, addressed by the encoded tool-call ID and referenced from shortened results.
-│               └── shell-<random>.output  # Captured shell stdout/stderr, including complete command output beyond the in-memory preview.
+│               └── shell-<random>.log     # Captured shell stdout/stderr, including complete command output beyond the in-memory preview.
 ├── plans/                                 # Markdown plan documents shared through explicit per-session plan-file references.
 │   └── <slug>.md                          # One plan's Markdown content, used by plan-mode editing, user approval and subsequent plan execution.
 ├── logs/                                  # Structured Pino logs.
