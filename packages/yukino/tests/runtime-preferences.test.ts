@@ -546,7 +546,7 @@ describe("shared shell configuration", () => {
     const marker = join(cwd, "prefix-count");
     const shell = write(
       join(cwd, "custom shell", "bash"),
-      '#!/bin/sh\nexec /bin/bash "$@"\n',
+      '#!/bin/sh\nexec bash "$@"\n',
     );
     chmodSync(shell, 0o700);
     const prefix = `export YUKINO_TEST_VALUE=ready\nprintf x >> '${marker}'`;

@@ -70,7 +70,7 @@ nix run . -- --version
 nix profile add .#yukino
 ```
 
-Use `nix build --no-link .` to build without creating a `result` symlink. To refresh the dependency hash after changing the CLI's dependencies, set `pnpmDeps.hash` in `nix/package.nix` to `lib.fakeHash`, run the build, and use the reported hash. When bumping pnpm, also refresh the platform tarball hashes in `nix/pnpm.nix`.
+Use `nix build --no-link .` to build without creating a `result` symlink. The [Nix Docker guide](#validate-yukino-with-nix-in-docker) covers Compose setup, CLI-only dependency installation and tests, and how to refresh the package hashes.
 
 ### Run it
 
@@ -122,6 +122,96 @@ pnpm --filter @yukino.js/yukino dev   # launch the TUI from source
 pnpm --filter @yukino.js/app dev      # launch the desktop app from source
 pnpm --filter docs dev               # run the documentation site
 ```
+
+### Validate Yukino with Nix in Docker
+
+The flake packages `@yukino.js/yukino` with Node.js 24 and the pnpm version pinned in the root `package.json`. The [package recipe](./nix/package.nix) takes the CLI sources and workspace lockfile, fetches the CLI dependency graph, and installs the CLI's production dependencies into the Nix output. The desktop app, MCP server, and documentation site are outside this build.
+
+#### Start the Compose service
+
+Use Docker with the Compose plugin. The `nix` service in `~/github/hangtiancheng/docker-compose.yml` uses the `nixos/nix` image, enables flakes, and mounts its own workspace at `/workspace`. For a standalone setup, save this service in a separate `docker-compose.yml`.
+
+```yaml
+services:
+  nix:
+    image: nixos/nix:2.36.0@sha256:746280551ddc1c72177d1a597c05eacac86dfaa18d5d649bf86411278bcd5470
+    profiles: [tools]
+    stdin_open: true
+    tty: true
+    working_dir: /workspace
+    environment:
+      NIX_CONFIG: |
+        extra-experimental-features = nix-command flakes
+    volumes:
+      - ./volumes/nix/workspace:/workspace
+```
+
+Set `compose_file` to your Compose file and run these commands from the Yukino checkout on the host. Targeting `nix` explicitly activates its profile. The first build can download the locked nixpkgs input, toolchain, and npm packages. Subsequent runs in the same container can reuse its Nix store.
+
+```bash
+compose_file="$HOME/github/hangtiancheng/docker-compose.yml"
+docker compose -f "$compose_file" up -d --no-deps nix
+docker compose -f "$compose_file" exec -T nix nix --version
+docker compose -f "$compose_file" exec -T nix uname -m
+```
+
+#### Copy the checkout into the container
+
+The workspace bind mount is relative to the Compose file. Stream a committed revision into a fresh directory to keep the validation independent of the host checkout and its `node_modules`. Replace `HEAD` with the revision you want to test if needed.
+
+```bash
+checkout_dir=$(docker compose -f "$compose_file" exec -T nix mktemp -d /tmp/yukino-nix.XXXXXX)
+git archive --format=tar HEAD |
+  docker compose -f "$compose_file" exec -T nix tar -xf - -C "$checkout_dir"
+```
+
+#### Check the flake and the packaged CLI
+
+The Nix build runs an installation check that compares `yukino --version` with the CLI package manifest and runs `yukino --help`. The commands below also exercise the flake app and installation into a temporary profile. They run without provider credentials.
+
+```bash
+docker compose -f "$compose_file" exec -T -w "$checkout_dir" nix sh -ec '
+  nix flake check --no-write-lock-file
+  nix build --no-link --no-write-lock-file .
+  nix run --no-write-lock-file . -- --version
+  nix run --no-write-lock-file . -- --help
+
+  profile_dir=$(mktemp -d /tmp/yukino-profile.XXXXXX)
+  trap '\''rm -rf "$profile_dir"'\'' EXIT
+  nix profile add --profile "$profile_dir/profile" --no-write-lock-file .#yukino
+  "$profile_dir/profile/bin/yukino" --version
+
+  nix flake check --all-systems --no-build --no-write-lock-file
+'
+```
+
+The build and CLI runs cover the container's architecture. The last command evaluates the package and app outputs for `aarch64-linux`, `x86_64-linux`, and `aarch64-darwin`. To rebuild and compare against the existing store output on the current architecture, run `nix build --rebuild --no-link .` inside the copied checkout.
+
+#### Run the CLI workspace checks
+
+Use `nix develop` to put Node.js and pnpm on `PATH`. The build environment sets pnpm to offline mode, so unset `pnpm_config_offline` to allow the source install to populate its cache. Run this on the freshly copied workspace. The filter selects the CLI and its workspace dependencies, along with shared root tooling. The desktop app's Electron install step is outside this command.
+
+```bash
+docker compose -f "$compose_file" exec -T -w "$checkout_dir" nix \
+  nix develop --no-write-lock-file . --command bash -ec '
+    unset pnpm_config_offline
+    export HUSKY=0
+    pnpm --filter "@yukino.js/yukino..." install --frozen-lockfile
+    NODE_OPTIONS=--max-old-space-size=4096 pnpm --filter @yukino.js/yukino happy:fix
+  '
+```
+
+The frozen lockfile is shared with the workspace. The CLI pipeline runs type checking, formatting, ESLint fixes, the CLI and remote browser builds, and unit tests. Give Docker enough memory for the 4 GiB Node heap and the rest of the build. Formatting and lint fixes write to the container copy. When finished, remove that copy and leave the service available for the next validation.
+
+```bash
+docker compose -f "$compose_file" exec -T nix rm -rf -- "$checkout_dir"
+```
+
+#### Refresh package hashes
+
+- If a dependency change causes a fixed-output hash mismatch, set `pnpmDeps.hash` in [the package recipe](./nix/package.nix) to `lib.fakeHash` and run `nix build --no-link .`. Replace `lib.fakeHash` with the `got:` hash from the error, then rerun the build and installation checks.
+- When bumping pnpm, refresh the platform tarball hashes in [the pnpm recipe](./nix/pnpm.nix) for the three supported systems. Rebuild to check whether the dependency hash also needs updating.
+- To see build output when the service has `keep-build-log = false`, run `nix build --no-link --option keep-build-log true -L .`.
 
 ## License
 
