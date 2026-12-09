@@ -204,29 +204,6 @@ export async function createRuntimeEnvironment(
       runtime.setThinking(provider.thinking);
     }
     await runtime.cache.invalidate("branch_change");
-    for (const name of [
-      "tree",
-      "fork",
-      "clone",
-      "name",
-      "tags",
-      "archive",
-      "unarchive",
-      "maintenance",
-      "export",
-      "import",
-      "diagnostics",
-      "warming",
-    ]) {
-      if (!runtime.cmdRegistry.find(name)) {
-        runtime.cmdRegistry.register({
-          name,
-          type: "local_ui",
-          description: `Session ${name}`,
-          handler: () => name,
-        });
-      }
-    }
     await reloadRuntimeCommands(runtime, project);
     options.signal?.throwIfAborted();
     runtime.conv.reset();

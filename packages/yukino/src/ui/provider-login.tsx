@@ -448,7 +448,8 @@ export function ProviderLogin({
       discovery.models.length > 0 &&
       !key.ctrl &&
       !key.meta &&
-      (key.leftArrow || key.rightArrow)
+      ((key.leftArrow && position === 0) ||
+        (key.rightArrow && position === value.length))
     ) {
       const index = discovery.models.findIndex((model) => model.id === value);
       const next =
@@ -460,7 +461,7 @@ export function ProviderLogin({
             discovery.models.length;
       const model = discovery.models[next];
       if (model) {
-        updateText(model.id);
+        updateText(model.id, key.leftArrow ? 0 : model.id.length);
       }
     } else if (key.ctrl && input === "u") {
       updateText("", 0);
@@ -504,7 +505,7 @@ export function ProviderLogin({
       ? "Tab to finish connection and fetch models"
       : "Models: waiting for a valid URL",
     loading: "Fetching models…",
-    ready: `${String(discovery.models.length)} models available · ←→ cycle`,
+    ready: `${String(discovery.models.length)} models available · ←→ at ends to cycle`,
     empty: "No models returned",
     error: "Model discovery unavailable",
   };
@@ -512,7 +513,7 @@ export function ProviderLogin({
   return (
     <SelectorFrame
       focusRef={focusRef}
-      hint="↑↓/Tab field · ←→ choose in protocol/thinking/model-list fields · Enter submit · Esc cancel"
+      hint="↑↓/Tab field · ←→ choose protocol/thinking · Enter submit · Esc cancel"
       subtitle={
         submitting
           ? "Saving provider…"

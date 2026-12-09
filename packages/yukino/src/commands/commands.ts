@@ -1,6 +1,7 @@
 import {
   REVIEW_COMMAND_DESCRIPTION,
   SESSION_ACTIVE_MESSAGE,
+  SESSION_COMMAND_NAMES,
   THINKING_LEVEL_CONTROL_UNAVAILABLE,
 } from "@/commands/constants.js";
 import { buildPlanPrompt, buildReviewPrompt } from "@/commands/prompts.js";
@@ -93,6 +94,10 @@ interface Parsed {
   args: string;
 }
 
+export interface ResolvedCommand extends Parsed {
+  command: Command;
+}
+
 export function parse(input: string): Parsed | null {
   if (!input.startsWith("/")) {
     return null;
@@ -117,7 +122,7 @@ export function parse(input: string): Parsed | null {
 export function resolve(
   input: string,
   registry: CommandRegistry,
-): (Parsed & { command: Command | undefined }) | null {
+): ResolvedCommand | null {
   let parsed = parse(input);
   if (!parsed) {
     return null;
@@ -130,11 +135,32 @@ export function resolve(
         : { name, args: args.join(" ") };
   }
   const command = registry.find(parsed.name);
-  return { ...parsed, name: command?.name ?? parsed.name, command };
+  return command ? { ...parsed, name: command.name, command } : null;
+}
+
+export function isSteerableCommand(command: Command): boolean {
+  return command.type === "prompt" && !command.agent && command.name !== "goal";
+}
+
+export function prepareSteeringPrompt(
+  { command, args }: ResolvedCommand,
+  cwd: string,
+): string | (() => string) {
+  const render = () => command.handler({ cwd, args });
+  // The inline skill handler activates the skill when the steering is delivered.
+  return command.isSkill ? render : render();
 }
 
 export function createDefaultRegistry(): CommandRegistry {
   const registry = new CommandRegistry();
+  for (const name of [...SESSION_COMMAND_NAMES, "warming"]) {
+    registry.register({
+      name,
+      type: "local_ui",
+      description: `Session ${name}`,
+      handler: () => name,
+    });
+  }
   for (const name of ["reload", "settings", "retry"]) {
     registry.register({
       name,

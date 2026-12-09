@@ -128,7 +128,6 @@ export function InputArea({
   const atRequestRef = useRef("");
 
   const filtered = useMemo<SlashCommand[]>(() => {
-    // Commands cannot run mid-stream; keep the menu closed while steering.
     if (streaming) {
       return [];
     }

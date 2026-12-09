@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -30,6 +31,7 @@ import type { CreateRuntimeOptions } from "@/runtime/types.js";
 import { SESSION_RUNTIME_STATE } from "@/session/constants.js";
 import { loadSession, listSessions, saveUserMessage } from "@/session/index.js";
 import { SessionManager } from "@/session/manager.js";
+import { yukinoPath } from "@/storage/index.js";
 import { writePrivateFileSync } from "@/storage/private.js";
 import type { Asker } from "@/tools/ask-user.js";
 import { contentToText } from "@/utils/index.js";
@@ -758,7 +760,84 @@ describe("remote terminal-UI parity", () => {
     }
   });
 
-  it("queues slash commands sent mid-run as follow-ups and drains them", async () => {
+  it("steers slash-prefixed text and prompt commands through the same run", async () => {
+    const directory = yukinoPath("skills", "steering-check");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(
+      join(directory, "SKILL.md"),
+      "---\nname: steering-check\ndescription: Check steering\n---\nVerify the skill procedure.",
+    );
+    const cwd = mkdtempSync(join(tmpdir(), "yukino-remote-steer-prompts-"));
+    const { server, handle, broadcasts } = await setup(cwd);
+    const path = "/path/to/file inspect this";
+    const unknown = "/unregistered inspect that";
+    const skill = "/steering-check narrow scope";
+    const prompt = "/ultracode verify patch";
+    const submissions = [path, unknown, skill, prompt];
+    const requests: string[][] = [];
+    const stream = vi
+      .spyOn(handle.client, "stream")
+      .mockImplementation(async function* (conversation) {
+        requests.push(
+          conversation
+            .getMessages()
+            .filter((message) => message.role === "user" && message.userInput)
+            .map((message) => contentToText(message.content)),
+        );
+        if (requests.length === 1) {
+          for (const text of submissions) {
+            invokePrivate(server, "handleSteeringMessage", [text]);
+          }
+          expect(handle.activeSkills.has("steering-check")).toBe(false);
+        }
+        yield await Promise.resolve({ type: "text_delta", text: "Done" });
+        yield {
+          type: "stream_end",
+          stopReason: "end_turn",
+          usage: {
+            inputTokens: 1,
+            outputTokens: 1,
+            cacheReadInputTokens: 0,
+            cacheCreationInputTokens: 0,
+          },
+        };
+      });
+    try {
+      await invokePrivateAsync(server, "handleUserMessage", ["initial"]);
+      expect(requests).toEqual([
+        ["initial"],
+        [
+          "initial",
+          path,
+          unknown,
+          expect.stringContaining(
+            "<skill-arguments>narrow scope</skill-arguments>",
+          ),
+          expect.stringContaining("Task: verify patch"),
+        ],
+      ]);
+      expect(requests[1][3]).toContain("Verify the skill procedure.");
+      expect(handle.activeSkills.get("steering-check")).toBe(requests[1][3]);
+      expect(
+        broadcasts.filter(({ type }) => type === "steering_delivered"),
+      ).toEqual(
+        submissions.map((text) => ({
+          type: "steering_delivered",
+          data: { text },
+        })),
+      );
+      expect(broadcasts.some(({ type }) => type === "followups")).toBe(false);
+      expect(
+        broadcasts.filter(({ type }) => type === "loop_complete"),
+      ).toHaveLength(1);
+    } finally {
+      stream.mockRestore();
+      await server.stop();
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("queues local slash commands sent mid-run as follow-ups and drains them", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "yukino-remote-followup-"));
     const { server, broadcasts } = await setup(cwd);
     try {
@@ -1021,8 +1100,8 @@ describe("remote terminal-UI parity", () => {
       throw new Error("summary unavailable");
     });
     try {
-      await invokePrivateAsync(server, "handleSlashCommand", ["/tree"]);
-      await invokePrivateAsync(server, "handleSlashCommand", [
+      await invokePrivateAsync(server, "handleUserMessage", ["/tree"]);
+      await invokePrivateAsync(server, "handleUserMessage", [
         "/tree --summary preserve decisions",
       ]);
       expect(stream).not.toHaveBeenCalled();
@@ -1035,7 +1114,7 @@ describe("remote terminal-UI parity", () => {
               .at(-1)?.data,
           ).summary,
       ).toBe("preserve decisions");
-      await invokePrivateAsync(server, "handleSlashCommand", [
+      await invokePrivateAsync(server, "handleUserMessage", [
         `/tree go ${targetId} --summary preserve decisions`,
       ]);
       expect(SessionManager.open(cwd, handle.sessionId).leafId).toBe(
@@ -1069,7 +1148,7 @@ describe("remote terminal-UI parity", () => {
           };
         },
       );
-      await invokePrivateAsync(server, "handleSlashCommand", [
+      await invokePrivateAsync(server, "handleUserMessage", [
         `/tree go ${targetId} --summary preserve decisions`,
       ]);
       const restored = SessionManager.open(cwd, handle.sessionId);
@@ -1241,7 +1320,9 @@ describe("remote terminal-UI parity", () => {
         broadcasts.push(message);
         if (message.type === "loop_complete" && !lateQueued) {
           lateQueued = true;
-          invokePrivate(server, "handleSteeringMessage", ["late message"]);
+          invokePrivate(server, "handleSteeringMessage", [
+            "/unregistered late message",
+          ]);
         }
       });
       const run = vi
@@ -1265,13 +1346,13 @@ describe("remote terminal-UI parity", () => {
             .map((message) => contentToText(message.content)),
         ).toEqual(
           method === "handleUserMessage"
-            ? ["initial", "late message"]
-            : ["late message"],
+            ? ["initial", "/unregistered late message"]
+            : ["/unregistered late message"],
         );
         expect(
           historyMod
             .loadInputTexts()
-            .filter((entry) => entry === "late message"),
+            .filter((entry) => entry === "/unregistered late message"),
         ).toHaveLength(1);
       } finally {
         run.mockRestore();

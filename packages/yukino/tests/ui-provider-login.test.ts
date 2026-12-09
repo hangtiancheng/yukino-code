@@ -424,7 +424,7 @@ describe("ProviderLogin model discovery", () => {
   });
 
   it.each(["left", "right"])(
-    "cycles discovered model IDs with %s wraparound",
+    "cycles discovered model IDs at the %s edge with wraparound",
     async (direction) => {
       mockModels("model-a", "model-b");
       const { onSubmit } = mount({ ...validProvider, model: "manual-id" });
@@ -434,6 +434,9 @@ describe("ProviderLogin model discovery", () => {
         leftArrow: direction === "left",
         rightArrow: direction === "right",
       };
+      if (direction === "left") {
+        send("", { home: true });
+      }
       send("", arrow);
       await submit();
       expect(onSubmit).toHaveBeenLastCalledWith({
@@ -441,6 +444,11 @@ describe("ProviderLogin model discovery", () => {
         model: direction === "left" ? "model-b" : "model-a",
       });
       send("", arrow);
+      await submit();
+      expect(onSubmit).toHaveBeenLastCalledWith({
+        ...validProvider,
+        model: direction === "left" ? "model-a" : "model-b",
+      });
       send("", arrow);
       await submit();
       expect(onSubmit).toHaveBeenLastCalledWith({
@@ -449,6 +457,22 @@ describe("ProviderLogin model discovery", () => {
       });
     },
   );
+
+  it("moves the model cursor with arrows before cycling discovered IDs", async () => {
+    mockModels("deepseek-flash", "deepseek-pro");
+    const { onSubmit } = mount();
+    nextFields(4);
+    await advance();
+    send("", { leftArrow: true });
+    send("X");
+    send("", { rightArrow: true });
+    send("-custom");
+    await submit();
+    expect(onSubmit).toHaveBeenCalledWith({
+      ...validProvider,
+      model: "deepseek-flasXh-custom",
+    });
+  });
 
   it("allows manual paste, typing, clearing and alternate cursor keys after success", async () => {
     mockModels("model-a");

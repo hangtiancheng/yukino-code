@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { render, type Instance } from "ink";
@@ -9,7 +10,10 @@ import { VirtualTerminal } from "./helpers/virtual-terminal.js";
 import * as config from "@/config/index.js";
 import { RuntimePreferencesSchema } from "@/config/preferences.js";
 import type { ConversationManager } from "@/conversation/index.js";
-import { loadInputTexts as loadPromptHistory } from "@/history/index.js";
+import {
+  loadInputs,
+  loadInputTexts as loadPromptHistory,
+} from "@/history/index.js";
 import type { LLMClient } from "@/llm/client.js";
 import type * as llmClientModule from "@/llm/client.js";
 import type { StreamEvent } from "@/llm/events.js";
@@ -18,6 +22,7 @@ import type { MCPServerConfig } from "@/mcp/config.js";
 import { PermissionChecker } from "@/permissions/index.js";
 import * as sessionMod from "@/session/index.js";
 import { SessionManager } from "@/session/manager.js";
+import { yukinoPath } from "@/storage/index.js";
 import { FileStateCache } from "@/tools/file-state-cache.js";
 import { App } from "@/ui/app.js";
 import { installTerminalOutput } from "@/ui/terminal-output.js";
@@ -403,7 +408,7 @@ describe("App steering delivery", () => {
   it("keeps queued input and history after a conversation rewind fails", async () => {
     await start();
     await submit("/rewind ");
-    await submit("/queued-after-rewind-failure");
+    await submit("/help thinking");
     await finishRequest(0);
     const clear = vi.spyOn(FileStateCache.prototype, "clear");
     vi.spyOn(SessionManager.prototype, "navigate").mockImplementation(() => {
@@ -420,7 +425,7 @@ describe("App steering delivery", () => {
         await flush();
       });
       expect(terminal.bufferLines().join("\n")).toContain(
-        "Unknown command: /queued-after-rewind-failure",
+        "Show or set the thinking level",
       );
     });
     expect(clear).not.toHaveBeenCalled();
@@ -462,7 +467,7 @@ describe("App steering delivery", () => {
       throw new Error("resume storage unavailable");
     });
     await submit(`/resume ${targetId}`);
-    await submit("/queued-after-resume-failure");
+    await submit("/help thinking");
     await finishRequest(0);
     await vi.waitFor(async () => {
       await act(async () => {
@@ -470,7 +475,7 @@ describe("App steering delivery", () => {
         await flush();
       });
       expect(terminal.bufferLines().join("\n")).toContain(
-        "Unknown command: /queued-after-resume-failure",
+        "Show or set the thinking level",
       );
     });
     const text = client.requests[0].conversation
@@ -480,6 +485,49 @@ describe("App steering delivery", () => {
     expect(text).toContain("INITIAL_REQUEST");
     expect(text).not.toContain("RESUME_TARGET");
   });
+
+  it("steers paths, unknown slash text and expanded prompt commands within the active run", async () => {
+    const directory = yukinoPath("skills", "steering-check");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(
+      join(directory, "SKILL.md"),
+      "---\nname: steering-check\ndescription: Check steering\n---\nVerify the skill procedure.",
+    );
+    await start();
+    const path = "/path/to/file inspect this";
+    const unknown = "/unregistered inspect that";
+    const skill = "/skill steering-check narrow scope";
+    const prompt = "/ultracode verify patch";
+    for (const text of [path, unknown, skill, prompt]) {
+      await submit(text);
+      expect(terminal.bufferLines().join("\n")).toContain(`Steering: ${text}`);
+    }
+    await finishRequest(0);
+    await waitForRequests(2);
+    expect(client.requests[1].signal).toBe(client.requests[0].signal);
+    const steered = client.requests[1].users.slice(-4);
+    expect(steered).toEqual([
+      path,
+      unknown,
+      expect.stringContaining(
+        "<skill-arguments>narrow scope</skill-arguments>",
+      ),
+      expect.stringContaining("Task: verify patch"),
+    ]);
+    expect(steered[2]).toContain("Verify the skill procedure.");
+    expect(
+      loadInputs()
+        .slice(1)
+        .map(({ text, commandName }) => [text, commandName]),
+    ).toEqual([
+      [path, null],
+      [unknown, null],
+      [skill, "steering-check"],
+      [prompt, "ultracode"],
+    ]);
+    await finishRequest(1);
+  });
+
   it.each([5, 12, 24, 40])(
     "renders delivered steering cards after the prior assistant response at %i rows",
     async (rows) => {

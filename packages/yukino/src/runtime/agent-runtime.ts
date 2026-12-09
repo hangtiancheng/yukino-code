@@ -3,7 +3,11 @@ import { rm } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 
 import type { AgentEvent } from "@/agent/events.js";
-import { Agent, type SteeringMessage } from "@/agent/index.js";
+import {
+  Agent,
+  type SteeringContent,
+  type SteeringMessage,
+} from "@/agent/index.js";
 import { RuntimeCacheController } from "@/cache/controller.js";
 import { isTrackedRequestClient } from "@/cache/requests.js";
 import { parse as parseCommand } from "@/commands/commands.js";
@@ -681,7 +685,7 @@ export class AgentRuntimeImpl implements AgentRuntime {
   steer(
     text: string,
     input?: historyMod.InputEntry,
-    content?: string | Record<string, unknown>[],
+    content?: SteeringContent,
   ): boolean {
     if (!this.abortController || !this.currentAgent) {
       return false;

@@ -1,5 +1,5 @@
 import type { AgentEvent } from "@/agent/events.js";
-import type { SteeringMessage } from "@/agent/index.js";
+import type { SteeringContent, SteeringMessage } from "@/agent/index.js";
 import type { RuntimeCacheController } from "@/cache/controller.js";
 import type { CommandRegistry } from "@/commands/commands.js";
 import type { RecoveryState } from "@/compact/recovery.js";
@@ -149,11 +149,7 @@ export interface AgentRuntime {
   ): AsyncGenerator<AgentEvent>;
   abort(): void;
   abortForeground(): void;
-  steer(
-    text: string,
-    input?: InputEntry,
-    content?: string | Record<string, unknown>[],
-  ): boolean;
+  steer(text: string, input?: InputEntry, content?: SteeringContent): boolean;
   removeSteering(inputId: string): boolean;
   takeSteeringLeftovers(): SteeringMessage[];
   clearConversation(): Promise<void>;

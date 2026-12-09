@@ -17,7 +17,8 @@ describe("command activity", () => {
       name: "review",
       args: "20",
     });
-    expect(resolve("/unknown", registry)?.command).toBeUndefined();
+    expect(resolve("/unknown", registry)).toBeNull();
+    expect(resolve("/path/to/file inspect", registry)).toBeNull();
   });
 
   it("keeps usage frequency and recency scores in a fresh tracker", () => {

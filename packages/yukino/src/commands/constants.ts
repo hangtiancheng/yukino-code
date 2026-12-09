@@ -13,3 +13,16 @@ export const THINKING_LEVEL_CONTROL_UNAVAILABLE =
   "Thinking level control is not available in this context.";
 export const REVIEW_COMMAND_DESCRIPTION =
   "Review a pull request: /review [PR number or URL]";
+export const SESSION_COMMAND_NAMES = new Set([
+  "tree",
+  "fork",
+  "clone",
+  "name",
+  "tags",
+  "archive",
+  "unarchive",
+  "maintenance",
+  "export",
+  "import",
+  "diagnostics",
+]);

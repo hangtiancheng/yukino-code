@@ -18,11 +18,15 @@ import { resolveInvocationProvider } from "@/bootstrap/invocation.js";
 import { countMcpTools } from "@/bootstrap/tool-registry.js";
 import type { InvocationOptions } from "@/cli.js";
 import {
+  isSteerableCommand,
   parse as parseCommand,
+  prepareSteeringPrompt,
   resolve as resolveCommand,
   createDefaultRegistry as createCommandRegistry,
   type CommandContext,
+  type ResolvedCommand,
 } from "@/commands/commands.js";
+import { SESSION_COMMAND_NAMES } from "@/commands/constants.js";
 import { runSubagentCommand } from "@/commands/subagent.js";
 import { currentContextTokens, forceCompact } from "@/compact/compact.js";
 import { DEFAULT_THINKING_LEVEL } from "@/config/constants.js";
@@ -296,8 +300,7 @@ export class RemoteServer {
     { id: string; questions: Question[] }
   >();
 
-  // Messages sent while a turn is busy but steering is unavailable (slash
-  // commands, pre-run window): queued and replayed once the slot frees up.
+  // Messages that need the streaming slot are replayed once it is free.
   private followUps: { text: string; input?: historyMod.InputEntry }[] = [];
   private userBashController: AbortController | null = null;
   private subagentController: AbortController | null = null;
@@ -1058,6 +1061,7 @@ export class RemoteServer {
         }
         return;
       }
+      const parsed = resolveCommand(text, handle.cmdRegistry);
       const input =
         submittedInput ??
         historyMod.recordInput({
@@ -1065,8 +1069,7 @@ export class RemoteServer {
           cwd: handle.cwd,
           sessionId: handle.sessionId,
           source: "ws",
-          commandName:
-            resolveCommand(text, handle.cmdRegistry)?.command?.name ?? null,
+          commandName: parsed?.name,
         });
 
       const userBash = parseUserBashCommand(text);
@@ -1077,11 +1080,9 @@ export class RemoteServer {
           userBash.excludeFromContext,
           input,
         );
-      } else if (text.startsWith("/") && parseCommand(text) !== null) {
-        // Slash commands (including prompt-type skills and /plan turns) run
-        // through their own handler; leftover replay below covers them too.
+      } else if (parsed) {
         this.broadcast({ type: "replay_user", data: { content: text } });
-        await this.handleSlashCommand(text, input);
+        await this.handleSlashCommand(handle, parsed, input);
       } else {
         this.broadcast({ type: "replay_user", data: { content: text } });
         const startTime = Date.now();
@@ -1307,11 +1308,12 @@ export class RemoteServer {
     if (!text) {
       return;
     }
-    if (
-      /^\/warming(?:\s+(?:status|stop|resume))?$/u.test(text) &&
-      this.agentHandle
-    ) {
-      const handle = this.agentHandle;
+    const handle = this.agentHandle;
+    if (!handle) {
+      this.enqueueFollowUp(text, submittedInput);
+      return;
+    }
+    if (/^\/warming(?:\s+(?:status|stop|resume))?$/u.test(text)) {
       if (!submittedInput) {
         historyMod.recordInput({
           text,
@@ -1341,30 +1343,26 @@ export class RemoteServer {
     const goalControl = /^\/goal(?:\s+(status|pause|clear|complete))?$/u.exec(
       text,
     );
-    if (goalControl && this.agentHandle?.goalManager) {
+    if (goalControl && handle.goalManager) {
       historyMod.recordInput({
         text,
-        cwd: this.agentHandle.cwd,
-        sessionId: this.agentHandle.sessionId,
+        cwd: handle.cwd,
+        sessionId: handle.sessionId,
         source: "ws",
         commandName: "goal",
       });
       const result = handleGoalCommand(
-        this.agentHandle.goalManager,
+        handle.goalManager,
         goalControl[1] ?? "",
       );
       this.broadcast({ type: "system", data: { message: result.message } });
       return;
     }
-    // Slash and Bash commands run as follow-ups instead of model steering.
+    const parsed = resolveCommand(text, handle.cmdRegistry);
     if (
-      (text.startsWith("/") && parseCommand(text) !== null) ||
+      (parsed && !isSteerableCommand(parsed.command)) ||
       parseUserBashCommand(text) !== null
     ) {
-      this.enqueueFollowUp(text);
-      return;
-    }
-    if (!this.agentHandle) {
       this.enqueueFollowUp(text, submittedInput);
       return;
     }
@@ -1372,15 +1370,29 @@ export class RemoteServer {
       submittedInput ??
       historyMod.recordInput({
         text,
-        cwd: this.agentHandle.cwd,
-        sessionId: this.agentHandle.sessionId,
+        cwd: handle.cwd,
+        sessionId: handle.sessionId,
         source: "ws",
+        commandName: parsed?.name,
       });
-    if (!this.agentHandle?.steer(text, input)) {
-      this.enqueueFollowUp(text, input);
-      return;
+    try {
+      const prompt = parsed
+        ? prepareSteeringPrompt(parsed, handle.cwd)
+        : undefined;
+      if (typeof prompt === "string" && !prompt.trim()) {
+        return;
+      }
+      if (!handle.steer(text, input, prompt)) {
+        this.enqueueFollowUp(text, input);
+        return;
+      }
+      this.broadcast({ type: "steering_queued", data: { text } });
+    } catch (error) {
+      this.broadcast({
+        type: "error",
+        data: { message: asErrorString(error) },
+      });
     }
-    this.broadcast({ type: "steering_queued", data: { text } });
   }
 
   /** Queues a message that cannot run or steer right now. */
@@ -1530,42 +1542,16 @@ export class RemoteServer {
     }
   }
 
-  /** Handles slash command input: parse, dispatch to handler by type. */
+  /** Dispatches a resolved slash command by type. */
   private async handleSlashCommand(
-    input: string,
-    submittedInput?: historyMod.InputEntry,
+    handle: AgentRuntime,
+    parsed: ResolvedCommand,
+    inputEntry: historyMod.InputEntry,
   ): Promise<void> {
-    const handle = await this.ensureAgent();
-    if (!handle) {
-      // Init failed; reset the client-side streaming state so the UI is usable again.
-      this.broadcast({ type: "command_done", data: null });
-      return;
-    }
-
-    const parsed = resolveCommand(input, handle.cmdRegistry);
-    if (
-      parsed &&
-      [
-        "tree",
-        "fork",
-        "clone",
-        "name",
-        "tags",
-        "archive",
-        "unarchive",
-        "maintenance",
-        "export",
-        "import",
-        "diagnostics",
-      ].includes(parsed.name)
-    ) {
-      const runtime = this.agentHandle;
-      if (!runtime) {
-        return;
-      }
+    if (SESSION_COMMAND_NAMES.has(parsed.name)) {
       const manager =
         this.environment?.manager ??
-        SessionManager.open(runtime.cwd, runtime.sessionId);
+        SessionManager.open(handle.cwd, handle.sessionId);
       manager.refresh();
       try {
         if (parsed.name === "tree") {
@@ -1580,7 +1566,7 @@ export class RemoteServer {
             let result: { input?: string };
             try {
               result = await navigateSessionTree(
-                runtime,
+                handle,
                 manager,
                 command.entryId,
                 command.summary,
@@ -1654,7 +1640,7 @@ export class RemoteServer {
           const result = await sessionTransferCommand(
             parsed.name,
             parsed.args,
-            runtime,
+            handle,
             manager,
             this.createAskUserCallback(),
             this.createPermissionCallback(),
@@ -1679,22 +1665,9 @@ export class RemoteServer {
       this.broadcast({ type: "command_done", data: null });
       return;
     }
-    if (!parsed) {
-      return;
-    }
-
     const { name, args } = parsed;
     const cmd = parsed.command;
     if (name === "warming") {
-      if (!submittedInput) {
-        historyMod.recordInput({
-          text: input,
-          cwd: handle.cwd,
-          sessionId: handle.sessionId,
-          source: "ws",
-          commandName: "warming",
-        });
-      }
       try {
         const message = await controlRuntimeWarming(handle, args);
         if (this.agentHandle !== handle) {
@@ -1712,26 +1685,6 @@ export class RemoteServer {
       return;
     }
 
-    if (!cmd) {
-      this.broadcast({
-        type: "error",
-        data: {
-          message: `Unknown command: /${name} -- type /help to see available commands`,
-        },
-      });
-      this.broadcast({ type: "command_done", data: null });
-      return;
-    }
-
-    const inputEntry =
-      submittedInput ??
-      historyMod.recordInput({
-        text: input,
-        cwd: handle.cwd,
-        sessionId: handle.sessionId,
-        source: "ws",
-        commandName: cmd.name,
-      });
     const ctx = this.buildCommandContext(args);
 
     switch (cmd.type) {

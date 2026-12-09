@@ -340,7 +340,7 @@ export class Agent {
   steer(
     text: string,
     input?: InputEntry,
-    content?: string | Record<string, unknown>[],
+    content?: SteeringContent,
   ): InputEntry | undefined {
     const trimmed = text.trim();
     if (trimmed || (Array.isArray(content) && content.length)) {
@@ -355,7 +355,7 @@ export class Agent {
       this.steeringQueue.push({
         text: trimmed,
         input: entry,
-        content: content === undefined ? undefined : structuredClone(content),
+        content: Array.isArray(content) ? structuredClone(content) : content,
       });
       return entry;
     }
@@ -392,16 +392,17 @@ export class Agent {
       if (message === undefined) {
         break;
       }
-      const { text, input } = message;
+      const { text, input, content } = message;
       const expanded =
-        message.content ?? (await expandAtRefsWithImages(text, this.cwd));
+        content ?? (await expandAtRefsWithImages(text, this.cwd));
       if (this.abortSignal?.aborted) {
         break;
       }
       if (!this.removeSteering(input.id)) {
         continue;
       }
-      this.conversation.addUserMessage(expanded, input);
+      const prompt = typeof expanded === "function" ? expanded() : expanded;
+      this.conversation.addUserMessage(prompt, input);
       this.persistLastMessage();
       texts.push(text);
       yield { type: "steering_delivered", text, inputId: input.id };
@@ -2060,8 +2061,11 @@ export class Agent {
   }
 }
 
+export type SteeringContent =
+  string | Record<string, unknown>[] | (() => string);
+
 export interface SteeringMessage {
   text: string;
-  content?: string | Record<string, unknown>[];
+  content?: SteeringContent;
   input: InputEntry;
 }

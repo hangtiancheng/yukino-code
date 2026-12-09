@@ -15,9 +15,12 @@ import {
 } from "@/bootstrap/tool-registry.js";
 import type { InvocationOptions } from "@/cli.js";
 import {
+  isSteerableCommand,
+  prepareSteeringPrompt,
   resolve as resolveCommand,
   createDefaultRegistry as createCommandRegistry,
 } from "@/commands/commands.js";
+import { SESSION_COMMAND_NAMES } from "@/commands/constants.js";
 import { runSubagentCommand } from "@/commands/subagent.js";
 import { CommandUsageTracker } from "@/commands/usage-tracker.js";
 import { currentContextTokens, forceCompact } from "@/compact/compact.js";
@@ -1552,21 +1555,7 @@ export function App({
       return false;
     }
 
-    if (
-      [
-        "tree",
-        "fork",
-        "clone",
-        "name",
-        "tags",
-        "archive",
-        "unarchive",
-        "maintenance",
-        "export",
-        "import",
-        "diagnostics",
-      ].includes(parsed.name)
-    ) {
+    if (SESSION_COMMAND_NAMES.has(parsed.name)) {
       if (!submittedInput) {
         recordCliInput(text, parsed.name);
       }
@@ -1707,14 +1696,7 @@ export function App({
     }
 
     const cmd = parsed.command;
-    const input = submittedInput ?? recordCliInput(text, cmd?.name ?? null);
-    if (!cmd) {
-      setMessages((prev) => [
-        ...prev,
-        { role: "system", content: `Unknown command: /${parsed.name}` },
-      ]);
-      return true;
-    }
+    const input = submittedInput ?? recordCliInput(text, cmd.name);
     if (cmd.name === "goal") {
       const result = handleGoalCommand(currentGoal(), parsed.args);
       setMessages((prev) => [
@@ -2429,11 +2411,14 @@ export function App({
     return false;
   };
 
-  // Central guard for every slash-command entry point (interactive submit,
-  // startup --resume, dialog callbacks): a throwing command surfaces as a
-  // user-visible message and leaves the app re-operable instead of escaping as
-  // an unhandled rejection. This only catches expected command failures — the
-  // global unknown-crash handling in recover.ts is left intact.
+  const reportSlashCommandError = (text: string, err: unknown) => {
+    log.error({ err, text }, "slash command failed");
+    setMessages((prev) => [
+      ...prev,
+      { role: "system", content: `Error: ${asErrorString(err)}` },
+    ]);
+  };
+
   const handleSlashCommand = async (
     text: string,
     input?: historyMod.InputEntry,
@@ -2441,11 +2426,7 @@ export function App({
     try {
       return await runSlashCommand(text, input);
     } catch (err) {
-      log.error({ err, text }, "slash command failed");
-      setMessages((prev) => [
-        ...prev,
-        { role: "system", content: `Error: ${asErrorString(err)}` },
-      ]);
+      reportSlashCommandError(text, err);
       return true;
     }
   };
@@ -2996,11 +2977,6 @@ export function App({
     },
   });
 
-  /**
-   * pi-style message routing: while the agent runs, plain text is steered into
-   * the in-flight run (injected at the next turn boundary); slash commands and
-   * messages sent while a dialog owns the input keep queueing as follow-ups.
-   */
   const handleSubmit = (text: string): boolean => {
     const trimmed = text.trim();
     if (!trimmed) {
@@ -3048,11 +3024,30 @@ export function App({
       ]);
       return true;
     }
-    if (isStreaming && !trimmed.startsWith("/") && agentRef.current) {
-      const input = recordCliInput(trimmed);
-      agentRef.current.steer(trimmed, input);
-      setSteeringPending((prev) => [...prev, input]);
-      return true;
+    if (isStreaming && agentRef.current) {
+      if (trimmed.startsWith("/")) {
+        refreshSkillsIfNeeded();
+      }
+      const parsed = resolveCommand(trimmed, cmdRegistryRef.current);
+      if (!parsed || isSteerableCommand(parsed.command)) {
+        const input = recordCliInput(trimmed, parsed?.name);
+        try {
+          const prompt = parsed
+            ? prepareSteeringPrompt(parsed, cwd)
+            : undefined;
+          if (typeof prompt === "string" && !prompt.trim()) {
+            return true;
+          }
+          if (agentRef.current.steer(trimmed, input, prompt)) {
+            setSteeringPending((prev) => [...prev, input]);
+          } else {
+            followUps.enqueue(trimmed, input);
+          }
+        } catch (error) {
+          reportSlashCommandError(trimmed, error);
+        }
+        return true;
+      }
     }
     followUps.enqueue(text);
     return true;
