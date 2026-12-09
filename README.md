@@ -25,7 +25,7 @@ Read the [documentation website](https://hangtiancheng.github.io/yukino-code/#re
 
 ## Quick Start
 
-Requires **Node.js 22.19+ on the 22.x line or 24+**.
+The shell installers and npm installation require **Node.js 22.19+ on the 22.x line or 24+**.
 
 ### One-line installer
 
@@ -60,6 +60,17 @@ If you downloaded the script locally, run it with `powershell -ExecutionPolicy B
 ```bash
 npm install -g @yukino.js/yukino
 ```
+
+### Via Nix
+
+From a checkout with flakes enabled, run Yukino with Nix on Linux (x86-64 or ARM64) or macOS (Apple Silicon). The flake builds the CLI from source with Node.js 24 and the repository's pnpm lockfile.
+
+```bash
+nix run . -- --version
+nix profile add .#yukino
+```
+
+Use `nix build --no-link .` to build without creating a `result` symlink. To refresh the dependency hash after changing the CLI's dependencies, set `pnpmDeps.hash` in `nix/package.nix` to `lib.fakeHash`, run the build, and use the reported hash. When bumping pnpm, also refresh the platform tarball hashes in `nix/pnpm.nix`.
 
 ### Run it
 

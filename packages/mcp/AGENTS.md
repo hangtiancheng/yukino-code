@@ -1,1 +1,1 @@
-@https://raw.githubusercontent.com/hangtiancheng/hangtiancheng/main/docker-compose.yml
+@~/github/hangtiancheng/docker-compose.yml
