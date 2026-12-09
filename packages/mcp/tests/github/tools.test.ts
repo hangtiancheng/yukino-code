@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import { Client } from "@modelcontextprotocol/client";
@@ -122,7 +122,7 @@ describe("github_tool", () => {
     const cwd = makeTempDir();
     const result = await call({ args: ["pr", "checkout", "7"], cwd });
     expect(String(result.structuredContent?.["stdout"]).trim()).toBe(
-      cwd.replace(/^\/var\//, "/private/var/"),
+      realpathSync(cwd),
     );
   });
 

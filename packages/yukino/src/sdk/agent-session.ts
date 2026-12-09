@@ -5,7 +5,12 @@ import { Readable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
 
 import type { AgentEvent } from "@/agent/events.js";
-import { parse as parseCommand } from "@/commands/commands.js";
+import {
+  isSteerableCommand,
+  parse as parseCommand,
+  prepareSteeringPrompt,
+  resolve as resolveCommand,
+} from "@/commands/commands.js";
 import { forceCompact } from "@/compact/compact.js";
 import { loadConfig } from "@/config/index.js";
 import {
@@ -51,6 +56,7 @@ import {
   SDK_MODEL_TARGET_ERROR,
   SDK_MAX_QUEUE_ENTRIES,
   SDK_MAX_QUEUE_BYTES,
+  SDK_PROMPT_COMMAND_REQUIRED,
 } from "@/sdk/constants.js";
 import { SessionBusyError, SessionDisposedError } from "@/sdk/errors.js";
 import {
@@ -130,6 +136,7 @@ interface PendingInput extends QueueEntry {
   history: InputEntry;
   resolve: (result: PromptResult) => void;
   completion: Promise<PromptResult>;
+  command?: { name: string; prompt: string | (() => string) };
   signal?: AbortSignal;
   cancel?: () => void;
 }
@@ -171,6 +178,15 @@ function content(input: PromptInput): string | Record<string, unknown>[] {
   return input.attachments?.length
     ? [{ type: "text", text: input.text }, ...input.attachments]
     : input.text;
+}
+
+function pendingContent(
+  entry: PendingInput,
+): string | Record<string, unknown>[] {
+  const prompt = entry.command?.prompt;
+  return typeof prompt === "function"
+    ? prompt()
+    : (prompt ?? content(entry.input));
 }
 
 async function disposeEnvironment(
@@ -533,10 +549,34 @@ export class AgentSession {
     }
     return this.enqueue(normalizeInput(input), "followUp", options.signal);
   }
+  queuePromptCommand(
+    text: string,
+    delivery: QueueEntry["kind"],
+    signal?: AbortSignal,
+  ): QueueReceipt | undefined {
+    this.assertOpen();
+    if (this.transition) {
+      throw new SessionBusyError();
+    }
+    const input = normalizeInput(text);
+    const parsed = resolveCommand(
+      input.text,
+      this.environment.runtime.cmdRegistry,
+    );
+    if (!parsed || !isSteerableCommand(parsed.command)) {
+      throw new Error(SDK_PROMPT_COMMAND_REQUIRED);
+    }
+    const prompt = prepareSteeringPrompt(parsed, this.cwd);
+    if (typeof prompt === "string" && !prompt.trim()) {
+      return undefined;
+    }
+    return this.enqueue(input, delivery, signal, { name: parsed.name, prompt });
+  }
   private enqueue(
     input: PromptInput,
     kind: QueueEntry["kind"],
     signal?: AbortSignal,
+    command?: PendingInput["command"],
   ): QueueReceipt {
     signal?.throwIfAborted();
     const outstanding = new Map(
@@ -544,9 +584,16 @@ export class AgentSession {
         (entry) => [entry.id, entry],
       ),
     );
-    const bytes = [...outstanding.values()].reduce(
-      (sum, entry) => sum + Buffer.byteLength(JSON.stringify(entry.input)),
-      Buffer.byteLength(JSON.stringify(input)),
+    const bytes = [...outstanding.values(), { input, command }].reduce(
+      (sum, entry) => {
+        const prompt = entry.command?.prompt;
+        return (
+          sum +
+          Buffer.byteLength(JSON.stringify(entry.input)) +
+          (typeof prompt === "string" ? Buffer.byteLength(prompt) : 0)
+        );
+      },
+      0,
     );
     if (
       outstanding.size >= SDK_MAX_QUEUE_ENTRIES ||
@@ -564,6 +611,7 @@ export class AgentSession {
           sessionId: this.sessionId,
           source: this.options.inputSource ?? "sdk",
           text: input.text || "[attachments]",
+          commandName: command?.name,
         })
       : {
           type: "input",
@@ -573,7 +621,7 @@ export class AgentSession {
           sessionId: this.sessionId,
           source: this.options.inputSource ?? "sdk",
           text: input.text || "[attachments]",
-          commandName: null,
+          commandName: command?.name ?? null,
         };
     const id = history.id;
     const entry: PendingInput = {
@@ -587,6 +635,7 @@ export class AgentSession {
       resolve,
       signal,
       history,
+      command,
     };
     if (signal) {
       entry.cancel = () => {
@@ -695,7 +744,10 @@ export class AgentSession {
         !this.environment.runtime.steer(
           entry.text,
           entry.history,
-          entry.input.attachments?.length ? content(entry.input) : undefined,
+          entry.command?.prompt ??
+            (entry.input.attachments?.length
+              ? content(entry.input)
+              : undefined),
         )
       ) {
         return;
@@ -789,7 +841,7 @@ export class AgentSession {
             break;
           }
           let initialContent =
-            first && batch[0] ? content(batch[0].input) : null;
+            first && batch[0] ? pendingContent(batch[0]) : null;
           const command =
             typeof initialContent === "string"
               ? parseCommand(initialContent)
@@ -825,7 +877,7 @@ export class AgentSession {
             onPermissionRequest: this.permissionHandler,
             queuedInputs: first
               ? batch.slice(1).map((entry) => ({
-                  content: content(entry.input),
+                  content: pendingContent(entry),
                   input: entry.history,
                 }))
               : undefined,

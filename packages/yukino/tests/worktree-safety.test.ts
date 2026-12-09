@@ -8,7 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeAll, afterAll, describe, expect, it } from "vitest";
@@ -51,7 +51,7 @@ function activeSession(checker: PermissionChecker): Readonly<WorktreeSession> {
 // repository and worktree configuration created by each test.
 const originalGitConfigGlobal = process.env.GIT_CONFIG_GLOBAL;
 beforeAll(() => {
-  process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+  process.env.GIT_CONFIG_GLOBAL = devNull;
 });
 afterAll(() => {
   if (originalGitConfigGlobal === undefined) {

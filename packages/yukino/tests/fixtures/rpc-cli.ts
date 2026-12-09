@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -80,7 +80,7 @@ export async function startProviderCli(
   handler: ProviderHandler,
   options: ProviderCliOptions = {},
 ) {
-  const root = await mkdtemp(join(tmpdir(), "yukino-rpc-cli-"));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "yukino-rpc-cli-")));
   const home = join(root, "home");
   const cwd = join(root, "project");
   const requests: ProviderRequest[] = [];
@@ -165,7 +165,11 @@ export async function startProviderCli(
       env: {
         PATH: process.env.PATH,
         HOME: home,
+        USERPROFILE: home,
+        SystemRoot: process.env.SystemRoot,
         TMPDIR: root,
+        TMP: root,
+        TEMP: root,
         TSX_TSCONFIG_PATH: fileURLToPath(
           new URL("../../tsconfig.json", import.meta.url),
         ),

@@ -18,6 +18,7 @@ import type {
 } from "@shared/workspace-types";
 import {
   canonicalPath,
+  isPathWithin,
   withFileMutationQueue,
   writeFileAtomically,
 } from "@yukino.js/yukino";
@@ -69,7 +70,7 @@ export class Workspace {
             this.queueChange(null);
             return;
           }
-          const path = filename.replaceAll("\\", "/");
+          const path = filename.split(sep).join("/");
           if (
             path === ".git" ||
             path === ".git/index" ||
@@ -209,23 +210,26 @@ export class Workspace {
     }
   }
 
+  projectFilePath(path: string): string | undefined {
+    try {
+      const target = canonicalPath(resolve(this.cwd, path));
+      const key = relative(this.cwd, target);
+      if (key && isPathWithin(this.cwd, target)) {
+        return key.split(sep).join("/");
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
+
   captureBeforeEdit(path: string): void {
-    const requested = resolve(this.cwd, path);
-    const key = relative(this.cwd, requested).replaceAll("\\", "/");
-    if (
-      key === ".." ||
-      key.startsWith("../") ||
-      isAbsolute(key) ||
-      this.baselines.has(key)
-    ) {
+    const key = this.projectFilePath(path);
+    if (key === undefined || this.baselines.has(key)) {
       return;
     }
     try {
-      const target = realpathSync(requested);
-      const rel = relative(this.cwd, target);
-      if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-        return;
-      }
+      const target = resolve(this.cwd, key);
       const info = statSync(target);
       if (!info.isFile() || info.size > maxBytes) {
         return;
@@ -249,24 +253,14 @@ export class Workspace {
   }
 
   async capture(path: string): Promise<void> {
+    const key = this.projectFilePath(path);
+    if (key === undefined || this.baselines.has(key)) {
+      return;
+    }
     try {
-      const target = await this.safePath(path);
-      const key = relative(this.cwd, target).replaceAll("\\", "/");
-      if (!this.baselines.has(key)) {
-        this.baselines.set(key, (await this.read(key)).content);
-      }
+      this.baselines.set(key, (await this.read(key)).content);
     } catch {
-      const key = relative(this.cwd, resolve(this.cwd, path)).replaceAll(
-        "\\",
-        "/",
-      );
-      if (
-        !key.startsWith("../") &&
-        !isAbsolute(key) &&
-        !this.baselines.has(key)
-      ) {
-        this.baselines.set(key, "");
-      }
+      this.baselines.set(key, "");
     }
   }
 

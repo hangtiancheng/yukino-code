@@ -8,7 +8,8 @@ import { execa } from "execa";
 /** @type {{ command: string; config: SandboxRuntimeConfig; shellPath: string; commandId?: string }} */
 const { command, config, shellPath, commandId } = JSON.parse(process.argv[2]);
 
-const commandTempDirectory = process.env.TMPDIR;
+const commandTempDirectory =
+  process.env.TMPDIR || process.env.TMP || process.env.TEMP;
 // Runtime IPC sockets must fit Unix socket path limits even in deep worktrees.
 process.env.TMPDIR = "/tmp";
 

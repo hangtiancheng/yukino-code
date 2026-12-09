@@ -17,6 +17,7 @@ import { McpAppRequests } from "@/remote/browser/src/lib/mcp-app-requests.js";
 import { buildAppCsp } from "@/remote/browser/src/lib/mcp-app-sandbox.js";
 import type { ClientMessage } from "@/remote/browser/src/types.js";
 import { RemoteMcpApps, type McpAppHandle } from "@/remote/mcp-apps.js";
+import { yukinoPath } from "@/storage/index.js";
 import { ToolRegistry } from "@/tools/registry.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -73,7 +74,7 @@ async function broker() {
   registry.register(
     new MCPReadResourceTool(
       manager,
-      new DirectoryMCPArtifactStore("/tmp/yukino-app-test-artifacts"),
+      new DirectoryMCPArtifactStore(yukinoPath("mcp-app-test-artifacts")),
     ),
   );
   vi.spyOn(client, "connect").mockResolvedValue();

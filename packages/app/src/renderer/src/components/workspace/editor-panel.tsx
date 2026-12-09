@@ -661,19 +661,8 @@ export const EditorPanel = memo(function EditorPanel({
       return;
     }
     const off = subscribeBridgeEvents((event) => {
-      if (
-        event.type === "tool_use" &&
-        ["EditFile", "WriteFile", "ReadFile"].includes(event.data.toolName)
-      ) {
-        const path = event.data.args.file_path ?? event.data.args.notebook_path;
-        if (typeof path === "string") {
-          const relative = path.startsWith(`${cwd}/`)
-            ? path.slice(cwd.length + 1)
-            : path;
-          if (!relative.startsWith("/")) {
-            void open(relative);
-          }
-        }
+      if (event.type === "tool_use" && event.data.workspacePath) {
+        void open(event.data.workspacePath);
       }
       if (
         event.type === "workspace_changed" &&

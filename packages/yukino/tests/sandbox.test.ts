@@ -27,6 +27,7 @@ const quote = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   for (const path of directories.splice(0)) {
     rmSync(path, { recursive: true, force: true });
   }
@@ -107,6 +108,23 @@ describe.skipIf(
     };
     return bash;
   }
+
+  it("preserves the configured temp directory when only TMP is set", async () => {
+    const cwd = directory();
+    const configuredTemp = directory();
+    vi.stubEnv("TMPDIR", undefined);
+    vi.stubEnv("TMP", configuredTemp);
+    const bash = tool(cwd);
+    bash.sandboxConfig.allowWrite.push(configuredTemp);
+    const result = await bash.execute(
+      { cwd, sessionId: "native-sandbox" },
+      { command: 'printf "%s" "$TMPDIR" > temp-path.txt' },
+    );
+    expect(result.isError, result.output).toBe(false);
+    expect(readFileSync(join(cwd, "temp-path.txt"), "utf8")).toBe(
+      configuredTemp,
+    );
+  }, 30_000);
 
   it("allows workspace writes and denies outside and explicit protected paths", async () => {
     const cwd = directory();

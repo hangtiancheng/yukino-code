@@ -173,7 +173,12 @@ export type BridgeEvent =
   | { type: "thinking_text"; data: { text: string } }
   | {
       type: "tool_use";
-      data: { toolId: string; toolName: string; args: Record<string, unknown> };
+      data: {
+        toolId: string;
+        toolName: string;
+        args: Record<string, unknown>;
+        workspacePath?: string;
+      };
     }
   | {
       type: "tool_result";

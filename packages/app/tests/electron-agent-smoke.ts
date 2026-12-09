@@ -43,11 +43,16 @@ async function run(): Promise<void> {
     JSON.stringify({ cwd: project }),
   );
   let requests = 0;
+  const providerInputs: string[] = [];
   const { promise: thirdResponse, resolve: releaseThirdResponse } =
     Promise.withResolvers<undefined>();
   const server = createServer((request, response) => {
-    request.resume();
+    let input = "";
+    request.setEncoding("utf8").on("data", (chunk: string) => {
+      input += chunk;
+    });
     request.on("end", () => {
+      providerInputs.push(input);
       const requestNumber = ++requests;
       response.writeHead(200, { "content-type": "text/event-stream" });
       const event = (type: string, data: Record<string, unknown>): void => {
@@ -368,24 +373,40 @@ async function run(): Promise<void> {
       [],
     );
     const transcript = page.getByLabel("Conversation messages");
-    await page.evaluate(() =>
-      window.electronApi.send("Deliver this follow-up", "followUp"),
+    const pathPrompt = "/path/to/file inspect this";
+    const skillPrompt = "/skill native verify steering";
+    const followUpPrompt = "/ultracode deliver this follow-up";
+    await page.evaluate((text) => window.electronApi.send(text), pathPrompt);
+    await page.evaluate((text) => window.electronApi.send(text), skillPrompt);
+    await page.evaluate(
+      (text) => window.electronApi.send(text, "followUp"),
+      followUpPrompt,
     );
+    const queue = page.getByRole("list", { name: "Queued messages" });
+    await expect(queue).toContainText(pathPrompt);
+    await expect(queue).toContainText(skillPrompt);
+    await expect(queue).toContainText(followUpPrompt);
     await expect(
-      page.getByRole("list", { name: "Queued messages" }),
-    ).toContainText("Deliver this follow-up");
-    await expect(
-      transcript.getByText("Deliver this follow-up", { exact: true }),
+      transcript.getByText(followUpPrompt, { exact: true }),
     ).toHaveCount(0);
     releaseThirdResponse(undefined);
     await foreground;
+    await expect.poll(() => requests).toBe(5);
     assert.equal(
       requests,
-      4,
-      "Only the active request and the accepted follow-up should reach the provider",
+      5,
+      "The active request, combined steering and the accepted follow-up should reach the provider",
     );
+    assert.ok(providerInputs[3].includes(pathPrompt));
+    assert.ok(providerInputs[3].includes("Test native integration."));
+    assert.ok(
+      providerInputs[3].includes(
+        "<skill-arguments>verify steering</skill-arguments>",
+      ),
+    );
+    assert.ok(providerInputs[4].includes("Task: deliver this follow-up"));
     await expect(
-      transcript.getByText("Deliver this follow-up", { exact: true }),
+      transcript.getByText(followUpPrompt, { exact: true }),
     ).toBeVisible();
     await expect(
       transcript.getByText("Recall before delivery", { exact: true }),

@@ -53,6 +53,10 @@ void test("blocks traversal and symlinks escaping the workspace", async () =>
     try {
       await writeFile(join(outside, "secret.txt"), "secret");
       await symlink(outside, join(root, "escape"));
+      assert.equal(
+        workspace.projectFilePath(join(root, "escape", "secret.txt")),
+        undefined,
+      );
       await assert.rejects(
         workspace.read("../outside"),
         /inside the current project/,
@@ -233,13 +237,19 @@ void test("serializes saves so only one editor can use a disk revision", async (
     );
   }));
 
-void test("SDK file-edit callbacks preserve baselines for unread files and newly created files", async () =>
+void test("SDK file-edit callbacks preserve baselines through an aliased workspace path", async () =>
   fixture(async (workspace, root) => {
+    const alias = join(root, "alias");
+    await symlink(root, alias, "junction");
     await writeFile(join(root, "unread.ts"), "before\n");
-    workspace.captureBeforeEdit(join(root, "unread.ts"));
+    const unread = join(alias, "unread.ts");
+    assert.equal(workspace.projectFilePath(unread), "unread.ts");
+    workspace.captureBeforeEdit(unread);
     await writeFile(join(root, "unread.ts"), "after\n");
     assert.equal((await workspace.read("unread.ts")).baseline, "before\n");
-    workspace.captureBeforeEdit(join(root, "created.ts"));
+    const created = join(alias, "created.ts");
+    assert.equal(workspace.projectFilePath(created), "created.ts");
+    workspace.captureBeforeEdit(created);
     await writeFile(join(root, "created.ts"), "new file\n");
     assert.equal((await workspace.read("created.ts")).baseline, "");
   }));

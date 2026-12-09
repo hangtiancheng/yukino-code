@@ -66,6 +66,7 @@ import {
   getSupportedThinkingLevels,
   getWorkflowService,
   globalConfigPath,
+  isSteerableCommand,
   listSessions,
   loadConfig,
   memoryEnabled,
@@ -78,9 +79,11 @@ import {
   requestProjectTrust,
   resolve,
   resolveDefaultProvider,
+  resolveToolPath,
   runFork,
   runInline,
   runSubagentCommand,
+  SESSION_COMMAND_NAMES,
   saveProvider,
   spawnSubagent,
   storeClipboardImage,
@@ -856,10 +859,15 @@ export class YukinoBridge {
     }
     const bash = parseUserBashCommand(trimmed);
     const parsed = resolve(trimmed, handle.cmdRegistry);
+    const session = this.session!;
+    const queueCommand =
+      parsed &&
+      isSteerableCommand(parsed.command) &&
+      (this.streaming || session.isBusy);
     const announce = (): void => {
       emit({ type: "user_input", data: { id: randomUUID(), text: trimmed } });
     };
-    if (bash || parsed) {
+    if (bash || (parsed && !queueCommand)) {
       this.assertIdle();
       announce();
       if (bash) {
@@ -872,24 +880,30 @@ export class YukinoBridge {
       return;
     }
 
-    const session = this.session!;
     const sessionId = session.sessionId;
-    const expanded = await this.preparePrompt(trimmed, session.cwd);
+    const expanded = queueCommand
+      ? null
+      : await this.preparePrompt(trimmed, session.cwd);
     if (session !== this.session || sessionId !== session.sessionId) {
       throw new Error(
         "The active session changed before the message could be sent",
       );
     }
-    if (!this.streaming && !session.isBusy) {
+    if (expanded !== null && !this.streaming && !session.isBusy) {
       announce();
       await this.runPrompt(session, expanded);
       return;
     }
     const controller = new AbortController();
     const receipt =
-      delivery === "steer"
-        ? session.steer(expanded, { signal: controller.signal })
-        : session.followUp(expanded, { signal: controller.signal });
+      expanded === null
+        ? session.queuePromptCommand(trimmed, delivery, controller.signal)
+        : delivery === "steer"
+          ? session.steer(expanded, { signal: controller.signal })
+          : session.followUp(expanded, { signal: controller.signal });
+    if (!receipt) {
+      return;
+    }
     this.queuedMessages.set(receipt.id, {
       controller,
       text: trimmed,
@@ -1061,16 +1075,25 @@ export class YukinoBridge {
       case "thinking_text":
         emit({ type: "thinking_text", data: { text: event.text } });
         break;
-      case "tool_use":
+      case "tool_use": {
+        const path = event.args.file_path ?? event.args.notebook_path;
+        const workspacePath =
+          this.workspace &&
+          typeof path === "string" &&
+          ["EditFile", "WriteFile", "ReadFile"].includes(event.toolName)
+            ? this.workspace.projectFilePath(resolveToolPath(this.cwd, path))
+            : undefined;
         emit({
           type: "tool_use",
           data: {
             toolId: event.toolId,
             toolName: event.toolName,
             args: event.args,
+            workspacePath,
           },
         });
         break;
+      }
       case "tool_result":
         if (event.mcpApp && this.handle) {
           this.mcpApps.register(
@@ -1290,7 +1313,10 @@ export class YukinoBridge {
     }
     const commands: CommandSummary[] = handle.cmdRegistry
       .listCommands()
-      .filter((command) => !command.isSkill)
+      .filter(
+        (command) =>
+          !command.isSkill && !SESSION_COMMAND_NAMES.has(command.name),
+      )
       .map((command) => ({
         isSkill: false,
         name: command.name,

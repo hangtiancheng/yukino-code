@@ -535,7 +535,7 @@ export function App({
     bashTool.sandbox = sandbox;
     bashTool.sandboxRequired = true;
     bashTool.sandboxConfig = {
-      allowWrite: [cwd, "/tmp", tmpdir()],
+      allowWrite: [cwd, tmpdir()],
       denyWrite: [],
       networkEnabled: sandboxNetworkEnabled,
     };

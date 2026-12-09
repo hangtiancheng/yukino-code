@@ -108,6 +108,8 @@ beforeEach(() => {
   mkdirSync(root);
   mkdirSync(cwd);
   vi.stubEnv("TMPDIR", root);
+  vi.stubEnv("TMP", root);
+  vi.stubEnv("TEMP", root);
 });
 afterEach(async () => {
   vi.useRealTimers();

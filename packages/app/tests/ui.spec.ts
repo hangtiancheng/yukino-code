@@ -1862,9 +1862,7 @@ test("missing projects have concise recovery, bounded details and a working retr
           ok: false,
           kind: "project",
           error: "The project folder was moved or deleted. Select it again.",
-          details:
-            "/private/var/folders/" +
-            "TestExecutorContextMappingPersistence".repeat(60),
+          details: "TestExecutorContextMappingPersistence".repeat(60),
         },
       });
     }
@@ -1893,6 +1891,31 @@ test("missing projects have concise recovery, bounded details and a working retr
   await page.getByRole("button", { name: "Reconnect", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Task input" })).toBeVisible();
   await expect(page.getByRole("log")).toHaveCount(0);
+});
+
+test("the editor follows the canonical workspace path from a tool event", async ({
+  page,
+}) => {
+  await bootstrap(page);
+  const code = page.getByRole("button", { name: "Code", exact: true });
+  if ((await code.getAttribute("aria-pressed")) === "false") {
+    await code.click();
+  }
+  await expect(
+    page.getByRole("button", { name: "Follow agent changes" }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    window.__emit({
+      type: "tool_use",
+      data: {
+        toolId: "read",
+        toolName: "ReadFile",
+        args: { file_path: "C:\\workspace-alias\\hello.ts" },
+        workspacePath: "hello.ts",
+      },
+    });
+  });
+  await expect(page.getByRole("tab", { name: "hello.ts" })).toBeVisible();
 });
 
 test("the compact Catppuccin explorer resizes by pointer and keyboard", async ({

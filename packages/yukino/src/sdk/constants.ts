@@ -6,6 +6,8 @@ export const SDK_BUSY_ERROR =
 export const SDK_DISPOSED_ERROR = "Session is disposed";
 export const SDK_CLIENT_REQUIRED_ERROR = "Supply a client or provider";
 export const SDK_EMPTY_PROMPT_ERROR = "Prompt must contain text or attachments";
+export const SDK_PROMPT_COMMAND_REQUIRED =
+  "Expected a queueable prompt command";
 export const SDK_MODEL_TARGET_ERROR =
   "Model changes require a configured provider target or a replacement client";
 export const SDK_NO_APPROVAL_ERROR = "No approval callback; request denied";
