@@ -61,7 +61,7 @@ export function WorkbenchOverview({
         {data.goal || nextTask ? (
           <Button
             variant="ghost"
-            className="bg-surface h-auto min-h-11 justify-start gap-3 rounded-xl px-3 py-2 text-[13px] whitespace-normal"
+            className="h-auto min-h-11 justify-start gap-3 rounded-xl bg-surface px-3 py-2 text-[13px] whitespace-normal"
             onClick={() => {
               openPage("tasks");
             }}
@@ -77,7 +77,7 @@ export function WorkbenchOverview({
           <Button
             variant="ghost"
             key={run.runId}
-            className="bg-surface h-auto min-h-11 justify-start gap-3 rounded-xl px-3 py-2 text-[13px] whitespace-normal"
+            className="h-auto min-h-11 justify-start gap-3 rounded-xl bg-surface px-3 py-2 text-[13px] whitespace-normal"
             onClick={() => {
               openPage("workflows");
             }}
@@ -90,29 +90,29 @@ export function WorkbenchOverview({
           </Button>
         ))}
         {!data.goal && !nextTask && !activeWorkflows.length ? (
-          <p className="text-muted-foreground text-xs">
+          <p className="text-xs text-muted-foreground">
             No goals, tasks, or workflows are in progress.
           </p>
         ) : null}
       </section>
-      <div className="border-border/70 bg-border/70 grid grid-cols-2 gap-px overflow-hidden rounded-xl border @min-[590px]/workbench:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border/70 bg-border/70 @min-[590px]/workbench:grid-cols-4">
         {shortcuts.map(({ page, title, value, icon: Icon }) => (
           <button
             key={page}
             type="button"
-            className="bg-surface hover:bg-accent group flex min-w-0 flex-col items-start gap-2 p-3 text-left -outline-offset-2 transition-colors"
+            className="group flex min-w-0 flex-col items-start gap-2 bg-surface p-3 text-left -outline-offset-2 transition-colors hover:bg-accent"
             onClick={() => {
               openPage(page);
             }}
           >
             <span className="flex w-full items-center justify-between gap-2">
-              <Icon className="text-accent-foreground size-4" />
-              <ArrowUpRightIcon className="text-muted-foreground group-hover:text-accent-foreground size-3.5 shrink-0" />
+              <Icon className="size-4 text-accent-foreground" />
+              <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground group-hover:text-accent-foreground" />
             </span>
             <span className="text-lg leading-none font-semibold tabular-nums">
               {value}
             </span>
-            <span className="text-muted-foreground text-xs leading-tight">
+            <span className="text-xs leading-tight text-muted-foreground">
               {title}
             </span>
           </button>

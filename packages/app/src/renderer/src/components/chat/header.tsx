@@ -58,7 +58,7 @@ export const Header = memo(function Header({
   const cwd = init?.cwd;
   const { label, dot } = sessionStatuses[sessionStatus];
   return (
-    <header className="border-border/70 bg-card flex h-12 min-w-0 shrink-0 items-center gap-2 border-b px-2.5 sm:px-4">
+    <header className="flex h-12 min-w-0 shrink-0 items-center gap-2 border-b border-border/70 bg-card px-2.5 sm:px-4">
       {!sidebarOpen ? (
         <Button
           size="icon-sm"
@@ -78,15 +78,15 @@ export const Header = memo(function Header({
         disabled={streaming}
         onClick={onChooseFolder}
       >
-        <FolderOpenIcon className="text-accent-foreground size-3.75 shrink-0" />
+        <FolderOpenIcon className="size-3.75 shrink-0 text-accent-foreground" />
         <span className="truncate">
           {cwd ? folderName(cwd) : "Open project"}
         </span>
-        <ChevronDownIcon className="text-muted-foreground size-3 shrink-0" />
+        <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" />
       </button>
-      <ChevronRightIcon className="text-input size-3 shrink-0" />
+      <ChevronRightIcon className="size-3 shrink-0 text-input" />
       <span
-        className="text-muted-foreground min-w-0 flex-1 truncate text-[13px]"
+        className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground"
         title={sessionTitle}
       >
         {sessionTitle}
@@ -94,7 +94,7 @@ export const Header = memo(function Header({
       <span
         role="status"
         title={label}
-        className="text-muted-foreground inline-flex shrink-0 items-center gap-1.5 px-1 text-[11px]"
+        className="inline-flex shrink-0 items-center gap-1.5 px-1 text-[11px] text-muted-foreground"
       >
         <span
           aria-hidden="true"
@@ -138,7 +138,7 @@ export const Header = memo(function Header({
         </Button>
         {workspaceMode ? (
           <>
-            <span className="bg-border mx-1 h-4 w-px shrink-0" />
+            <span className="mx-1 h-4 w-px shrink-0 bg-border" />
             <Button
               variant={editorOpen ? "secondary" : "ghost"}
               size="sm"

@@ -230,7 +230,7 @@ export class Safety extends View {
                         ? "border-brand-500/40 bg-brand-500/6 shadow-glow"
                         : cn(
                             line,
-                            "hover:border-brand-500/30 bg-white dark:bg-white/2 dark:hover:border-white/20",
+                            "bg-white hover:border-brand-500/30 dark:bg-white/2 dark:hover:border-white/20",
                           ),
                     )}
                   >
@@ -256,7 +256,7 @@ export class Safety extends View {
                             {mode.name}
                           </span>
                           {selected ? (
-                            <span className="bg-brand-500/15 text-brand-600 dark:text-brand-300 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
+                            <span className="rounded-full bg-brand-500/15 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-brand-600 uppercase dark:text-brand-300">
                               {t("common.selected")}
                             </span>
                           ) : null}
@@ -279,11 +279,11 @@ export class Safety extends View {
 
           <Reveal delay={0.1}>
             <div className={cn("sticky top-24 overflow-hidden p-1", card)}>
-              <div className="bg-brand-50 rounded-[0.9rem] p-1.5 dark:bg-black/40">
+              <div className="rounded-[0.9rem] bg-brand-50 p-1.5 dark:bg-black/40">
                 <div className="flex items-center gap-2 px-3 py-2">
-                  <span className="bg-g-blue h-2.5 w-2.5 rounded-full" />
-                  <span className="bg-g-red h-2.5 w-2.5 rounded-full" />
-                  <span className="bg-g-yellow h-2.5 w-2.5 rounded-full" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-g-blue" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-g-red" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-g-yellow" />
                   <span className="ml-2 font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
                     {t("safety.dialogChrome")}
                   </span>
@@ -294,8 +294,8 @@ export class Safety extends View {
                   className="rounded-xl bg-white p-5 dark:bg-[#1e1f20]"
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <span className="border-brand-950/10 bg-brand-50/70 inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium text-zinc-600 dark:border-white/10 dark:bg-white/4 dark:text-zinc-300">
-                      <span className="bg-brand-500 dark:bg-brand-400 h-1.5 w-1.5 rounded-full" />
+                    <span className="inline-flex items-center gap-2 rounded-full border border-brand-950/10 bg-brand-50/70 px-2.5 py-1 text-[11px] font-medium text-zinc-600 dark:border-white/10 dark:bg-white/4 dark:text-zinc-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-brand-500 dark:bg-brand-400" />
                       {t(view.chipKey)}
                     </span>
                     <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
@@ -303,7 +303,7 @@ export class Safety extends View {
                     </span>
                   </div>
 
-                  <div className="border-brand-950/10 bg-brand-50/70 mt-5 rounded-lg border px-3.5 py-3 font-mono text-[12.5px] text-zinc-700 dark:border-white/10 dark:bg-black/40 dark:text-zinc-200">
+                  <div className="mt-5 rounded-lg border border-brand-950/10 bg-brand-50/70 px-3.5 py-3 font-mono text-[12.5px] text-zinc-700 dark:border-white/10 dark:bg-black/40 dark:text-zinc-200">
                     <span className="text-brand-600 dark:text-brand-400">
                       ${" "}
                     </span>
@@ -314,7 +314,7 @@ export class Safety extends View {
                     {view.rows.map((row) => (
                       <li
                         data-dialog-row
-                        className="border-brand-950/10 bg-brand-50/50 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 dark:border-white/6 dark:bg-white/2"
+                        className="flex items-center justify-between gap-3 rounded-lg border border-brand-950/10 bg-brand-50/50 px-3 py-2 dark:border-white/6 dark:bg-white/2"
                       >
                         <span className="text-[13px] text-zinc-600 dark:text-zinc-300">
                           {t(row.labelKey)}
@@ -371,7 +371,7 @@ export class Safety extends View {
         <Reveal delay={0.1} className={cn(container, "mt-4")}>
           <div
             className={cn(
-              "bg-brand-50/60 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 rounded-2xl border px-6 py-5 text-sm dark:bg-white/2",
+              "flex flex-wrap items-center justify-center gap-x-8 gap-y-3 rounded-2xl border bg-brand-50/60 px-6 py-5 text-sm dark:bg-white/2",
               line,
             )}
           >

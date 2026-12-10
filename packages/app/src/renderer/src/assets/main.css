@@ -145,23 +145,23 @@
 }
 
 .window-frame[data-window-mode="normal"]::after {
-  @apply border-border/80 pointer-events-none fixed inset-0 z-60 rounded-[10px] border content-[''];
+  @apply pointer-events-none fixed inset-0 z-60 rounded-[10px] border border-border/80 content-[''];
 }
 
 .window-titlebar {
-  @apply border-border/70 bg-surface flex h-9 shrink-0 items-center justify-between gap-3 border-b px-2.5 select-none [-webkit-app-region:drag];
+  @apply flex h-9 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-surface px-2.5 select-none [-webkit-app-region:drag];
 }
 
 .window-brand {
-  @apply hover:bg-accent flex h-6 items-center gap-1.5 rounded-md px-1.5 text-xs font-semibold [-webkit-app-region:no-drag];
+  @apply flex h-6 items-center gap-1.5 rounded-md px-1.5 text-xs font-semibold [-webkit-app-region:no-drag] hover:bg-accent;
 }
 
 .window-brand > svg:first-child {
-  @apply text-primary size-4;
+  @apply size-4 text-primary;
 }
 
 .window-menu-chevron {
-  @apply text-muted-foreground size-3;
+  @apply size-3 text-muted-foreground;
 }
 
 .window-controls {
@@ -169,7 +169,7 @@
 }
 
 .window-controls > button {
-  @apply text-muted-foreground hover:bg-accent hover:text-accent-foreground grid h-6 w-8 place-items-center rounded-md outline-offset-0 transition-colors;
+  @apply grid h-6 w-8 place-items-center rounded-md text-muted-foreground outline-offset-0 transition-colors hover:bg-accent hover:text-accent-foreground;
 }
 
 .window-controls > button > svg {
@@ -186,11 +186,11 @@
 }
 
 .project-picker {
-  @apply hover:bg-accent hover:text-accent-foreground flex max-w-[32%] min-w-0 shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors;
+  @apply flex max-w-[32%] min-w-0 shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors hover:bg-accent hover:text-accent-foreground;
 }
 
 .session-row {
-  @apply hover:bg-accent/60 my-0.5 flex w-full items-start gap-2 rounded-lg px-2.5 py-1.75 text-left transition-colors;
+  @apply my-0.5 flex w-full items-start gap-2 rounded-lg px-2.5 py-1.75 text-left transition-colors hover:bg-accent/60;
 }
 
 .session-row[aria-current] {
@@ -198,7 +198,7 @@
 }
 
 .editor-heading {
-  @apply border-border/70 bg-surface flex h-10 min-w-0 shrink-0 items-center gap-2 border-b px-3 text-xs;
+  @apply flex h-10 min-w-0 shrink-0 items-center gap-2 border-b border-border/70 bg-surface px-3 text-xs;
 }
 
 .conversation-column {
@@ -256,7 +256,7 @@
 }
 
 .chat-markdown blockquote {
-  @apply border-primary/35 border-s-2 ps-3 not-italic;
+  @apply border-s-2 border-primary/35 ps-3 not-italic;
 }
 
 .chat-markdown [data-streamdown="inline-code"] {
@@ -269,7 +269,7 @@
 
 .chat-markdown
   :is([data-streamdown="code-block"], [data-streamdown="table-wrapper"]) {
-  @apply border-border/75 bg-surface gap-1.5 rounded-xl;
+  @apply gap-1.5 rounded-xl border-border/75 bg-surface;
 }
 
 .chat-markdown [data-streamdown="code-block-body"] {
@@ -293,11 +293,11 @@
 }
 
 .workbench-tile:hover {
-  @apply bg-accent border-[color-mix(in_srgb,var(--primary)_38%,var(--border))];
+  @apply border-[color-mix(in_srgb,var(--primary)_38%,var(--border))] bg-accent;
 }
 
 .workspace-divider {
-  @apply bg-border/75 z-5 w-px shrink-0 touch-none outline-none;
+  @apply z-5 w-px shrink-0 touch-none bg-border/75 outline-none;
 }
 
 .workspace-divider:is(
@@ -322,7 +322,7 @@
 }
 
 .file-explorer {
-  @apply bg-surface flex h-full min-w-0 flex-col;
+  @apply flex h-full min-w-0 flex-col bg-surface;
 }
 
 .explorer-project {
@@ -330,15 +330,15 @@
 }
 
 .explorer-views {
-  @apply bg-muted mx-2 mb-2 flex shrink-0 gap-0.5 rounded-lg p-0.5;
+  @apply mx-2 mb-2 flex shrink-0 gap-0.5 rounded-lg bg-muted p-0.5;
 }
 
 .explorer-views button {
-  @apply text-muted-foreground flex min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1 py-[3px] text-[11px] leading-4 font-medium outline-offset-0;
+  @apply flex min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1 py-[3px] text-[11px] leading-4 font-medium text-muted-foreground outline-offset-0;
 }
 
 .explorer-views button:is(:hover, [aria-pressed="true"]) {
-  @apply text-foreground bg-card;
+  @apply bg-card text-foreground;
 }
 
 .explorer-views button[aria-pressed="true"] {
@@ -346,7 +346,7 @@
 }
 
 .explorer-views button > span {
-  @apply text-accent-foreground min-w-0 truncate text-[10px];
+  @apply min-w-0 truncate text-[10px] text-accent-foreground;
 }
 
 .file-list {
@@ -354,7 +354,7 @@
 }
 
 .file-row {
-  @apply hover:bg-accent/60 flex h-5.75 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-xs -outline-offset-2;
+  @apply flex h-5.75 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-xs -outline-offset-2 hover:bg-accent/60;
 }
 
 .file-row[aria-current] {
@@ -379,17 +379,17 @@
 }
 
 .explorer-empty {
-  @apply text-muted-foreground px-2.5 py-2 text-xs;
+  @apply px-2.5 py-2 text-xs text-muted-foreground;
 }
 
 .explorer-footer,
 .editor-status {
-  @apply border-border/70 bg-surface text-muted-foreground flex h-7 min-w-0 shrink-0 items-center gap-2 border-t px-2.5 text-[11px];
+  @apply flex h-7 min-w-0 shrink-0 items-center gap-2 border-t border-border/70 bg-surface px-2.5 text-[11px] text-muted-foreground;
 }
 
 .explorer-follow,
 .editor-tab-close {
-  @apply hover:bg-accent hover:text-accent-foreground grid shrink-0 place-items-center rounded outline-offset-0;
+  @apply grid shrink-0 place-items-center rounded outline-offset-0 hover:bg-accent hover:text-accent-foreground;
 }
 
 .explorer-follow {
@@ -401,11 +401,11 @@
 }
 
 .editor-tabs {
-  @apply border-border/70 bg-surface flex h-9 shrink-0 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden border-b px-1.5 pt-1;
+  @apply flex h-9 shrink-0 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden border-b border-border/70 bg-surface px-1.5 pt-1;
 }
 
 .editor-tab {
-  @apply text-muted-foreground hover:bg-card/75 flex shrink-0 items-center gap-1 rounded-t-lg border border-b-0 border-transparent px-2;
+  @apply flex shrink-0 items-center gap-1 rounded-t-lg border border-b-0 border-transparent px-2 text-muted-foreground hover:bg-card/75;
 }
 
 .editor-tab[data-active="true"] {
@@ -421,11 +421,11 @@
 }
 
 .editor-actions {
-  @apply border-border/70 flex h-9 shrink-0 items-center gap-0.5 border-b px-2;
+  @apply flex h-9 shrink-0 items-center gap-0.5 border-b border-border/70 px-2;
 }
 
 .editor-path {
-  @apply text-muted-foreground flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1 text-[11px] whitespace-nowrap;
+  @apply flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1 text-[11px] whitespace-nowrap text-muted-foreground;
 }
 
 .editor-path > li:last-child {
@@ -433,11 +433,11 @@
 }
 
 .editor-empty {
-  @apply text-muted-foreground flex h-full flex-col items-center justify-center gap-2.5 px-3 text-center;
+  @apply flex h-full flex-col items-center justify-center gap-2.5 px-3 text-center text-muted-foreground;
 }
 
 .editor-empty-icon {
-  @apply text-accent-foreground bg-accent grid size-11 place-items-center rounded-xl;
+  @apply grid size-11 place-items-center rounded-xl bg-accent text-accent-foreground;
 }
 
 @layer base {
@@ -447,7 +447,7 @@
   html,
   body,
   #root {
-    @apply bg-background text-foreground h-full overflow-hidden;
+    @apply h-full overflow-hidden bg-background text-foreground;
   }
   body {
     @apply font-sans text-[13px] antialiased;
@@ -467,7 +467,7 @@
   button:focus-visible,
   select:focus-visible,
   input:focus-visible {
-    @apply outline-ring outline-2 outline-offset-[3px];
+    @apply outline-2 outline-offset-[3px] outline-ring;
   }
   ::selection {
     @apply bg-[color-mix(in_srgb,var(--primary)_40%,transparent)];
@@ -484,6 +484,6 @@
   *,
   *::before,
   *::after {
-    @apply animation-duration-[0.01ms]! scroll-auto! duration-[0.01ms]!;
+    @apply scroll-auto! duration-[0.01ms]! animation-duration-[0.01ms]!;
   }
 }

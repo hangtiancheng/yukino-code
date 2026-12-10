@@ -53,12 +53,12 @@ export function RuntimeStatus({
   return (
     <span
       className={cn(
-        "bg-muted text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-[5px] px-1.5 py-[3px] text-[9px] font-normal whitespace-nowrap [&>svg]:size-2.5",
+        "inline-flex shrink-0 items-center gap-1 rounded-[5px] bg-muted px-1.5 py-[3px] text-[9px] font-normal whitespace-nowrap text-muted-foreground [&>svg]:size-2.5",
         active && "bg-secondary text-accent-foreground",
         done &&
-          "text-success bg-[color-mix(in_srgb,var(--success)_10%,transparent)]",
+          "bg-[color-mix(in_srgb,var(--success)_10%,transparent)] text-success",
         failed &&
-          "text-destructive bg-[color-mix(in_srgb,var(--destructive)_10%,transparent)]",
+          "bg-[color-mix(in_srgb,var(--destructive)_10%,transparent)] text-destructive",
         className,
       )}
     >

@@ -493,7 +493,7 @@ function App(): React.JSX.Element {
     >
       <TooltipProvider>
         <McpAppContext.Provider value={mcpHost}>
-          <div className="bg-background relative flex h-full min-w-0">
+          <div className="relative flex h-full min-w-0 bg-background">
             <Sidebar
               open={sidebarOpen}
               sessions={state.sessions}
@@ -507,7 +507,7 @@ function App(): React.JSX.Element {
             />
             {sidebarOpen ? (
               <button
-                className="max-[1000px]:bg-scrim/25 hidden max-[1000px]:absolute max-[1000px]:inset-0 max-[1000px]:z-35 max-[1000px]:block max-[1000px]:backdrop-blur-[2px]"
+                className="hidden max-[1000px]:absolute max-[1000px]:inset-0 max-[1000px]:z-35 max-[1000px]:block max-[1000px]:bg-scrim/25 max-[1000px]:backdrop-blur-[2px]"
                 aria-label="Close session navigation"
                 onClick={() => {
                   setSidebarOpen(false);
@@ -573,9 +573,9 @@ function App(): React.JSX.Element {
                         }}
                       >
                         {overview.goal ? (
-                          <TargetIcon className="text-accent-foreground size-3.5 shrink-0" />
+                          <TargetIcon className="size-3.5 shrink-0 text-accent-foreground" />
                         ) : (
-                          <ListChecksIcon className="text-accent-foreground size-3.5 shrink-0" />
+                          <ListChecksIcon className="size-3.5 shrink-0 text-accent-foreground" />
                         )}
                         <span className="min-w-0 flex-1 truncate">
                           {overview.goal?.objective ??
@@ -583,21 +583,21 @@ function App(): React.JSX.Element {
                             "Task list"}
                         </span>
                         {overview.taskCount ? (
-                          <small className="text-muted-foreground shrink-0 text-[10px] tabular-nums">
+                          <small className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
                             {overview.completedTasks}/{overview.taskCount}
                           </small>
                         ) : overview.goal ? (
                           <RuntimeStatus status={overview.goal.status} />
                         ) : null}
-                        <ArrowRightIcon className="text-accent-foreground size-3.5 shrink-0" />
+                        <ArrowRightIcon className="size-3.5 shrink-0 text-accent-foreground" />
                       </button>
                     </div>
                   ) : null}
                   {failed ? (
                     <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-                      <div className="border-border/75 bg-surface flex w-[min(100%,390px)] min-w-0 flex-col items-start gap-3 rounded-2xl border p-5 sm:p-6">
+                      <div className="flex w-[min(100%,390px)] min-w-0 flex-col items-start gap-3 rounded-2xl border border-border/75 bg-surface p-5 sm:p-6">
                         <span
-                          className="bg-warning/12 text-warning grid size-9 place-items-center rounded-lg"
+                          className="grid size-9 place-items-center rounded-lg bg-warning/12 text-warning"
                           aria-hidden="true"
                         >
                           <AlertTriangleIcon className="size-5" />
@@ -609,7 +609,7 @@ function App(): React.JSX.Element {
                               ? "Configure a provider"
                               : "Connection failed"}
                         </h2>
-                        <p className="text-muted-foreground max-w-full text-[13px] leading-relaxed wrap-anywhere">
+                        <p className="max-w-full text-[13px] leading-relaxed wrap-anywhere text-muted-foreground">
                           {init.error}
                         </p>
                         {init.details || init.configPath ? (
@@ -665,7 +665,7 @@ function App(): React.JSX.Element {
                     >
                       <SnowflakeIcon
                         aria-hidden="true"
-                        className="text-primary size-8"
+                        className="size-8 text-primary"
                         strokeWidth={1.5}
                       />
                       <h1

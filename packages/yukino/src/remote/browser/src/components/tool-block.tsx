@@ -55,7 +55,7 @@ export function ToolBlock({ item }: ToolBlockProps) {
                 : item.toolName}
             </span>
             {preview && (
-              <span className="ml-0.5 min-w-0 max-w-105 overflow-hidden font-mono text-xs text-ellipsis whitespace-nowrap text-tool-output">
+              <span className="ml-0.5 max-w-105 min-w-0 overflow-hidden font-mono text-xs text-ellipsis whitespace-nowrap text-tool-output">
                 {preview}
               </span>
             )}

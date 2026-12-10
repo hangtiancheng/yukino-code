@@ -79,7 +79,7 @@ export function Providers() {
                   line,
                 )}
               >
-                <span className="bg-brand-500/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-300 grid h-11 w-11 shrink-0 place-items-center rounded-xl">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-500/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-300">
                   {icon(protocol.icon, "h-5 w-5")}
                 </span>
                 <div className="min-w-0">
@@ -89,7 +89,7 @@ export function Providers() {
                     >
                       {protocol.name}
                     </span>
-                    <span className="bg-brand-500/10 rounded-md px-2 py-0.5 font-mono text-[10px] text-zinc-500 dark:bg-white/6 dark:text-zinc-400">
+                    <span className="rounded-md bg-brand-500/10 px-2 py-0.5 font-mono text-[10px] text-zinc-500 dark:bg-white/6 dark:text-zinc-400">
                       {protocol.base}
                     </span>
                   </div>
@@ -109,13 +109,13 @@ export function Providers() {
         <Reveal delay={0.1}>
           <div
             className={cn(
-              "shadow-card bg-brand-50/70 overflow-hidden rounded-2xl border",
+              "overflow-hidden rounded-2xl border bg-brand-50/70 shadow-card",
               "border-brand-950/10 dark:border-white/10 dark:bg-[#1e1f20] dark:shadow-none",
             )}
           >
-            <div className="border-brand-950/10 flex items-center justify-between border-b px-5 py-3 dark:border-white/8">
+            <div className="flex items-center justify-between border-b border-brand-950/10 px-5 py-3 dark:border-white/8">
               <span className="inline-flex items-center gap-2 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
-                <span className="bg-brand-500 h-2 w-2 rounded-full" />
+                <span className="h-2 w-2 rounded-full bg-brand-500" />
                 ~/.yukino/config.yaml
               </span>
               <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-600">

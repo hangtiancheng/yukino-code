@@ -98,7 +98,7 @@ export class Faq extends View {
         >
           <div className="lg:sticky lg:top-28 lg:self-start">
             <Reveal>
-              <span className="border-brand-500/25 bg-brand-50/80 text-brand-700 dark:border-brand-300/15 dark:text-brand-200 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium tracking-wide dark:bg-white/3">
+              <span className="inline-flex items-center gap-2 rounded-full border border-brand-500/25 bg-brand-50/80 px-3 py-1 text-xs font-medium tracking-wide text-brand-700 dark:border-brand-300/15 dark:bg-white/3 dark:text-brand-200">
                 {t("faq.eyebrow")}
               </span>
               <h2

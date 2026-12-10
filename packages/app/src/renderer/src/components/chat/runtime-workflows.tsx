@@ -78,14 +78,14 @@ export function RuntimeWorkflows({
   return (
     <div className="flex flex-col gap-5.5">
       <form
-        className="bg-muted/35 flex min-w-0 flex-col gap-3 rounded-xl border p-4"
+        className="flex min-w-0 flex-col gap-3 rounded-xl border bg-muted/35 p-4"
         onSubmit={(event) => {
           event.preventDefault();
           launch();
         }}
       >
         <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <WorkflowIcon className="text-accent-foreground size-4" />
+          <WorkflowIcon className="size-4 text-accent-foreground" />
           Launch workflow
         </h3>
         <div className="grid min-w-0 grid-cols-[1fr_1.5fr] gap-2 @max-[390px]/workbench:grid-cols-1">
@@ -161,7 +161,7 @@ export function RuntimeWorkflows({
           />
         </div>
         {formError ? (
-          <p role="alert" className="text-destructive text-xs">
+          <p role="alert" className="text-xs text-destructive">
             {formError}
           </p>
         ) : null}
@@ -175,10 +175,10 @@ export function RuntimeWorkflows({
       </form>
       {data.workflows.map((run) => (
         <section
-          className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5"
+          className="flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:border-border [&+&]:pt-5.5"
           key={run.runId}
         >
-          <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
+          <h3 className="mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0 [&>svg]:text-accent-foreground">
             <GitBranchIcon />
             <span className="min-w-0 flex-1 wrap-anywhere">
               {run.workflowName}
@@ -186,18 +186,18 @@ export function RuntimeWorkflows({
             <RuntimeStatus className="ml-auto" status={run.status} />
           </h3>
           {run.description ? (
-            <p className="text-muted-foreground text-xs">{run.description}</p>
+            <p className="text-xs text-muted-foreground">{run.description}</p>
           ) : null}
-          <ol className="[&>li:not(:last-child)]:after:bg-border flex flex-col py-1.75 [&_strong]:flex-1 [&_strong]:text-[11px] [&_strong]:font-medium [&>li]:relative [&>li]:flex [&>li]:items-center [&>li]:gap-2.5 [&>li]:py-2.75 [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:top-9 [&>li:not(:last-child)]:after:left-2.75 [&>li:not(:last-child)]:after:h-5.25 [&>li:not(:last-child)]:after:w-px [&>li:not(:last-child)]:after:content-['']">
+          <ol className="flex flex-col py-1.75 [&_strong]:flex-1 [&_strong]:text-[11px] [&_strong]:font-medium [&>li]:relative [&>li]:flex [&>li]:items-center [&>li]:gap-2.5 [&>li]:py-2.75 [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:top-9 [&>li:not(:last-child)]:after:left-2.75 [&>li:not(:last-child)]:after:h-5.25 [&>li:not(:last-child)]:after:w-px [&>li:not(:last-child)]:after:bg-border [&>li:not(:last-child)]:after:content-['']">
             {run.phases.map((phase, index) => (
               <li key={`${index}/${phase.title}`}>
                 <span
                   className={cn(
-                    "border-border bg-muted text-muted-foreground grid size-5.75 shrink-0 place-items-center rounded-full border text-[9px]",
+                    "grid size-5.75 shrink-0 place-items-center rounded-full border border-border bg-muted text-[9px] text-muted-foreground",
                     phase.status === "running" &&
                       "border-ring bg-secondary text-accent-foreground",
                     phase.status === "done" &&
-                      "text-success bg-[color-mix(in_srgb,var(--success)_10%,transparent)]",
+                      "bg-[color-mix(in_srgb,var(--success)_10%,transparent)] text-success",
                   )}
                 >
                   {index + 1}
@@ -209,13 +209,13 @@ export function RuntimeWorkflows({
           </ol>
           {run.agents.map((agent) => (
             <div
-              className="border-border flex min-w-0 flex-wrap items-center gap-2.5 border-b py-3 text-xs"
+              className="flex min-w-0 flex-wrap items-center gap-2.5 border-b border-border py-3 text-xs"
               key={agent.id}
             >
               <span className="min-w-0 flex-1 wrap-anywhere">
                 {agent.label ?? `Agent ${agent.id}`}
               </span>
-              <span className="text-muted-foreground ml-auto text-xs">
+              <span className="ml-auto text-xs text-muted-foreground">
                 {agent.tokenCount.toLocaleString()} tokens · {agent.toolCount}{" "}
                 calls
               </span>
@@ -240,26 +240,26 @@ export function RuntimeWorkflows({
             </div>
           ))}
           {run.error ? (
-            <p role="alert" className="text-destructive text-xs">
+            <p role="alert" className="text-xs text-destructive">
               {run.error}
             </p>
           ) : null}
           {run.logs.length ? (
             <details>
-              <summary className="text-muted-foreground text-xs">
+              <summary className="text-xs text-muted-foreground">
                 Run logs
               </summary>
-              <pre className="border-border bg-background mt-2.5 max-h-65 overflow-auto rounded-[7px] border p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
+              <pre className="mt-2.5 max-h-65 overflow-auto rounded-[7px] border border-border bg-background p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
                 {run.logs.join("\n")}
               </pre>
             </details>
           ) : null}
           {run.returnValue !== undefined ? (
             <details>
-              <summary className="text-muted-foreground text-xs">
+              <summary className="text-xs text-muted-foreground">
                 Result
               </summary>
-              <pre className="bg-muted mt-2 max-h-64 overflow-auto rounded-lg border p-3 text-xs wrap-anywhere whitespace-pre-wrap">
+              <pre className="mt-2 max-h-64 overflow-auto rounded-lg border bg-muted p-3 text-xs wrap-anywhere whitespace-pre-wrap">
                 {JSON.stringify(run.returnValue, null, 2)}
               </pre>
             </details>

@@ -74,10 +74,10 @@ export function AskCard({
   };
 
   return (
-    <Card className="bg-surface ring-border/75 w-full max-w-2xl gap-0 rounded-2xl py-0">
+    <Card className="w-full max-w-2xl gap-0 rounded-2xl bg-surface py-0 ring-border/75">
       <CardContent className="flex flex-col gap-4 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="bg-accent text-accent-foreground flex size-8 shrink-0 items-center justify-center rounded-lg">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
             <CircleHelpIcon className="size-4" />
           </span>
           <span className="text-sm font-medium">Question</span>
@@ -102,7 +102,7 @@ export function AskCard({
                   {question.question}
                 </p>
                 {question.multiSelect ? (
-                  <span className="text-muted-foreground text-xs">
+                  <span className="text-xs text-muted-foreground">
                     Select one or more
                   </span>
                 ) : null}
@@ -130,7 +130,7 @@ export function AskCard({
                         {option.label}
                       </span>
                       {option.description ? (
-                        <span className="text-muted-foreground text-xs leading-relaxed">
+                        <span className="text-xs leading-relaxed text-muted-foreground">
                           {option.description}
                         </span>
                       ) : null}

@@ -90,13 +90,13 @@
     @apply border-[color:var(--composer-accent,var(--yukino-border-accent))];
   }
   .request-panel {
-    @apply my-4 scroll-mt-3 rounded-lg border border-border border-l-2 border-l-accent bg-surface p-3 sm:p-4;
+    @apply my-4 scroll-mt-3 rounded-lg border border-l-2 border-border border-l-accent bg-surface p-3 sm:p-4;
   }
   .request-panel--permission {
     @apply border-l-warning;
   }
   .request-title {
-    @apply text-base leading-snug font-semibold text-bright;
+    @apply leading-snug font-semibold text-base text-bright;
   }
   .request-result {
     @apply my-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-l-2 border-border py-1.5 pl-3 text-sm text-muted;
@@ -123,7 +123,7 @@
     @apply rounded-lg;
   }
   .markdown {
-    @apply [overflow-wrap:anywhere] leading-[1.8];
+    @apply leading-[1.8] [overflow-wrap:anywhere];
     p {
       @apply my-[0.65em];
     }
@@ -145,7 +145,7 @@
     h4,
     h5,
     h6 {
-      @apply mt-[1.25em] mb-[0.5em] text-[color:var(--yukino-md-heading)] text-[1em] leading-[1.4] font-semibold;
+      @apply mt-[1.25em] mb-[0.5em] text-[1em] leading-[1.4] font-semibold text-[color:var(--yukino-md-heading)];
     }
     h1 {
       @apply text-[1.4em] font-bold;
@@ -184,7 +184,7 @@
       @apply text-[color:var(--yukino-md-list-bullet)];
     }
     .task-marker {
-      @apply text-[color:var(--yukino-md-list-bullet)] whitespace-pre;
+      @apply whitespace-pre text-[color:var(--yukino-md-list-bullet)];
     }
     code {
       @apply font-mono text-[color:var(--yukino-md-code)];
@@ -199,7 +199,7 @@
       @apply text-[color:var(--yukino-md-code-block)];
     }
     table {
-      @apply my-[1em] block w-max max-w-full overflow-x-auto border-collapse tabular-nums;
+      @apply my-[1em] block w-max max-w-full border-collapse overflow-x-auto tabular-nums;
     }
     th,
     td {
@@ -209,19 +209,19 @@
       @apply bg-surface font-bold text-[color:var(--yukino-md-heading)];
     }
     hr {
-      @apply my-[1.25em] border-t border-x-0 border-b-0 border-[color:var(--yukino-md-hr)];
+      @apply my-[1.25em] border-x-0 border-t border-b-0 border-[color:var(--yukino-md-hr)];
     }
     img {
       @apply h-auto max-w-full;
     }
     .shiki,
     .shiki span {
-      @apply text-[color:var(--shiki-dark)] [font-style:var(--shiki-dark-font-style)] [font-weight:var(--shiki-dark-font-weight)] [text-decoration:var(--shiki-dark-text-decoration)];
+      @apply [font-weight:var(--shiki-dark-font-weight)] text-[color:var(--shiki-dark)] [font-style:var(--shiki-dark-font-style)] [text-decoration:var(--shiki-dark-text-decoration)];
     }
   }
   :root[data-theme="light"] .markdown .shiki,
   :root[data-theme="light"] .markdown .shiki span {
-    @apply text-[color:var(--shiki-light)] [font-style:var(--shiki-light-font-style)] [font-weight:var(--shiki-light-font-weight)] [text-decoration:var(--shiki-light-text-decoration)];
+    @apply [font-weight:var(--shiki-light-font-weight)] text-[color:var(--shiki-light)] [font-style:var(--shiki-light-font-style)] [text-decoration:var(--shiki-light-text-decoration)];
   }
   [role="option"]::before {
     @apply w-[1ch] shrink-0 whitespace-pre content-['_'];
@@ -235,7 +235,7 @@
     @apply text-accent content-['›'];
   }
   .transcript-entry {
-    @apply [content-visibility:auto] [contain-intrinsic-size:auto_80px];
+    @apply [contain-intrinsic-size:auto_80px] [content-visibility:auto];
   }
 }
 
@@ -267,7 +267,7 @@ body {
 }
 @layer base {
   :focus-visible {
-    @apply outline-solid outline-2 outline-ring outline-offset-2;
+    @apply outline-2 outline-offset-2 outline-ring outline-solid;
   }
 }
 ::selection {
@@ -290,6 +290,6 @@ button:disabled {
   *,
   *::before,
   *::after {
-    @apply [animation-duration:0.01ms]! [animation-iteration-count:1]! [transition-duration:0.01ms]!;
+    @apply [transition-duration:0.01ms]! [animation-duration:0.01ms]! [animation-iteration-count:1]!;
   }
 }

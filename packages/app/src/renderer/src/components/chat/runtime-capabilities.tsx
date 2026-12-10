@@ -38,7 +38,7 @@ export function RuntimeCapabilities({
     <div className="flex flex-col gap-5.5">
       {page === "capabilities" ? (
         <>
-          <div className="text-muted-foreground flex items-center gap-2 [&>svg]:size-3.75">
+          <div className="flex items-center gap-2 text-muted-foreground [&>svg]:size-3.75">
             <SearchIcon />
             <Input
               className="text-[11px] md:text-[11px]"
@@ -50,11 +50,11 @@ export function RuntimeCapabilities({
               placeholder="Search tools and skills…"
             />
           </div>
-          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
-            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
+          <section className="flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:border-border [&+&]:pt-5.5">
+            <h3 className="mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0 [&>svg]:text-accent-foreground">
               <SparklesIcon />
               Skills
-              <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
+              <span className="inline-flex rounded-[5px] bg-muted px-1.5 py-0.5 text-[9px] font-normal text-muted-foreground tabular-nums">
                 {data.skills.length}
               </span>
               <Button
@@ -77,44 +77,44 @@ export function RuntimeCapabilities({
                 )
                 .map((skill) => (
                   <button
-                    className="border-border hover:bg-background flex w-full flex-col gap-1.25 rounded-[9px] border p-3 text-left transition-colors"
+                    className="flex w-full flex-col gap-1.25 rounded-[9px] border border-border p-3 text-left transition-colors hover:bg-background"
                     key={skill.name}
                     disabled={disabled}
                     onClick={() => {
                       onPrompt(`/${skill.name}`);
                     }}
                   >
-                    <strong className="text-accent-foreground flex min-w-0 flex-wrap items-center gap-2 text-xs font-medium">
+                    <strong className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-medium text-accent-foreground">
                       <span className="min-w-0 flex-1 wrap-anywhere">
                         /{skill.name}
                       </span>
                       {data.activeSkills.includes(skill.name) ? (
-                        <span className="text-success ml-auto inline-flex shrink-0 items-center gap-1 text-[10px] [&_svg]:size-3">
+                        <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[10px] text-success [&_svg]:size-3">
                           <CheckIcon />
                           Active
                         </span>
                       ) : null}
                     </strong>
-                    <span className="text-muted-foreground text-[10px] leading-[1.7]">
+                    <span className="text-[10px] leading-[1.7] text-muted-foreground">
                       {skill.description}
                     </span>
                   </button>
                 ))
             ) : (
-              <p className="text-muted-foreground py-2 text-[11px]">
+              <p className="py-2 text-[11px] text-muted-foreground">
                 No skills
               </p>
             )}
           </section>
-          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
-            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
+          <section className="flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:border-border [&+&]:pt-5.5">
+            <h3 className="mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0 [&>svg]:text-accent-foreground">
               <WrenchIcon />
               Tools
-              <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
+              <span className="inline-flex rounded-[5px] bg-muted px-1.5 py-0.5 text-[9px] font-normal text-muted-foreground tabular-nums">
                 {data.tools.length}
               </span>
             </h3>
-            <div className="[&_details]:border-border [&_details]:bg-background [&_p]:text-muted-foreground [&_summary>svg]:text-muted-foreground grid grid-cols-2 gap-2 @max-[400px]/workbench:grid-cols-1 [&_details]:min-w-0 [&_details]:self-start [&_details]:overflow-hidden [&_details]:rounded-lg [&_details]:border [&_p]:max-h-45 [&_p]:overflow-y-auto [&_p]:px-3 [&_p]:pb-3 [&_p]:text-[11px] [&_p]:leading-relaxed [&_p]:wrap-anywhere [&_p]:whitespace-pre-wrap [&_summary]:flex [&_summary]:cursor-pointer [&_summary]:items-center [&_summary]:gap-2 [&_summary]:p-3 [&_summary]:text-[11px] [&_summary]:wrap-anywhere [&_summary>svg]:size-3 [&_summary>svg]:shrink-0">
+            <div className="grid grid-cols-2 gap-2 @max-[400px]/workbench:grid-cols-1 [&_details]:min-w-0 [&_details]:self-start [&_details]:overflow-hidden [&_details]:rounded-lg [&_details]:border [&_details]:border-border [&_details]:bg-background [&_p]:max-h-45 [&_p]:overflow-y-auto [&_p]:px-3 [&_p]:pb-3 [&_p]:text-[11px] [&_p]:leading-relaxed [&_p]:wrap-anywhere [&_p]:whitespace-pre-wrap [&_p]:text-muted-foreground [&_summary]:flex [&_summary]:cursor-pointer [&_summary]:items-center [&_summary]:gap-2 [&_summary]:p-3 [&_summary]:text-[11px] [&_summary]:wrap-anywhere [&_summary>svg]:size-3 [&_summary>svg]:shrink-0 [&_summary>svg]:text-muted-foreground">
               {data.tools
                 .filter((name) =>
                   matches(`${name} ${data.toolDescriptions[name]}`),
@@ -133,11 +133,11 @@ export function RuntimeCapabilities({
         </>
       ) : (
         <>
-          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
-            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
+          <section className="flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:border-border [&+&]:pt-5.5">
+            <h3 className="mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0 [&>svg]:text-accent-foreground">
               <PlugIcon />
               MCP
-              <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
+              <span className="inline-flex rounded-[5px] bg-muted px-1.5 py-0.5 text-[9px] font-normal text-muted-foreground tabular-nums">
                 {data.mcpServers.length}
               </span>
               <Button
@@ -156,39 +156,39 @@ export function RuntimeCapabilities({
             {data.mcpServers.length ? (
               data.mcpServers.map((name) => (
                 <div
-                  className="border-border flex min-w-0 items-center gap-2.5 border-b py-3 text-xs"
+                  className="flex min-w-0 items-center gap-2.5 border-b border-border py-3 text-xs"
                   key={name}
                 >
-                  <span className="bg-success inline-block size-1.5 shrink-0 rounded-full" />
+                  <span className="inline-block size-1.5 shrink-0 rounded-full bg-success" />
                   <strong
                     className="min-w-0 flex-1 truncate font-medium"
                     title={name}
                   >
                     {name}
                   </strong>
-                  <span className="text-success ml-auto shrink-0 text-[11px]">
+                  <span className="ml-auto shrink-0 text-[11px] text-success">
                     Connected
                   </span>
                 </div>
               ))
             ) : (
-              <p className="text-muted-foreground py-2 text-[11px]">
+              <p className="py-2 text-[11px] text-muted-foreground">
                 No MCP servers connected
               </p>
             )}
           </section>
-          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
-            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
+          <section className="flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:border-border [&+&]:pt-5.5">
+            <h3 className="mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0 [&>svg]:text-accent-foreground">
               <DatabaseIcon />
               Memory
-              <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
+              <span className="inline-flex rounded-[5px] bg-muted px-1.5 py-0.5 text-[9px] font-normal text-muted-foreground tabular-nums">
                 {data.memoryEnabled ? data.memories.length : "Off"}
               </span>
             </h3>
             {data.memories.length ? (
               data.memories.map((memory) => (
                 <details
-                  className="border-border [&>p]:text-muted-foreground [&_summary_span]:text-muted-foreground min-w-0 border-b pb-3 [&_summary]:flex [&_summary]:cursor-pointer [&_summary]:items-center [&_summary]:gap-2.5 [&_summary]:text-xs [&_summary_span]:ml-auto [&_summary_span]:shrink-0 [&_summary_span]:text-[10px] [&_summary_strong]:min-w-0 [&_summary_strong]:flex-1 [&_summary_strong]:font-medium [&>p]:mt-2 [&>p]:text-[11px] [&>p]:leading-relaxed"
+                  className="min-w-0 border-b border-border pb-3 [&_summary]:flex [&_summary]:cursor-pointer [&_summary]:items-center [&_summary]:gap-2.5 [&_summary]:text-xs [&_summary_span]:ml-auto [&_summary_span]:shrink-0 [&_summary_span]:text-[10px] [&_summary_span]:text-muted-foreground [&_summary_strong]:min-w-0 [&_summary_strong]:flex-1 [&_summary_strong]:font-medium [&>p]:mt-2 [&>p]:text-[11px] [&>p]:leading-relaxed [&>p]:text-muted-foreground"
                   key={memory.name}
                 >
                   <summary>
@@ -196,24 +196,24 @@ export function RuntimeCapabilities({
                     <span>{memory.type}</span>
                   </summary>
                   <p>{memory.description}</p>
-                  <pre className="border-border bg-background mt-2.5 max-h-65 overflow-auto rounded-[7px] border p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
+                  <pre className="mt-2.5 max-h-65 overflow-auto rounded-[7px] border border-border bg-background p-3 font-mono text-[10px] leading-[1.7] wrap-anywhere whitespace-pre-wrap">
                     {memory.content}
                   </pre>
                 </details>
               ))
             ) : (
-              <p className="text-muted-foreground py-2 text-[11px]">
+              <p className="py-2 text-[11px] text-muted-foreground">
                 No memories
               </p>
             )}
           </section>
-          <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
-            <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
+          <section className="flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:border-border [&+&]:pt-5.5">
+            <h3 className="mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0 [&>svg]:text-accent-foreground">
               <ShieldCheckIcon />
               Runtime environment
             </h3>
-            <div className="border-border flex min-w-0 flex-wrap items-center gap-2.5 border-b py-3 text-xs">
-              <ShieldCheckIcon className="text-muted-foreground size-4 shrink-0" />
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5 border-b border-border py-3 text-xs">
+              <ShieldCheckIcon className="size-4 shrink-0 text-muted-foreground" />
               <span>Sandbox</span>
               <ChoiceSelect
                 label="Sandbox mode"
@@ -236,17 +236,17 @@ export function RuntimeCapabilities({
                 ]}
               />
             </div>
-            <div className="border-border flex min-w-0 flex-wrap items-center gap-2.5 border-b py-3 text-xs">
-              <BrainCircuitIcon className="text-muted-foreground size-4 shrink-0" />
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5 border-b border-border py-3 text-xs">
+              <BrainCircuitIcon className="size-4 shrink-0 text-muted-foreground" />
               <span>Coordinator</span>
-              <span className="text-muted-foreground ml-auto text-xs">
+              <span className="ml-auto text-xs text-muted-foreground">
                 {data.coordinator ? "Enabled" : "Disabled"}
               </span>
             </div>
-            <div className="border-border flex min-w-0 flex-wrap items-center gap-2.5 border-b py-3 text-xs">
-              <FileCogIcon className="text-muted-foreground size-4 shrink-0" />
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5 border-b border-border py-3 text-xs">
+              <FileCogIcon className="size-4 shrink-0 text-muted-foreground" />
               <span>Hooks</span>
-              <span className="text-muted-foreground ml-auto text-xs">
+              <span className="ml-auto text-xs text-muted-foreground">
                 {data.hooks ? "Loaded" : "Not configured"}
               </span>
             </div>

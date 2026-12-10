@@ -7,7 +7,7 @@ export function LogoMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "from-brand-500 to-brand-700 shadow-glow dark:from-brand-400 dark:to-brand-600 grid h-8 w-8 place-items-center rounded-[11px] bg-linear-to-br select-none",
+        "grid h-8 w-8 place-items-center rounded-[11px] bg-linear-to-br from-brand-500 to-brand-700 shadow-glow select-none dark:from-brand-400 dark:to-brand-600",
         className,
       )}
     >

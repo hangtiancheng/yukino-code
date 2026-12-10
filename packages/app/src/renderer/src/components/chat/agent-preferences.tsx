@@ -34,7 +34,7 @@ export function AgentPreferences({
   };
   const locked = disabled || busy;
   return (
-    <section className="border-border/75 bg-surface space-y-4 rounded-xl border p-4">
+    <section className="space-y-4 rounded-xl border border-border/75 bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Agent preferences</h3>
         <ChoiceSelect
@@ -50,7 +50,7 @@ export function AgentPreferences({
           ]}
         />
       </div>
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         Changes apply immediately. Global settings are shared with the CLI.
       </p>
       <ChoiceSelect
@@ -140,7 +140,7 @@ export function AgentPreferences({
           ]}
         />
       ))}
-      <div className="border-border/70 space-y-3 border-t pt-4">
+      <div className="space-y-3 border-t border-border/70 pt-4">
         <h4 className="text-[13px] font-semibold">Display</h4>
         {(
           [
@@ -185,7 +185,7 @@ export function AgentPreferences({
           />
         ))}
       </div>
-      <details className="text-muted-foreground text-xs">
+      <details className="text-xs text-muted-foreground">
         <summary className="cursor-pointer">Setting sources</summary>
         <div className="mt-2 space-y-1.5">
           {settings.preferences.sources.map((source) => (

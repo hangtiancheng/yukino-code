@@ -72,7 +72,7 @@ export function PermissionDialog({
             onClick={() => {
               onRespond(item.id, opt.value);
             }}
-            className={`min-h-10 cursor-pointer whitespace-normal px-3 text-[13px] font-semibold transition-colors ${opt.className}`}
+            className={`min-h-10 cursor-pointer px-3 text-[13px] font-semibold whitespace-normal transition-colors ${opt.className}`}
           >
             {opt.label}
           </Button>

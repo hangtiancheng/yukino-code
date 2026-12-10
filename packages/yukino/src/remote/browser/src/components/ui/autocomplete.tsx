@@ -29,7 +29,7 @@ function AutocompleteItem({
     <AutocompletePrimitive.Item
       data-slot="autocomplete-item"
       className={cn(
-        "flex w-full cursor-pointer items-baseline gap-2.5 rounded-lg px-3.5 py-2 text-left outline-none transition-colors data-highlighted:bg-accent-bg",
+        "flex w-full cursor-pointer items-baseline gap-2.5 rounded-lg px-3.5 py-2 text-left transition-colors outline-none data-highlighted:bg-accent-bg",
         className,
       )}
       {...props}

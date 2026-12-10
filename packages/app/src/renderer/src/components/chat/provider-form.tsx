@@ -24,7 +24,7 @@ export function ProviderForm({
   const [busy, setBusy] = useState(false);
   return (
     <form
-      className="bg-background min-w-0 space-y-3 rounded-xl border p-4"
+      className="min-w-0 space-y-3 rounded-xl border bg-background p-4"
       onSubmit={(event) => {
         event.preventDefault();
         setBusy(true);

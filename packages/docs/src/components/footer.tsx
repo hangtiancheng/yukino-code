@@ -38,7 +38,7 @@ export function Footer({
                 line,
               )}
             >
-              <span className="text-brand-500 font-mono text-xs select-none">
+              <span className="font-mono text-xs text-brand-500 select-none">
                 $
               </span>
               <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -93,7 +93,7 @@ export function Footer({
                       rel={
                         link.href.startsWith("http") ? "noreferrer" : undefined
                       }
-                      className="group hover:text-brand-800 inline-flex items-center gap-1 text-sm text-zinc-500 transition-colors dark:text-zinc-400 dark:hover:text-white"
+                      className="group inline-flex items-center gap-1 text-sm text-zinc-500 transition-colors hover:text-brand-800 dark:text-zinc-400 dark:hover:text-white"
                     >
                       {t(link.labelKey)}
                       {link.href.startsWith("http") ? (
@@ -117,7 +117,7 @@ export function Footer({
         >
           <p>{t("footer.copyright", { year: new Date().getFullYear() })}</p>
           <p className="inline-flex items-center gap-2">
-            <span className="bg-accent-500 h-1.5 w-1.5 rounded-full" />
+            <span className="h-1.5 w-1.5 rounded-full bg-accent-500" />
             {t("footer.builtFor", { version: VERSION })}
           </p>
         </div>

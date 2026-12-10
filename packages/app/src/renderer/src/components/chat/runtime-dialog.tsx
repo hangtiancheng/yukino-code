@@ -87,9 +87,9 @@ export function RuntimeDialog({
         className="flex h-[min(720px,calc(100dvh-48px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-240"
         showCloseButton={false}
       >
-        <div className="border-border/70 flex min-h-14 shrink-0 items-center gap-3 border-b px-5 max-[700px]:px-4">
+        <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border/70 px-5 max-[700px]:px-4">
           <span
-            className="bg-accent text-accent-foreground grid size-8 shrink-0 place-items-center rounded-lg"
+            className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground"
             aria-hidden="true"
           >
             <BoxesIcon className="size-4" />
@@ -126,7 +126,7 @@ export function RuntimeDialog({
           orientation="vertical"
           className="flex min-h-0 min-w-0 flex-1 flex-row gap-0"
         >
-          <div className="border-border/70 bg-surface flex w-48 shrink-0 flex-col overflow-y-auto border-r px-2.5 py-3 max-[700px]:w-14 max-[700px]:px-2">
+          <div className="flex w-48 shrink-0 flex-col overflow-y-auto border-r border-border/70 bg-surface px-2.5 py-3 max-[700px]:w-14 max-[700px]:px-2">
             <TabsList
               aria-label="Agent capabilities"
               className="flex h-auto w-full flex-col items-stretch gap-1 bg-transparent p-0"
@@ -137,7 +137,7 @@ export function RuntimeDialog({
                   value={item.id}
                   aria-label={item.label}
                   title={item.label}
-                  className="text-muted-foreground hover:bg-card data-active:bg-accent data-active:text-accent-foreground dark:data-active:bg-accent dark:data-active:text-accent-foreground h-9 min-w-0 flex-none justify-start gap-2.5 rounded-lg px-3 text-left text-[13px] after:hidden data-active:shadow-none! max-[700px]:justify-center! max-[700px]:px-0 dark:data-active:border-transparent"
+                  className="h-9 min-w-0 flex-none justify-start gap-2.5 rounded-lg px-3 text-left text-[13px] text-muted-foreground after:hidden hover:bg-card max-[700px]:justify-center! max-[700px]:px-0 data-active:bg-accent data-active:text-accent-foreground data-active:shadow-none! dark:data-active:border-transparent dark:data-active:bg-accent dark:data-active:text-accent-foreground"
                 >
                   <item.icon />
                   <span className="truncate max-[700px]:hidden">
@@ -158,7 +158,7 @@ export function RuntimeDialog({
             {error ? (
               <div
                 role="alert"
-                className="text-destructive bg-destructive/8 mb-4 flex flex-wrap items-center gap-2.5 rounded-lg p-3 text-xs [&>p]:min-w-0 [&>p]:flex-1"
+                className="mb-4 flex flex-wrap items-center gap-2.5 rounded-lg bg-destructive/8 p-3 text-xs text-destructive [&>p]:min-w-0 [&>p]:flex-1"
               >
                 <p>{error.message}</p>
                 <Button size="sm" variant="outline" onClick={onRefresh}>
@@ -214,31 +214,31 @@ export function RuntimeDialog({
                   />
                 ) : null}
                 {page === "history" ? (
-                  <section className="[&+&]:border-border flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:pt-5.5">
-                    <h3 className="[&>svg]:text-accent-foreground mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0">
+                  <section className="flex min-w-0 flex-col gap-3 [&+&]:border-t [&+&]:border-border [&+&]:pt-5.5">
+                    <h3 className="mb-0.5 flex min-h-6.25 items-center gap-2 text-xs font-semibold [&>svg]:size-3.75 [&>svg]:shrink-0 [&>svg]:text-accent-foreground">
                       <HistoryIcon />
                       Checkpoints
-                      <span className="bg-muted text-muted-foreground inline-flex rounded-[5px] px-1.5 py-0.5 text-[9px] font-normal tabular-nums">
+                      <span className="inline-flex rounded-[5px] bg-muted px-1.5 py-0.5 text-[9px] font-normal text-muted-foreground tabular-nums">
                         {data.checkpoints.length}
                       </span>
                     </h3>
                     {dirty ? (
-                      <p className="text-warning mb-3 text-xs">
+                      <p className="mb-3 text-xs text-warning">
                         Save your drafts to restore checkpoints
                       </p>
                     ) : null}
                     {data.checkpoints.length ? (
                       [...data.checkpoints].reverse().map((checkpoint) => (
                         <div
-                          className="border-border flex flex-wrap items-center gap-2.5 border-b py-3 text-xs"
+                          className="flex flex-wrap items-center gap-2.5 border-b border-border py-3 text-xs"
                           key={checkpoint.id}
                         >
-                          <HistoryIcon className="text-muted-foreground size-4 shrink-0" />
+                          <HistoryIcon className="size-4 shrink-0 text-muted-foreground" />
                           <div className="min-w-0 flex-1">
                             <p className="truncate font-medium">
                               {checkpoint.text || "Session checkpoint"}
                             </p>
-                            <span className="text-muted-foreground text-xs">
+                            <span className="text-xs text-muted-foreground">
                               {new Date(checkpoint.timestamp).toLocaleString()}{" "}
                               · {checkpoint.files} files
                             </span>
@@ -256,14 +256,14 @@ export function RuntimeDialog({
                         </div>
                       ))
                     ) : (
-                      <div className="border-border text-muted-foreground flex flex-col items-center justify-center gap-3 rounded-[10px] border border-dashed p-9 text-[11px] [&>svg]:size-6.75 [&>svg]:opacity-45">
+                      <div className="flex flex-col items-center justify-center gap-3 rounded-[10px] border border-dashed border-border p-9 text-[11px] text-muted-foreground [&>svg]:size-6.75 [&>svg]:opacity-45">
                         <HistoryIcon />
                         <span>No checkpoints yet</span>
                       </div>
                     )}
                     {confirm ? (
                       <div className="flex flex-col gap-3 rounded-[9px] border border-[color-mix(in_srgb,var(--warning)_35%,var(--border))] bg-[color-mix(in_srgb,var(--warning)_5%,var(--card))] p-3.75">
-                        <strong className="text-warning text-[11px] font-medium">
+                        <strong className="text-[11px] font-medium text-warning">
                           Restoring overwrites later changes
                         </strong>
                         <ChoiceSelect

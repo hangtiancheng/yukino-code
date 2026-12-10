@@ -28,7 +28,7 @@ export function ThinkingBlock({
       <CollapsibleTrigger className="w-fit cursor-pointer hover:text-accent">
         {label}
         {streaming && (
-          <span className="animate-blink ml-1 text-accent not-italic">▎</span>
+          <span className="ml-1 animate-blink text-accent not-italic">▎</span>
         )}
       </CollapsibleTrigger>
       <CollapsibleContent>

@@ -33,7 +33,7 @@ export function Reference() {
                   <a
                     href={`#${id}`}
                     className={cn(
-                      "hover:text-brand-600 dark:hover:text-brand-300 block rounded-md px-2 py-1.5 text-sm font-semibold",
+                      "block rounded-md px-2 py-1.5 text-sm font-semibold hover:text-brand-600 dark:hover:text-brand-300",
                       focusRing,
                     )}
                   >
@@ -46,7 +46,7 @@ export function Reference() {
                           <a
                             href={`#${topic.id}`}
                             className={cn(
-                              "hover:text-brand-600 dark:hover:text-brand-300 block rounded-md px-2 py-1 text-xs",
+                              "block rounded-md px-2 py-1 text-xs hover:text-brand-600 dark:hover:text-brand-300",
                               muted,
                               focusRing,
                             )}

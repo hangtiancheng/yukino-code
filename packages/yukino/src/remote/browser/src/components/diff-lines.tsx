@@ -8,9 +8,9 @@ export function DiffLines({ text }: { text: string }) {
         <div
           key={index}
           className={
-            line.startsWith("+ ")
+            line.startsWith("+")
               ? "bg-success-bg text-diff-added"
-              : line.startsWith("- ")
+              : line.startsWith("-")
                 ? "bg-error-bg text-diff-removed"
                 : "text-diff-context"
           }

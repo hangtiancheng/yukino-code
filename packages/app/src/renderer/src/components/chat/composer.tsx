@@ -172,7 +172,7 @@ export const Composer = memo(function Composer({
         <div className="flex flex-wrap gap-1 px-3 pt-3">
           {attachments.map((path) => (
             <span
-              className="bg-secondary text-secondary-foreground inline-flex items-center gap-1.25 rounded-[6px] px-1.75 py-1 text-[11px]"
+              className="inline-flex items-center gap-1.25 rounded-[6px] bg-secondary px-1.75 py-1 text-[11px] text-secondary-foreground"
               key={path}
             >
               <PaperclipIcon className="size-3" />
@@ -198,7 +198,7 @@ export const Composer = memo(function Composer({
           <div
             role="listbox"
             aria-label="Commands"
-            className="border-border bg-popover absolute bottom-full left-0 z-20 mb-2 max-h-72 w-full overflow-x-hidden overflow-y-auto rounded-lg border py-1 shadow-lg"
+            className="absolute bottom-full left-0 z-20 mb-2 max-h-72 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-border bg-popover py-1 shadow-lg"
           >
             {matches.map((command, index) => (
               <button
@@ -227,11 +227,11 @@ export const Composer = memo(function Composer({
                 >
                   /{command.name}
                 </span>
-                <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                   {command.description}
                 </span>
                 {index === highlighted ? (
-                  <CornerDownLeftIcon className="text-muted-foreground ml-auto size-3 shrink-0 self-center" />
+                  <CornerDownLeftIcon className="ml-auto size-3 shrink-0 self-center text-muted-foreground" />
                 ) : null}
               </button>
             ))}
@@ -357,7 +357,7 @@ export const Composer = memo(function Composer({
             label="Message delivery"
             value={delivery}
             compact
-            className="text-muted-foreground h-7 min-w-0 flex-1 border-transparent px-1.5 text-[11px]"
+            className="h-7 min-w-0 flex-1 border-transparent px-1.5 text-[11px] text-muted-foreground"
             options={[
               { value: "steer", label: "Steer current run" },
               { value: "followUp", label: "Queue follow-up" },
@@ -366,7 +366,7 @@ export const Composer = memo(function Composer({
           />
         ) : (
           <button
-            className="text-muted-foreground hover:bg-muted hover:text-accent-foreground mr-auto flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-xs"
+            className="mr-auto flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-accent-foreground"
             onClick={onOpenSettings}
             disabled={streaming}
             title={model}
@@ -400,7 +400,7 @@ export const Composer = memo(function Composer({
           <ArrowUpIcon className="size-3.5" />
         </Button>
       </div>
-      <div className="border-border/65 text-muted-foreground mx-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t px-0.5 py-1 text-[11px]">
+      <div className="mx-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/65 px-0.5 py-1 text-[11px] text-muted-foreground">
         <ChoiceSelect
           label="Agent permission mode"
           value={
@@ -411,7 +411,7 @@ export const Composer = memo(function Composer({
           onValueChange={onPermissionMode}
           compact
           icon={<ShieldCheckIcon />}
-          className="text-foreground hover:bg-accent dark:hover:bg-accent h-6.5 max-w-full border-transparent px-1 text-[11px]"
+          className="h-6.5 max-w-full border-transparent px-1 text-[11px] text-foreground hover:bg-accent dark:hover:bg-accent"
           options={[
             { value: "default", label: "Ask before actions" },
             { value: "acceptEdits", label: "Auto-accept edits" },

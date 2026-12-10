@@ -136,7 +136,7 @@ export const Sidebar = memo(function Sidebar({
     <aside
       id="session-navigation"
       className={cn(
-        "bg-sidebar relative flex h-full shrink-0 flex-col overflow-hidden",
+        "relative flex h-full shrink-0 flex-col overflow-hidden bg-sidebar",
         !resizing &&
           "transition-[width,opacity] duration-200 motion-reduce:transition-none",
         open
@@ -179,7 +179,7 @@ export const Sidebar = memo(function Sidebar({
           </kbd>
         </Button>
       </div>
-      <div className="text-muted-foreground flex min-w-0 items-center justify-between gap-2 px-3.5 text-[11px]">
+      <div className="flex min-w-0 items-center justify-between gap-2 px-3.5 text-[11px] text-muted-foreground">
         <ChoiceSelect
           label="Session scope"
           value={scope}
@@ -193,10 +193,10 @@ export const Sidebar = memo(function Sidebar({
           ]}
         />
       </div>
-      <div className="border-border/75 text-muted-foreground bg-surface focus-within:border-ring/60 mx-3.5 mt-2 mb-2 flex items-center gap-1.5 rounded-xl border px-2.5">
+      <div className="mx-3.5 mt-2 mb-2 flex items-center gap-1.5 rounded-xl border border-border/75 bg-surface px-2.5 text-muted-foreground focus-within:border-ring/60">
         <SearchIcon className="size-3.25 shrink-0" />
         <Input
-          className="placeholder:text-muted-foreground h-7.5 min-w-0 border-0 bg-transparent px-1 py-0 text-xs shadow-none focus-visible:ring-0 focus-visible:outline-none md:text-xs"
+          className="h-7.5 min-w-0 border-0 bg-transparent px-1 py-0 text-xs shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:outline-none md:text-xs"
           aria-label="Search sessions"
           placeholder="Search sessions…"
           value={search}
@@ -209,12 +209,12 @@ export const Sidebar = memo(function Sidebar({
         {sessions === null ? (
           <p
             role="status"
-            className="text-muted-foreground py-8 text-center text-[11px]"
+            className="py-8 text-center text-[11px] text-muted-foreground"
           >
             Loading sessions…
           </p>
         ) : !visible.length ? (
-          <p className="text-muted-foreground py-8 text-center text-[11px]">
+          <p className="py-8 text-center text-[11px] text-muted-foreground">
             {search
               ? "No matching sessions"
               : scope === "archived"
@@ -225,7 +225,7 @@ export const Sidebar = memo(function Sidebar({
           groups.map((group) =>
             group.items.length ? (
               <div key={group.label}>
-                <h3 className="text-muted-foreground px-2.5 pt-3 pb-1.5 text-[11px] font-medium">
+                <h3 className="px-2.5 pt-3 pb-1.5 text-[11px] font-medium text-muted-foreground">
                   {group.label}
                 </h3>
                 <ul>
@@ -260,13 +260,13 @@ export const Sidebar = memo(function Sidebar({
                             <strong className="block truncate text-[13px] font-medium">
                               {session.firstMessage || "New session"}
                             </strong>
-                            <small className="text-muted-foreground block truncate pt-1 text-[11px]">
+                            <small className="block truncate pt-1 text-[11px] text-muted-foreground">
                               {foreign ? `${folderName(session.cwd)} · ` : ""}
                               {relativeTime(sessionTime(session))}
                             </small>
                             {session.tags.length ? (
                               <small
-                                className="text-accent-foreground block truncate pt-1 text-[10px]"
+                                className="block truncate pt-1 text-[10px] text-accent-foreground"
                                 title={session.tags.join(", ")}
                               >
                                 {session.tags.join(" · ")}

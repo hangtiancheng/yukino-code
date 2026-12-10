@@ -177,7 +177,7 @@ export function CommandPalette({
               </CommandGroup>
             ) : null}
             {commands.error ? (
-              <p role="alert" className="text-destructive px-4 py-2 text-xs">
+              <p role="alert" className="px-4 py-2 text-xs text-destructive">
                 {commands.error.message}
               </p>
             ) : null}
@@ -199,7 +199,7 @@ export function CommandPalette({
                       <TerminalIcon />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.75">
                         <span className="truncate">/{command.name}</span>
-                        <small className="text-muted-foreground block truncate text-[11px]">
+                        <small className="block truncate text-[11px] text-muted-foreground">
                           {command.description}
                         </small>
                       </span>
@@ -209,7 +209,7 @@ export function CommandPalette({
               </CommandGroup>
             ))}
           </CommandList>
-          <div className="border-border/70 bg-surface text-muted-foreground flex shrink-0 items-center gap-3 border-t px-4 py-2 text-[11px]">
+          <div className="flex shrink-0 items-center gap-3 border-t border-border/70 bg-surface px-4 py-2 text-[11px] text-muted-foreground">
             <span>
               <Kbd>↑ ↓</Kbd> Select
             </span>

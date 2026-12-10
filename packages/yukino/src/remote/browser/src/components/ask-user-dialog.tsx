@@ -65,7 +65,7 @@ export function AskUserDialog({
         {title}
       </h2>
       {detail.length > 0 && (
-        <p className="mt-1 whitespace-pre-wrap text-sm text-muted">
+        <p className="mt-1 text-sm whitespace-pre-wrap text-muted">
           {detail.join("\n")}
         </p>
       )}
@@ -186,7 +186,7 @@ function QuestionRow({
       <legend
         className={
           visibleTitle
-            ? "mb-2 whitespace-pre-wrap font-medium text-bright"
+            ? "mb-2 font-medium whitespace-pre-wrap text-bright"
             : "sr-only"
         }
       >

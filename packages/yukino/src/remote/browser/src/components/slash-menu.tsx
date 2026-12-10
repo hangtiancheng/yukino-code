@@ -27,7 +27,7 @@ export function SlashMenu({ commands, onSelect }: SlashMenuProps) {
           <span className="font-mono text-[13px] font-semibold whitespace-nowrap text-bright">
             /{command.name}
           </span>
-          <span className="overflow-hidden text-ellipsis whitespace-nowrap text-xs text-dim">
+          <span className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-dim">
             {command.description}
           </span>
         </AutocompleteItem>

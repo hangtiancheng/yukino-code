@@ -24,7 +24,7 @@ function Section({
   children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <section className="bg-background/60 space-y-3 rounded-xl border p-4">
+    <section className="space-y-3 rounded-xl border bg-background/60 p-4">
       <h3 className="text-sm font-semibold">{title}</h3>
       {children}
     </section>
@@ -108,7 +108,7 @@ export function AgentConsole({
   const data = state.data;
   if (!data) {
     return (
-      <p className="text-muted-foreground text-xs">Loading agent controls…</p>
+      <p className="text-xs text-muted-foreground">Loading agent controls…</p>
     );
   }
   const queue = data.queue;
@@ -118,7 +118,7 @@ export function AgentConsole({
       {page === "session" ? (
         <>
           <Section title="Session details">
-            <p className="text-muted-foreground font-mono break-all">
+            <p className="font-mono break-all text-muted-foreground">
               {data.sessionId}
             </p>
             <div className="flex gap-2">
@@ -317,16 +317,16 @@ export function AgentConsole({
                         <span className="text-primary">Active branch</span>
                       ) : null}
                       {entry.label ? (
-                        <span className="bg-secondary rounded px-1.5 py-0.5">
+                        <span className="rounded bg-secondary px-1.5 py-0.5">
                           {entry.label}
                         </span>
                       ) : null}
                     </p>
-                    <p className="text-muted-foreground mb-2 line-clamp-3 whitespace-pre-wrap">
+                    <p className="mb-2 line-clamp-3 whitespace-pre-wrap text-muted-foreground">
                       {entry.text}
                     </p>
                     <p
-                      className="text-muted-foreground mb-2 truncate font-mono text-[10px]"
+                      className="mb-2 truncate font-mono text-[10px] text-muted-foreground"
                       title={entry.parentId ?? "Root"}
                     >
                       {entry.id} ← {entry.parentId ?? "Root"}
@@ -536,7 +536,7 @@ export function AgentConsole({
             ))}
             {queue.length ? (
               queue.map((entry) => (
-                <div className="bg-muted rounded-lg p-3" key={entry.id}>
+                <div className="rounded-lg bg-muted p-3" key={entry.id}>
                   <span className="text-primary">
                     {entry.kind} · {entry.state}
                   </span>
@@ -626,7 +626,7 @@ export function AgentConsole({
                   key={source.field}
                 >
                   <span className="font-mono">{source.field}</span>
-                  <span className="text-muted-foreground break-all">
+                  <span className="break-all text-muted-foreground">
                     {source.scope}
                     {source.path ? ` · ${source.path}` : ""}
                   </span>
@@ -850,7 +850,7 @@ export function AgentConsole({
               </Button>
             ) : null}
             {result !== undefined ? (
-              <pre className="bg-muted max-h-80 overflow-auto rounded-lg p-3 break-all whitespace-pre-wrap">
+              <pre className="max-h-80 overflow-auto rounded-lg bg-muted p-3 break-all whitespace-pre-wrap">
                 {JSON.stringify(result, null, 2)}
               </pre>
             ) : null}
@@ -869,7 +869,7 @@ function Metric({
   value: string;
 }): React.JSX.Element {
   return (
-    <div className="bg-muted rounded-lg p-3">
+    <div className="rounded-lg bg-muted p-3">
       <p className="text-muted-foreground">{label}</p>
       <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
     </div>

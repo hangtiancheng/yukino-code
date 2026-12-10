@@ -167,7 +167,7 @@ export function StatusBar(props: StatusBarProps) {
             <CollapsibleContent>
               <pre
                 tabIndex={0}
-                className="mt-2 max-h-[25dvh] overflow-auto whitespace-pre-wrap rounded border border-border p-2"
+                className="mt-2 max-h-[25dvh] overflow-auto rounded border border-border p-2 whitespace-pre-wrap"
               >
                 {formatRuntimeStatus(props.runtimeStatus)}
               </pre>

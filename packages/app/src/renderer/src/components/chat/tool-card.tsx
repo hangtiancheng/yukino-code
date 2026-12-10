@@ -79,7 +79,7 @@ export function ToolCard({ item }: { item: ToolItem }): React.JSX.Element {
   return (
     <div>
       <TraceCollapsible open={open} onOpenChange={setExpanded}>
-        <TraceCollapsibleTrigger className="border-border/70 bg-surface hover:bg-accent/65 w-full max-w-full rounded-lg border px-2.5 py-1.5">
+        <TraceCollapsibleTrigger className="w-full max-w-full rounded-lg border border-border/70 bg-surface px-2.5 py-1.5 hover:bg-accent/65">
           <TraceLine status={status} className="w-full">
             <TraceIcon>
               {item.running ? (
@@ -107,18 +107,18 @@ export function ToolCard({ item }: { item: ToolItem }): React.JSX.Element {
         <TraceCollapsibleContent className="font-mono text-xs leading-relaxed">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1">
-              <span className="text-muted-foreground flex items-center gap-1.5 font-sans text-xs font-medium">
+              <span className="flex items-center gap-1.5 font-sans text-xs font-medium text-muted-foreground">
                 <FileTextIcon className="size-3" /> Arguments
               </span>
-              <pre className="bg-surface max-h-52 overflow-auto rounded-lg p-3 wrap-break-word whitespace-pre-wrap">
+              <pre className="max-h-52 overflow-auto rounded-lg bg-surface p-3 wrap-break-word whitespace-pre-wrap">
                 {formattedArgs}
               </pre>
             </div>
             {item.output !== null ? (
               <div className="flex flex-col gap-1">
-                <span className="text-muted-foreground flex items-center gap-1.5 font-sans text-xs font-medium">
+                <span className="flex items-center gap-1.5 font-sans text-xs font-medium text-muted-foreground">
                   {item.isError ? (
-                    <XIcon className="text-destructive size-3" />
+                    <XIcon className="size-3 text-destructive" />
                   ) : (
                     <CircleDotIcon className="size-3" />
                   )}
@@ -131,7 +131,7 @@ export function ToolCard({ item }: { item: ToolItem }): React.JSX.Element {
                 </span>
                 <pre
                   className={cn(
-                    "bg-surface max-h-64 overflow-auto rounded-lg p-3 wrap-break-word whitespace-pre-wrap",
+                    "max-h-64 overflow-auto rounded-lg bg-surface p-3 wrap-break-word whitespace-pre-wrap",
                     item.isError && "text-destructive",
                   )}
                 >
@@ -139,7 +139,7 @@ export function ToolCard({ item }: { item: ToolItem }): React.JSX.Element {
                 </pre>
               </div>
             ) : (
-              <div className="text-muted-foreground flex items-center gap-2">
+              <div className="flex items-center gap-2 text-muted-foreground">
                 <WrenchIcon className="size-3.5" /> Running…
               </div>
             )}

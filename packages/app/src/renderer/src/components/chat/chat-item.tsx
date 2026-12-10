@@ -67,13 +67,13 @@ function AssistantRow({
         ) : null}
         {text ? <Markdown text={text} streaming={streaming} /> : null}
         {streaming && !text && !thinking ? (
-          <span className="text-muted-foreground flex items-center gap-2 text-sm">
+          <span className="flex items-center gap-2 text-sm text-muted-foreground">
             <Spinner />
           </span>
         ) : null}
         {text && !streaming ? (
           <Button
-            className="text-muted-foreground hover:text-accent-foreground self-start"
+            className="self-start text-muted-foreground hover:text-accent-foreground"
             size="icon-sm"
             variant="ghost"
             aria-label="Copy reply"
@@ -138,7 +138,7 @@ export const ChatItemRow = memo(function ChatItemRow({
 
     case "system":
       return item.markdown ? (
-        <div className="text-muted-foreground border-border bg-card w-full rounded-lg border px-4 py-3 text-xs">
+        <div className="w-full rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
           <Markdown text={item.text} streaming={false} />
         </div>
       ) : (
@@ -158,7 +158,7 @@ export const ChatItemRow = memo(function ChatItemRow({
           <MarkerIcon>
             <AlertTriangleIcon className="text-destructive" />
           </MarkerIcon>
-          <MarkerContent className="text-destructive text-xs whitespace-pre-wrap">
+          <MarkerContent className="text-xs whitespace-pre-wrap text-destructive">
             {item.text}
           </MarkerContent>
         </Marker>

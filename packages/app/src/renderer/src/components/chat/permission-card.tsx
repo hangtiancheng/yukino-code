@@ -44,13 +44,13 @@ export function PermissionCard({
   return (
     <Card
       className={cn(
-        "bg-surface ring-warning/30 w-full max-w-2xl gap-0 rounded-2xl py-0",
+        "w-full max-w-2xl gap-0 rounded-2xl bg-surface py-0 ring-warning/30",
         resolved && "opacity-70",
       )}
     >
       <CardContent className="flex flex-col gap-3 p-4">
         <div className="flex items-start gap-3">
-          <span className="bg-warning/12 text-warning flex size-8 shrink-0 items-center justify-center rounded-lg">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-warning/12 text-warning">
             <ShieldAlertIcon className="size-4" />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -73,7 +73,7 @@ export function PermissionCard({
               ) : null}
             </div>
             {payload.reason ? (
-              <p className="text-muted-foreground text-xs leading-relaxed wrap-anywhere">
+              <p className="text-xs leading-relaxed wrap-anywhere text-muted-foreground">
                 {payload.reason}
               </p>
             ) : null}
@@ -85,7 +85,7 @@ export function PermissionCard({
           onClick={() => {
             setShowArgs((value) => !value);
           }}
-          className="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1 text-xs transition-colors"
+          className="flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
         >
           <ChevronDownIcon
             className={cn(
@@ -97,7 +97,7 @@ export function PermissionCard({
         </button>
 
         {showArgs ? (
-          <pre className="bg-muted/60 max-h-52 overflow-auto rounded-md p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
+          <pre className="max-h-52 overflow-auto rounded-md bg-muted/60 p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
             {formatArgs(payload.args)}
           </pre>
         ) : null}
@@ -151,7 +151,7 @@ export function PermissionCard({
             <Button
               size="sm"
               variant="ghost"
-              className="text-destructive hover:text-destructive ml-auto"
+              className="ml-auto text-destructive hover:text-destructive"
               onClick={() => {
                 onRespond(payload.id, "deny");
               }}

@@ -166,14 +166,14 @@ function TerminalSession({
   return (
     <section
       aria-label="Terminal"
-      className="bg-muted flex h-full min-h-0 flex-col"
+      className="flex h-full min-h-0 flex-col bg-muted"
     >
-      <div className="border-border/70 bg-surface flex h-8 shrink-0 items-center gap-2 border-b px-3">
-        <TerminalIcon className="text-accent-foreground size-3.5 shrink-0" />
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border/70 bg-surface px-3">
+        <TerminalIcon className="size-3.5 shrink-0 text-accent-foreground" />
         <h3 className="text-xs font-medium">Terminal</h3>
         {status ? (
           <span
-            className="text-muted-foreground min-w-0 truncate text-xs"
+            className="min-w-0 truncate text-xs text-muted-foreground"
             role="status"
             title={status}
           >

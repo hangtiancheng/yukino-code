@@ -55,8 +55,8 @@ export function Modes() {
                   {icon(mode.icon, "h-5 w-5")}
                 </span>
                 {mode.default ? (
-                  <span className="border-brand-950/8 bg-brand-50/60 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium text-zinc-600 dark:border-white/8 dark:bg-white/3 dark:text-zinc-400">
-                    <span className="bg-brand-500 h-1.5 w-1.5 rounded-full" />
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-950/8 bg-brand-50/60 px-2.5 py-1 text-[11px] font-medium text-zinc-600 dark:border-white/8 dark:bg-white/3 dark:text-zinc-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
                     {t("modes.defaultChip")}
                   </span>
                 ) : null}
@@ -73,10 +73,10 @@ export function Modes() {
 
               <code
                 className={cn(
-                  "border-brand-950/8 bg-brand-50/60 mt-3 inline-block max-w-full rounded-lg border px-2.5 py-1.5 font-mono text-[11px] break-words text-zinc-600 dark:border-white/8 dark:bg-white/3 dark:text-zinc-400",
+                  "mt-3 inline-block max-w-full rounded-lg border border-brand-950/8 bg-brand-50/60 px-2.5 py-1.5 font-mono text-[11px] break-words text-zinc-600 dark:border-white/8 dark:bg-white/3 dark:text-zinc-400",
                 )}
               >
-                <span className="text-brand-500 mr-1.5">$</span>
+                <span className="mr-1.5 text-brand-500">$</span>
                 {mode.command}
               </code>
 
@@ -87,7 +87,7 @@ export function Modes() {
               <a
                 href={modeDetails[mode.id]}
                 aria-label={`Read the ${t(`modes.items.${mode.id}.tagline`)} reference`}
-                className="text-brand-700 dark:text-brand-300 mt-4 inline-block text-sm font-medium underline-offset-4 hover:underline"
+                className="mt-4 inline-block text-sm font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300"
               >
                 {t("common.readDocs")}
               </a>

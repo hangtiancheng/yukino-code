@@ -176,9 +176,9 @@ export function SettingsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[min(800px,calc(100dvh-48px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
-        <DialogHeader className="border-border/70 flex-row items-center gap-3 border-b px-4 py-3 sm:px-6">
+        <DialogHeader className="flex-row items-center gap-3 border-b border-border/70 px-4 py-3 sm:px-6">
           <span
-            className="bg-accent text-accent-foreground grid size-8 shrink-0 place-items-center rounded-lg"
+            className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground"
             aria-hidden="true"
           >
             <Settings2Icon className="size-4" />
@@ -191,9 +191,9 @@ export function SettingsDialog({
 
         <div className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
           <Section title="Appearance">
-            <div className="border-border/75 bg-surface flex min-w-0 flex-wrap items-center gap-3 rounded-xl border p-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border/75 bg-surface p-3">
               <span
-                className="bg-accent text-accent-foreground grid size-8 shrink-0 place-items-center rounded-lg"
+                className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground"
                 aria-hidden="true"
               >
                 {themeMode === "system" ? (
@@ -206,7 +206,7 @@ export function SettingsDialog({
               </span>
               <div className="min-w-24 flex-1">
                 <p className="text-[13px] font-medium">Theme</p>
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   Catppuccin Latte and Mocha
                 </p>
               </div>
@@ -220,16 +220,16 @@ export function SettingsDialog({
                   { value: "light", label: "Latte · Light" },
                   { value: "dark", label: "Mocha · Dark" },
                 ]}
-                className="bg-card min-w-28"
+                className="min-w-28 bg-card"
               />
             </div>
           </Section>
           {error ? (
-            <p role="alert" className="text-destructive py-6 text-sm">
+            <p role="alert" className="py-6 text-sm text-destructive">
               {error}
             </p>
           ) : !settings ? (
-            <div className="text-muted-foreground flex items-center gap-2 py-8 text-sm">
+            <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
               <Spinner /> Loading
             </div>
           ) : (
@@ -238,7 +238,7 @@ export function SettingsDialog({
               className="flex min-w-0 flex-col gap-5 disabled:opacity-60"
             >
               {streaming ? (
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   Connection settings are locked while a task is running.
                 </p>
               ) : null}
@@ -284,7 +284,7 @@ export function SettingsDialog({
                           applyProvider(index);
                         }}
                         className={cn(
-                          "border-border flex min-w-0 items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-sm transition-colors",
+                          "flex min-w-0 items-center gap-3 rounded-xl border border-border px-3.5 py-3 text-left text-sm transition-colors",
                           active
                             ? "border-ring/30 bg-accent/60 disabled:opacity-100"
                             : "bg-surface hover:bg-accent/50 disabled:opacity-60",
@@ -298,14 +298,14 @@ export function SettingsDialog({
                             {provider.name}
                           </span>
                           <span
-                            className="text-muted-foreground truncate text-[11px]"
+                            className="truncate text-[11px] text-muted-foreground"
                             title={`${provider.protocol} · ${provider.model}`}
                           >
                             {provider.protocol} · {provider.model}
                           </span>
                         </span>
                         {active ? (
-                          <CheckIcon className="text-accent-foreground ml-auto size-4 shrink-0" />
+                          <CheckIcon className="ml-auto size-4 shrink-0 text-accent-foreground" />
                         ) : null}
                       </button>
                     );
@@ -356,7 +356,7 @@ export function SettingsDialog({
                         disabled={
                           busy || streaming || models?.status === "loading"
                         }
-                        className="text-muted-foreground gap-1.5 text-xs"
+                        className="gap-1.5 text-xs text-muted-foreground"
                       >
                         {models?.status === "loading" ? (
                           <Spinner />
@@ -368,7 +368,7 @@ export function SettingsDialog({
                     </div>
                     {models && models.status !== "loading" ? (
                       models.status === "ready" ? (
-                        <div className="border-border max-h-44 overflow-y-auto rounded-lg border">
+                        <div className="max-h-44 overflow-y-auto rounded-lg border border-border">
                           {models.models.map((model) => {
                             const active = model.id === settings.model;
                             return (
@@ -394,7 +394,7 @@ export function SettingsDialog({
                                 </span>
                                 {model.name && model.name !== model.id ? (
                                   <span
-                                    className="text-muted-foreground max-w-[40%] truncate text-[11px]"
+                                    className="max-w-[40%] truncate text-[11px] text-muted-foreground"
                                     title={model.name}
                                   >
                                     {model.name}
@@ -408,7 +408,7 @@ export function SettingsDialog({
                           })}
                         </div>
                       ) : (
-                        <p className="text-muted-foreground text-xs">
+                        <p className="text-xs text-muted-foreground">
                           {models.status === "empty"
                             ? "No models returned. Enter a model name above."
                             : "Couldn’t load models. Check your connection or enter a name above."}
@@ -457,7 +457,7 @@ export function SettingsDialog({
             />
           ) : null}
         </div>
-        <div className="border-border/70 bg-surface flex shrink-0 items-center justify-between gap-2 border-t px-4 py-3 sm:px-6">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border/70 bg-surface px-4 py-3 sm:px-6">
           <Button
             variant="outline"
             size="sm"

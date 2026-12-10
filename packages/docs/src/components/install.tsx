@@ -82,7 +82,7 @@ export class Install extends View {
           aria-hidden="true"
         >
           <div className={cn("absolute inset-0", gridPattern, "opacity-60")} />
-          <div className="bg-brand-500/15 dark:bg-brand-600/20 absolute top-10 left-1/2 h-104 w-208 -translate-x-1/2 rounded-full blur-[130px]" />
+          <div className="absolute top-10 left-1/2 h-104 w-208 -translate-x-1/2 rounded-full bg-brand-500/15 blur-[130px] dark:bg-brand-600/20" />
         </div>
 
         <SectionHeader
@@ -102,7 +102,7 @@ export class Install extends View {
           <div
             className={cn(
               "mx-auto max-w-3xl rounded-3xl p-6 sm:p-8",
-              "shadow-card border bg-white/80 backdrop-blur-xl dark:bg-white/3 dark:shadow-none",
+              "border bg-white/80 shadow-card backdrop-blur-xl dark:bg-white/3 dark:shadow-none",
               line,
             )}
           >
@@ -117,8 +117,8 @@ export class Install extends View {
                       "relative rounded-full px-4 py-2 text-sm font-medium transition-colors",
                       focusRing,
                       selected
-                        ? "bg-brand-600 dark:bg-brand-300 dark:text-brand-950 text-white"
-                        : "hover:bg-brand-500/10 hover:text-brand-900 text-zinc-500 dark:text-zinc-400 dark:hover:bg-white/6 dark:hover:text-white",
+                        ? "bg-brand-600 text-white dark:bg-brand-300 dark:text-brand-950"
+                        : "text-zinc-500 hover:bg-brand-500/10 hover:text-brand-900 dark:text-zinc-400 dark:hover:bg-white/6 dark:hover:text-white",
                     )}
                   >
                     {item.label}
@@ -133,9 +133,9 @@ export class Install extends View {
             <div className="mt-5">
               <div
                 data-command-panel
-                className="border-brand-950/10 bg-brand-50/70 flex items-center gap-3 rounded-2xl border p-4 dark:border-white/10 dark:bg-[#1e1f20]"
+                className="flex items-center gap-3 rounded-2xl border border-brand-950/10 bg-brand-50/70 p-4 dark:border-white/10 dark:bg-[#1e1f20]"
               >
-                <span className="text-brand-600 dark:text-brand-400 hidden font-mono text-sm select-none sm:block">
+                <span className="hidden font-mono text-sm text-brand-600 select-none sm:block dark:text-brand-400">
                   $
                 </span>
                 <code className="min-w-0 flex-1 overflow-x-auto font-mono text-[13px] whitespace-nowrap text-zinc-700 dark:text-zinc-100">
@@ -224,13 +224,13 @@ export class Install extends View {
         </Reveal>
 
         <Reveal delay={0.12} className={cn(container, "relative mt-16")}>
-          <div className="border-brand-500/15 bg-brand-50 relative overflow-hidden rounded-3xl border px-6 py-12 text-center sm:px-12 sm:py-16 dark:border-transparent dark:bg-white/4">
+          <div className="relative overflow-hidden rounded-3xl border border-brand-500/15 bg-brand-50 px-6 py-12 text-center sm:px-12 sm:py-16 dark:border-transparent dark:bg-white/4">
             <div
               className="pointer-events-none absolute inset-0"
               aria-hidden="true"
             >
-              <div className="bg-brand-500/20 dark:bg-brand-500/25 absolute -top-24 left-1/2 h-72 w-160 -translate-x-1/2 rounded-full blur-[110px]" />
-              <div className="bg-accent-500/15 dark:bg-accent-500/20 absolute right-0 -bottom-24 h-64 w-64 rounded-full blur-[110px]" />
+              <div className="absolute -top-24 left-1/2 h-72 w-160 -translate-x-1/2 rounded-full bg-brand-500/20 blur-[110px] dark:bg-brand-500/25" />
+              <div className="absolute right-0 -bottom-24 h-64 w-64 rounded-full bg-accent-500/15 blur-[110px] dark:bg-accent-500/20" />
             </div>
             <div className="relative">
               <h2

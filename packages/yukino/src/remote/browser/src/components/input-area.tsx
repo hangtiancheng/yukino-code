@@ -616,7 +616,7 @@ export function InputArea({
                           ? "Steer the current task…"
                           : "Message Yukino…"
                     }
-                    className="block min-h-0 max-h-[min(12.5rem,30dvh)] w-full resize-none rounded-none border-0 bg-transparent px-3 py-2.5 text-base leading-relaxed text-bright shadow-none outline-none placeholder:text-muted focus-visible:ring-0 sm:text-sm dark:bg-transparent"
+                    className="block max-h-[min(12.5rem,30dvh)] min-h-0 w-full resize-none rounded-none border-0 bg-transparent px-3 py-2.5 leading-relaxed text-base text-bright shadow-none outline-none placeholder:text-muted focus-visible:ring-0 sm:text-sm dark:bg-transparent"
                     aria-label="Message input"
                   />
                 }

@@ -81,9 +81,9 @@ export class Hero extends View<{ docsUrl: string }> {
               "mask-[radial-gradient(ellipse_65%_55%_at_50%_0%,black,transparent)] [-webkit-mask-image:radial-gradient(ellipse_65%_55%_at_50%_0%,black,transparent)]",
             )}
           />
-          <div className="animate-drift bg-brand-500/20 dark:bg-brand-600/25 absolute -top-52 left-1/2 h-136 w-5xl -translate-x-1/2 rounded-full blur-[130px]" />
-          <div className="animate-floaty bg-accent-400/15 dark:bg-accent-500/10 absolute top-32 -right-40 h-104 w-104 rounded-full blur-[120px]" />
-          <div className="animate-floaty bg-brand-400/15 dark:bg-brand-500/12 absolute top-64 -left-32 h-88 w-88 rounded-full blur-[120px] [animation-delay:1.5s]" />
+          <div className="absolute -top-52 left-1/2 h-136 w-5xl -translate-x-1/2 animate-drift rounded-full bg-brand-500/20 blur-[130px] dark:bg-brand-600/25" />
+          <div className="absolute top-32 -right-40 h-104 w-104 animate-floaty rounded-full bg-accent-400/15 blur-[120px] dark:bg-accent-500/10" />
+          <div className="absolute top-64 -left-32 h-88 w-88 animate-floaty rounded-full bg-brand-400/15 blur-[120px] [animation-delay:1.5s] dark:bg-brand-500/12" />
         </div>
 
         <div className={cn(container, "relative text-center")}>
@@ -91,7 +91,7 @@ export class Hero extends View<{ docsUrl: string }> {
             <a
               href={this.props.docsUrl}
               className={cn(
-                "group border-brand-500/20 bg-brand-500/[0.07] text-brand-700 hover:border-brand-500/40 hover:bg-brand-500/12 dark:border-brand-300/20 dark:bg-brand-400/9 dark:text-brand-200 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium backdrop-blur transition-colors sm:text-[13px]",
+                "group inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-brand-500/20 bg-brand-500/[0.07] px-3.5 py-1.5 text-xs font-medium text-brand-700 backdrop-blur transition-colors hover:border-brand-500/40 hover:bg-brand-500/12 sm:text-[13px] dark:border-brand-300/20 dark:bg-brand-400/9 dark:text-brand-200",
                 focusRing,
               )}
             >

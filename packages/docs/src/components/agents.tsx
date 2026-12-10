@@ -106,7 +106,7 @@ export class Agents extends View {
                     "hover:border-brand-500/40 hover:bg-brand-500/4",
                   )}
                 >
-                  <span className="bg-brand-500/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-300 grid h-11 w-11 shrink-0 place-items-center rounded-xl">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-500/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-300">
                     {icon(agent.icon, "h-5 w-5")}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -119,7 +119,7 @@ export class Agents extends View {
                       >
                         {agent.name}
                       </span>
-                      <span className="border-brand-950/8 rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide text-zinc-500 uppercase dark:border-white/8 dark:text-zinc-400">
+                      <span className="rounded-full border border-brand-950/8 px-2 py-0.5 text-[10px] font-medium tracking-wide text-zinc-500 uppercase dark:border-white/8 dark:text-zinc-400">
                         {t(`agents.cards.${agent.id}.role`)}
                       </span>
                     </div>
@@ -127,10 +127,10 @@ export class Agents extends View {
                       {t(`agents.cards.${agent.id}.description`)}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <span className="bg-brand-500/10 rounded-md px-2 py-0.5 font-mono text-[10px] text-zinc-500 dark:bg-white/6 dark:text-zinc-400">
+                      <span className="rounded-md bg-brand-500/10 px-2 py-0.5 font-mono text-[10px] text-zinc-500 dark:bg-white/6 dark:text-zinc-400">
                         {t(`agents.cards.${agent.id}.tool1`)}
                       </span>
-                      <span className="bg-brand-500/10 rounded-md px-2 py-0.5 font-mono text-[10px] text-zinc-500 dark:bg-white/6 dark:text-zinc-400">
+                      <span className="rounded-md bg-brand-500/10 px-2 py-0.5 font-mono text-[10px] text-zinc-500 dark:bg-white/6 dark:text-zinc-400">
                         {t(`agents.cards.${agent.id}.tool2`)}
                       </span>
                     </div>
@@ -199,7 +199,7 @@ export class Agents extends View {
                 )}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="bg-brand-500/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-300 grid h-8 w-8 place-items-center rounded-lg">
+                  <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-500/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-300">
                     {icon(icons.users, "h-4 w-4")}
                   </span>
                   <div>
@@ -213,8 +213,8 @@ export class Agents extends View {
                     </p>
                   </div>
                 </div>
-                <span className="bg-accent-500/12 text-accent-600 dark:text-accent-400 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium">
-                  <span className="bg-accent-500 h-1.5 w-1.5 rounded-full" />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-500/12 px-2.5 py-1 text-[11px] font-medium text-accent-600 dark:text-accent-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent-500" />
                   {t("common.live")}
                 </span>
               </div>
@@ -225,7 +225,7 @@ export class Agents extends View {
                     data-reveal
                     data-reveal-x="-8"
                     data-reveal-delay={String(index * 0.08)}
-                    className="hover:bg-brand-50/70 flex items-center gap-3 rounded-xl px-2.5 py-2.5 opacity-0 transition-colors dark:hover:bg-white/3"
+                    className="flex items-center gap-3 rounded-xl px-2.5 py-2.5 opacity-0 transition-colors hover:bg-brand-50/70 dark:hover:bg-white/3"
                   >
                     <span
                       className={cn(
@@ -297,7 +297,7 @@ export class Agents extends View {
 
               <div
                 className={cn(
-                  "bg-brand-50/50 flex items-center justify-between gap-3 border-t px-5 py-3 text-[11px] text-zinc-400 dark:bg-white/2 dark:text-zinc-500",
+                  "flex items-center justify-between gap-3 border-t bg-brand-50/50 px-5 py-3 text-[11px] text-zinc-400 dark:bg-white/2 dark:text-zinc-500",
                   line,
                 )}
               >

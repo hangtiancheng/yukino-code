@@ -41,7 +41,7 @@ export function Modal({
             )
           }
           style={{ maxWidth: DIALOG_WIDTHS[maxWidth] }}
-          className={`max-h-[85dvh] w-[calc(100%-1.5rem)] max-w-none sm:max-w-none flex flex-col gap-0 overflow-hidden rounded-2xl border border-rule bg-bg p-0 text-base shadow-2xl`}
+          className={`flex max-h-[85dvh] w-[calc(100%-1.5rem)] max-w-none flex-col gap-0 overflow-hidden rounded-2xl border border-rule bg-bg p-0 text-base shadow-2xl sm:max-w-none`}
         >
           {children}
         </DialogContent>
@@ -58,7 +58,7 @@ export function ModalHeader({
 }) {
   return (
     <div className="border-b border-border bg-surface px-5 py-5 sm:px-6">
-      <DialogTitle className="text-base font-semibold tracking-tight text-custom-label">
+      <DialogTitle className="font-semibold tracking-tight text-base text-custom-label">
         {title}
       </DialogTitle>
       {subtitle && (

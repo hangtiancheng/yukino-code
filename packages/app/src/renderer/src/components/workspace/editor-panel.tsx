@@ -237,7 +237,7 @@ const ExplorerList = memo(function ExplorerList({
                       }
                     }}
                   >
-                    <span className="text-muted-foreground grid size-3 shrink-0 place-items-center [&>svg]:size-3">
+                    <span className="grid size-3 shrink-0 place-items-center text-muted-foreground [&>svg]:size-3">
                       {row.directory?.loading ? (
                         <Spinner />
                       ) : row.entry.directory ? (
@@ -256,7 +256,7 @@ const ExplorerList = memo(function ExplorerList({
                     <span
                       className={
                         row.entry.gitIgnored
-                          ? "text-muted-foreground truncate"
+                          ? "truncate text-muted-foreground"
                           : "truncate"
                       }
                     >
@@ -783,7 +783,7 @@ export const EditorPanel = memo(function EditorPanel({
     >
       <FileIconDefinitions />
       <div className="editor-heading">
-        <FilesIcon className="text-accent-foreground size-4 shrink-0" />
+        <FilesIcon className="size-4 shrink-0 text-accent-foreground" />
         <h2 className="text-[13px] font-semibold">Files</h2>
         <div className="ml-auto flex items-center gap-0.5">
           {!git ? (
@@ -990,7 +990,7 @@ export const EditorPanel = memo(function EditorPanel({
                     </span>
                     {item.value !== item.file.content ? (
                       <span
-                        className="bg-primary size-1.5 shrink-0 rounded-full"
+                        className="size-1.5 shrink-0 rounded-full bg-primary"
                         role="img"
                         aria-label="Unsaved changes"
                       />
@@ -1026,7 +1026,7 @@ export const EditorPanel = memo(function EditorPanel({
                 {crumbs.map((part, index) => (
                   <li
                     key={index}
-                    className="last:text-foreground flex min-w-0 items-center gap-1"
+                    className="flex min-w-0 items-center gap-1 last:text-foreground"
                   >
                     {index > 0 ? (
                       <ChevronRightIcon className="size-3 shrink-0" />
@@ -1069,7 +1069,7 @@ export const EditorPanel = memo(function EditorPanel({
           {tab?.conflict ? (
             <div
               role="alert"
-              className="text-warning bg-[color-mix(in_srgb,var(--warning)_9%,var(--card))] px-3 py-2.5 text-[11px] leading-[1.8] [&_button]:ml-2 [&_button]:underline"
+              className="bg-[color-mix(in_srgb,var(--warning)_9%,var(--card))] px-3 py-2.5 text-[11px] leading-[1.8] text-warning [&_button]:ml-2 [&_button]:underline"
             >
               The file changed and your draft was preserved.
               {git ? (
@@ -1120,7 +1120,7 @@ export const EditorPanel = memo(function EditorPanel({
           {error ? (
             <div
               role="alert"
-              className="text-destructive max-h-28 overflow-auto px-4 py-3 text-xs wrap-anywhere whitespace-pre-line"
+              className="max-h-28 overflow-auto px-4 py-3 text-xs wrap-anywhere whitespace-pre-line text-destructive"
             >
               {error}
             </div>
@@ -1178,7 +1178,7 @@ export const EditorPanel = memo(function EditorPanel({
                   <span className="editor-empty-icon" aria-hidden="true">
                     <FileCode2Icon className="size-6" />
                   </span>
-                  <p className="text-foreground text-sm font-medium">
+                  <p className="text-sm font-medium text-foreground">
                     No file open
                   </p>
                   {git ? (
@@ -1197,7 +1197,7 @@ export const EditorPanel = memo(function EditorPanel({
               )}
               {loading ? (
                 <div
-                  className="bg-card text-muted-foreground absolute top-3 right-3 z-10 flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
+                  className="absolute top-3 right-3 z-10 flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs text-muted-foreground"
                   role="status"
                 >
                   <Spinner aria-hidden="true" /> Opening file…

@@ -381,20 +381,20 @@ export class TerminalShowcase extends View {
       <div className="relative">
         <div
           className={cn(
-            "shadow-card overflow-hidden rounded-2xl border bg-white dark:bg-[#1e1f20] dark:shadow-none",
+            "overflow-hidden rounded-2xl border bg-white shadow-card dark:bg-[#1e1f20] dark:shadow-none",
             line,
           )}
         >
           <div
             className={cn(
-              "bg-brand-50/70 flex items-center gap-3 border-b px-4 py-3 dark:bg-white/2",
+              "flex items-center gap-3 border-b bg-brand-50/70 px-4 py-3 dark:bg-white/2",
               line,
             )}
           >
             <div className="flex items-center gap-1.5">
-              <span className="bg-g-blue h-3 w-3 rounded-full" />
-              <span className="bg-g-red h-3 w-3 rounded-full" />
-              <span className="bg-g-yellow h-3 w-3 rounded-full" />
+              <span className="h-3 w-3 rounded-full bg-g-blue" />
+              <span className="h-3 w-3 rounded-full bg-g-red" />
+              <span className="h-3 w-3 rounded-full bg-g-yellow" />
             </div>
             <div className="flex flex-1 items-center justify-center gap-2 font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
               {icon(icons.terminal, "h-3 w-3")}
@@ -409,7 +409,7 @@ export class TerminalShowcase extends View {
                   className={cn(
                     "h-1.5 rounded-full transition-all duration-300",
                     index === this.sceneIndex.value
-                      ? "bg-brand-500 w-5"
+                      ? "w-5 bg-brand-500"
                       : "w-1.5 bg-zinc-300 hover:bg-zinc-400 dark:bg-zinc-700 dark:hover:bg-zinc-600",
                   )}
                 />
@@ -422,7 +422,7 @@ export class TerminalShowcase extends View {
             className="h-84 overflow-hidden px-4 py-5 font-mono text-[12.5px] leading-relaxed sm:h-92 sm:px-5 sm:text-[13px]"
           >
             <div className="mb-4 flex items-center gap-2 text-[11px] text-zinc-400 dark:text-zinc-600">
-              <span className="bg-brand-500/10 inline-flex h-4 items-center rounded px-1.5 text-zinc-500 dark:bg-white/6 dark:text-zinc-400">
+              <span className="inline-flex h-4 items-center rounded bg-brand-500/10 px-1.5 text-zinc-500 dark:bg-white/6 dark:text-zinc-400">
                 yukino
               </span>
               <span>{VERSION}</span>
@@ -435,13 +435,13 @@ export class TerminalShowcase extends View {
             </div>
 
             <div className="flex items-start gap-2">
-              <span className="text-brand-500 dark:text-brand-400 pt-0.5 select-none">
+              <span className="pt-0.5 text-brand-500 select-none dark:text-brand-400">
                 ›
               </span>
               <span className="text-brand-950 dark:text-zinc-100">
                 {this.typing.value !== null ? this.typing.value : prompt}
                 {this.typing.value !== null ? (
-                  <span className="animate-blink bg-brand-500 dark:bg-brand-400 ml-0.5 inline-block h-[1.05em] w-1.75 translate-y-0.5" />
+                  <span className="ml-0.5 inline-block h-[1.05em] w-1.75 translate-y-0.5 animate-blink bg-brand-500 dark:bg-brand-400" />
                 ) : null}
               </span>
             </div>
@@ -481,13 +481,13 @@ export class TerminalShowcase extends View {
 
           <div
             className={cn(
-              "bg-brand-50/70 flex items-center justify-between gap-3 border-t px-4 py-2.5 font-mono text-[11px] text-zinc-400 dark:bg-white/2 dark:text-zinc-500",
+              "flex items-center justify-between gap-3 border-t bg-brand-50/70 px-4 py-2.5 font-mono text-[11px] text-zinc-400 dark:bg-white/2 dark:text-zinc-500",
               line,
             )}
           >
             <div className="flex items-center gap-3">
-              <span className="text-accent-600 dark:text-accent-300 inline-flex items-center gap-1.5">
-                <span className="bg-accent-500 h-1.5 w-1.5 rounded-full" />
+              <span className="inline-flex items-center gap-1.5 text-accent-600 dark:text-accent-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent-500" />
                 acceptEdits
               </span>
               <span>{t("showcase.statusSandboxOn")}</span>
@@ -514,22 +514,22 @@ export class TerminalShowcase extends View {
     return (
       <div
         className={cn(
-          "shadow-card overflow-hidden rounded-2xl border bg-white dark:bg-[#1e1f20] dark:shadow-none",
+          "overflow-hidden rounded-2xl border bg-white shadow-card dark:bg-[#1e1f20] dark:shadow-none",
           line,
         )}
       >
         <div
           className={cn(
-            "bg-brand-50/70 flex items-center gap-3 border-b px-4 py-3 dark:bg-white/2",
+            "flex items-center gap-3 border-b bg-brand-50/70 px-4 py-3 dark:bg-white/2",
             line,
           )}
         >
           <div className="flex items-center gap-1.5">
-            <span className="bg-g-blue h-3 w-3 rounded-full" />
-            <span className="bg-g-red h-3 w-3 rounded-full" />
-            <span className="bg-g-yellow h-3 w-3 rounded-full" />
+            <span className="h-3 w-3 rounded-full bg-g-blue" />
+            <span className="h-3 w-3 rounded-full bg-g-red" />
+            <span className="h-3 w-3 rounded-full bg-g-yellow" />
           </div>
-          <div className="border-brand-950/10 flex flex-1 items-center gap-2 rounded-lg border bg-white px-3 py-1.5 font-mono text-[11px] text-zinc-400 dark:border-white/10 dark:bg-white/3 dark:text-zinc-500">
+          <div className="flex flex-1 items-center gap-2 rounded-lg border border-brand-950/10 bg-white px-3 py-1.5 font-mono text-[11px] text-zinc-400 dark:border-white/10 dark:bg-white/3 dark:text-zinc-500">
             <span className="text-accent-500">●</span>
             http://127.0.0.1:18888
           </div>
@@ -538,7 +538,7 @@ export class TerminalShowcase extends View {
           <div
             data-reveal
             data-reveal-y="12"
-            className="bg-brand-600 dark:bg-brand-500 ml-auto max-w-[75%] rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm text-white opacity-0"
+            className="ml-auto max-w-[75%] rounded-2xl rounded-tr-sm bg-brand-600 px-4 py-2.5 text-sm text-white opacity-0 dark:bg-brand-500"
           >
             {t("showcase.browserUser")}
           </div>
@@ -549,16 +549,16 @@ export class TerminalShowcase extends View {
             className="max-w-[85%] space-y-3 opacity-0"
           >
             <div className="flex items-center gap-2 text-xs text-zinc-400">
-              <span className="bg-brand-500/15 text-brand-500 grid h-5 w-5 place-items-center rounded-md">
+              <span className="grid h-5 w-5 place-items-center rounded-md bg-brand-500/15 text-brand-500">
                 {icon(icons.check, "h-3 w-3")}
               </span>
               EditFile · src/net/retry.ts
             </div>
-            <div className="border-brand-950/10 overflow-hidden rounded-xl border font-mono text-xs dark:border-white/10">
-              <div className="bg-g-red/10 text-g-red px-3 py-1 dark:text-[#f28b82]">
+            <div className="overflow-hidden rounded-xl border border-brand-950/10 font-mono text-xs dark:border-white/10">
+              <div className="bg-g-red/10 px-3 py-1 text-g-red dark:text-[#f28b82]">
                 - await fetch(url, opts)
               </div>
-              <div className="bg-accent-500/10 text-accent-700 dark:text-accent-400 px-3 py-1">
+              <div className="bg-accent-500/10 px-3 py-1 text-accent-700 dark:text-accent-400">
                 + await retry(() =&gt; fetch(url, opts), {"{ attempts: 3 }"})
               </div>
             </div>
@@ -575,7 +575,7 @@ export class TerminalShowcase extends View {
     return (
       <div
         className={cn(
-          "shadow-card bg-brand-50/70 overflow-hidden rounded-2xl border dark:bg-[#1e1f20] dark:shadow-none",
+          "overflow-hidden rounded-2xl border bg-brand-50/70 shadow-card dark:bg-[#1e1f20] dark:shadow-none",
           "border-brand-950/10 dark:border-white/10",
         )}
       >
@@ -586,9 +586,9 @@ export class TerminalShowcase extends View {
           )}
         >
           <div className="flex items-center gap-1.5">
-            <span className="bg-g-blue h-3 w-3 rounded-full" />
-            <span className="bg-g-red h-3 w-3 rounded-full" />
-            <span className="bg-g-yellow h-3 w-3 rounded-full" />
+            <span className="h-3 w-3 rounded-full bg-g-blue" />
+            <span className="h-3 w-3 rounded-full bg-g-red" />
+            <span className="h-3 w-3 rounded-full bg-g-yellow" />
           </div>
           <div className="flex flex-1 items-center justify-center font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
             ci — stream-json
@@ -617,7 +617,7 @@ export class TerminalShowcase extends View {
             </div>
           ))}
           <div className="flex items-center gap-2 pt-2 text-zinc-400 dark:text-zinc-500">
-            <span className="bg-accent-500 h-1.5 w-1.5 rounded-full" />
+            <span className="h-1.5 w-1.5 rounded-full bg-accent-500" />
             exit 0 · 0.9s
           </div>
         </div>
@@ -668,7 +668,7 @@ export class TerminalShowcase extends View {
               >
                 <span
                   data-tab-pill
-                  className="bg-brand-500/12 absolute top-1 bottom-1 rounded-full shadow-sm dark:bg-white/8"
+                  className="absolute top-1 bottom-1 rounded-full bg-brand-500/12 shadow-sm dark:bg-white/8"
                   aria-hidden="true"
                 />
                 {TABS.map((item) => {
@@ -687,7 +687,7 @@ export class TerminalShowcase extends View {
                         focusRing,
                         selected
                           ? cn(heading)
-                          : "hover:text-brand-900 text-zinc-500 dark:text-zinc-500 dark:hover:text-zinc-200",
+                          : "text-zinc-500 hover:text-brand-900 dark:text-zinc-500 dark:hover:text-zinc-200",
                       )}
                     >
                       {icon(item.icon, "relative h-3.5 w-3.5")}

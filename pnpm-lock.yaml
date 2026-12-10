@@ -590,7 +590,7 @@ importers:
         version: 3.5.0
       drizzle-orm:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(zod@4.6.7)
+        version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(mysql2@3.24.6(@types/node@24.19.4))(pg@8.23.1)(zod@4.6.7)
       execa:
         specifier: ^10.2.1
         version: 10.2.1
@@ -766,6 +766,9 @@ importers:
       prettier:
         specifier: ^3.10.1
         version: 3.10.1
+      prettier-plugin-tailwindcss:
+        specifier: ^0.8.1
+        version: 0.8.1(prettier@3.10.1)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -10644,9 +10647,12 @@ snapshots:
 
   dotenv@17.4.2: {}
 
-  drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(zod@4.6.7):
+  drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(mysql2@3.24.6(@types/node@24.19.4))(pg@8.23.1)(zod@4.6.7):
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
+      '@types/pg': 8.23.1
+      mysql2: 3.24.6(@types/node@24.19.4)
+      pg: 8.23.1
       zod: 4.6.7
 
   dunder-proto@1.0.1:

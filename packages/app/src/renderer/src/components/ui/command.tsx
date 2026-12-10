@@ -12,7 +12,7 @@ function Command({
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        "bg-popover text-popover-foreground flex min-h-0 min-w-0 flex-col overflow-hidden",
+        "flex min-h-0 min-w-0 flex-col overflow-hidden bg-popover text-popover-foreground",
         className,
       )}
       {...props}
@@ -27,13 +27,13 @@ function CommandInput({
   return (
     <div
       data-slot="command-input-wrapper"
-      className="border-border/70 flex min-h-13 shrink-0 items-center gap-3 border-b px-4"
+      className="flex min-h-13 shrink-0 items-center gap-3 border-b border-border/70 px-4"
     >
-      <SearchIcon aria-hidden="true" className="text-primary size-4 shrink-0" />
+      <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
-          "placeholder:text-muted-foreground h-12 min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none",
+          "h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground focus-visible:outline-none",
           className,
         )}
         {...props}
@@ -66,7 +66,7 @@ function CommandEmpty({
     <CommandPrimitive.Empty
       data-slot="command-empty"
       className={cn(
-        "text-muted-foreground py-8 text-center text-sm",
+        "py-8 text-center text-sm text-muted-foreground",
         className,
       )}
       {...props}
@@ -82,7 +82,7 @@ function CommandGroup({
     <CommandPrimitive.Group
       data-slot="command-group"
       className={cn(
-        "text-foreground **:[[cmdk-group-heading]]:text-muted-foreground overflow-hidden py-1 **:[[cmdk-group-heading]]:px-3 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-[11px] **:[[cmdk-group-heading]]:font-semibold",
+        "overflow-hidden py-1 text-foreground **:[[cmdk-group-heading]]:px-3 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-[11px] **:[[cmdk-group-heading]]:font-semibold **:[[cmdk-group-heading]]:text-muted-foreground",
         className,
       )}
       {...props}
@@ -99,7 +99,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "data-selected:bg-accent data-selected:text-accent-foreground relative flex min-h-10 cursor-default items-center gap-2.5 rounded-lg px-3 py-2 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex min-h-10 cursor-default items-center gap-2.5 rounded-lg px-3 py-2 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-selected:bg-accent data-selected:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}

@@ -233,22 +233,22 @@ export function McpAppView({ appId, app }: { appId: string; app: McpApp }) {
   return (
     <section
       aria-label={app.toolName}
-      className="border-border bg-card mb-4 overflow-hidden rounded-xl border"
+      className="mb-4 overflow-hidden rounded-xl border border-border bg-card"
     >
       {loading && (
-        <p role="status" className="text-muted-foreground p-3 text-xs">
+        <p role="status" className="p-3 text-xs text-muted-foreground">
           {MCP_APP_LOADING}
         </p>
       )}
       {error && (
         <div
           role="alert"
-          className="text-destructive flex items-center gap-3 p-3 text-xs"
+          className="flex items-center gap-3 p-3 text-xs text-destructive"
         >
           <span>{error}</span>
           <button
             type="button"
-            className="text-accent-foreground ml-auto cursor-pointer underline"
+            className="ml-auto cursor-pointer text-accent-foreground underline"
             onClick={() => {
               setAttempt((value) => value + 1);
             }}

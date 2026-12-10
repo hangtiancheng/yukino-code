@@ -23,19 +23,19 @@ export function Workflow() {
       <div className={cn(container, "mt-16")}>
         <div className="relative grid grid-cols-1 gap-y-10 sm:grid-cols-2 sm:gap-x-8 lg:grid-cols-4">
           <div
-            className="via-brand-500/40 pointer-events-none absolute inset-x-0 top-6 hidden h-px bg-linear-to-r from-transparent to-transparent lg:block"
+            className="pointer-events-none absolute inset-x-0 top-6 hidden h-px bg-linear-to-r from-transparent via-brand-500/40 to-transparent lg:block"
             aria-hidden="true"
           />
           {workflowSteps.map((step, index) => (
             <Reveal delay={index * 0.08} className="relative">
               <div className="flex flex-col">
                 <div className="flex items-center gap-3">
-                  <span className="shadow-soft border-brand-950/8 relative grid h-12 w-12 place-items-center rounded-2xl border bg-white dark:border-white/8 dark:bg-[#1e1f20] dark:shadow-none">
+                  <span className="relative grid h-12 w-12 place-items-center rounded-2xl border border-brand-950/8 bg-white shadow-soft dark:border-white/8 dark:bg-[#1e1f20] dark:shadow-none">
                     {icon(
                       step.icon,
                       "text-brand-500 dark:text-brand-400 h-5 w-5",
                     )}
-                    <span className="bg-brand-700 dark:bg-brand-300 dark:text-brand-950 absolute -top-2 -right-2 grid h-6 w-6 place-items-center rounded-full font-mono text-[10px] font-semibold text-white">
+                    <span className="absolute -top-2 -right-2 grid h-6 w-6 place-items-center rounded-full bg-brand-700 font-mono text-[10px] font-semibold text-white dark:bg-brand-300 dark:text-brand-950">
                       {step.step}
                     </span>
                   </span>
@@ -59,7 +59,7 @@ export function Workflow() {
         <Reveal delay={0.12} className="mt-14">
           <div
             className={cn(
-              "bg-brand-50/60 grid grid-cols-1 gap-6 rounded-2xl border p-6 sm:grid-cols-3 sm:p-8 dark:bg-white/2",
+              "grid grid-cols-1 gap-6 rounded-2xl border bg-brand-50/60 p-6 sm:grid-cols-3 sm:p-8 dark:bg-white/2",
               line,
             )}
           >
@@ -79,7 +79,7 @@ export function Workflow() {
                     line,
                   )}
                 >
-                  <dt className="text-brand-600 dark:text-brand-300 font-mono text-xs font-semibold">
+                  <dt className="font-mono text-xs font-semibold text-brand-600 dark:text-brand-300">
                     {shortcut.term}
                   </dt>
                   <dd className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">

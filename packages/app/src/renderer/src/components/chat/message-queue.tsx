@@ -30,11 +30,11 @@ export const MessageQueue = memo(function MessageQueue({
   };
   return (
     <details
-      className="border-border/75 bg-surface mb-2.5 rounded-xl border"
+      className="mb-2.5 rounded-xl border border-border/75 bg-surface"
       open
     >
-      <summary className="text-muted-foreground flex cursor-pointer items-center gap-2 px-3 py-2 text-xs select-none">
-        <ListOrderedIcon className="text-accent-foreground size-3.5" />
+      <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs text-muted-foreground select-none">
+        <ListOrderedIcon className="size-3.5 text-accent-foreground" />
         {entries.length} queued {entries.length === 1 ? "message" : "messages"}
       </summary>
       <ul
@@ -43,10 +43,10 @@ export const MessageQueue = memo(function MessageQueue({
       >
         {entries.map((entry) => (
           <li
-            className="bg-card/80 flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-xs"
+            className="flex min-w-0 items-center gap-2 rounded-lg bg-card/80 px-2 py-1 text-xs"
             key={entry.id}
           >
-            <span className="text-accent-foreground shrink-0 text-[10px]">
+            <span className="shrink-0 text-[10px] text-accent-foreground">
               {entry.kind === "steer" ? "Steer" : "Follow-up"}
             </span>
             <span className="min-w-0 flex-1 truncate" title={entry.text}>

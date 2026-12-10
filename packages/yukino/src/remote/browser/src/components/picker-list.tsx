@@ -112,7 +112,7 @@ export function PickerList({
         </div>
         <ComboboxList
           aria-label="Choices"
-          className="min-h-0 max-h-none overflow-y-auto px-2 pb-2"
+          className="max-h-none min-h-0 overflow-y-auto px-2 pb-2"
         >
           {(item: PickerItem) => (
             <ComboboxItem

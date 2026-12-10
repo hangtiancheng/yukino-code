@@ -38,7 +38,7 @@ function StreamingIndicator({
   subagents: number;
 }): React.JSX.Element {
   return (
-    <div className="text-muted-foreground flex items-center gap-2 py-2 text-xs">
+    <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
       <Spinner />
       {subagents > 0 ? `${subagents} agents running` : "Running…"}
     </div>
@@ -166,7 +166,7 @@ export function ChatArea({
               tabIndex={atBottom ? -1 : 0}
               style={{ bottom: 12 }}
               className={cn(
-                "border-border bg-background absolute inset-x-1/2 -translate-x-1/2 rounded-full transition-[opacity,scale] duration-200",
+                "absolute inset-x-1/2 -translate-x-1/2 rounded-full border-border bg-background transition-[opacity,scale] duration-200",
                 atBottom
                   ? "pointer-events-none scale-95 opacity-0"
                   : "opacity-100",
