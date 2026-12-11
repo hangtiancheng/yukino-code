@@ -4,8 +4,8 @@
 
 @theme {
   --font-sans:
-    "Yukino", "Maple Mono", Menlo, "Cascadia Code", "Sarasa Gothic SC",
-    "PingFang SC", "Microsoft YaHei", sans-serif;
+    "Sarasa Gothic SC", "PingFang SC", "Microsoft YaHei", "Yukino",
+    "Maple Mono", Menlo, "Cascadia Code", sans-serif;
   --font-mono:
     "Yukino", "Maple Mono", Menlo, "Cascadia Code", "Sarasa Gothic SC",
     "PingFang SC", "Microsoft YaHei", monospace;

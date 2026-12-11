@@ -57,12 +57,12 @@
   --color-border: var(--yukino-border-muted);
   --color-rule: var(--yukino-border);
   --color-bash: var(--yukino-bash-mode);
-  --font-mono:
-    "Yukino", "Maple Mono", "SFMono-Regular", Menlo, "Cascadia Code",
-    "Sarasa Gothic SC", monospace;
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica,
-    Arial, sans-serif;
+    "Sarasa Gothic SC", "PingFang SC", "Microsoft YaHei", "Yukino",
+    "Maple Mono", Menlo, "Cascadia Code", sans-serif;
+  --font-mono:
+    "Yukino", "Maple Mono", Menlo, "Cascadia Code", "Sarasa Gothic SC",
+    "PingFang SC", "Microsoft YaHei", monospace;
   --breakpoint-xs: 26rem;
   --animate-blink: blink 1s step-end infinite;
   --animate-modal-in: modal-in 160ms ease-out;
