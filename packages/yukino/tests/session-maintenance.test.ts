@@ -62,10 +62,7 @@ import { TRANSCRIPT_FILENAME } from "@/subagent/constants.js";
 import { SPILL_DIR_NAME } from "@/tool-result/constants.js";
 import { canonicalPath } from "@/utils/paths.js";
 
-const race = vi.hoisted(() => {
-  let beforeRename: ((path: string) => void) | undefined;
-  return { beforeRename };
-});
+const race = vi.hoisted<{ beforeRename?: (path: string) => void }>(() => ({}));
 vi.mock("node:fs", async (importOriginal) => {
   const original = await importOriginal<typeof fs>();
   return {

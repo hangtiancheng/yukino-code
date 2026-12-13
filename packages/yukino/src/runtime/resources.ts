@@ -217,6 +217,7 @@ export async function reloadRuntimeResources(
       throw new AggregateError(
         failures,
         `${RUNTIME_RELOAD_FAILED_ERROR}: ${failures.map(asErrorString).join("; ")}`,
+        { cause: error },
       );
     }
     throw error;

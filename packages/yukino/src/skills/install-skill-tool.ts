@@ -127,7 +127,6 @@ export class InstallSkillTool implements Tool {
         isError: true,
       });
     }
-    args = validated.data;
 
     const source = validated.data.source ?? "";
     if (!source) {

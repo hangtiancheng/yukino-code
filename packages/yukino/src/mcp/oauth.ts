@@ -122,6 +122,7 @@ export class MCPTokenStore {
       ) {
         return undefined;
       }
+      // eslint-disable-next-line preserve-caught-error -- Parse errors can contain private OAuth credentials.
       throw new Error("Cannot read private MCP OAuth credentials");
     }
   }

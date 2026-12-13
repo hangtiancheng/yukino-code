@@ -87,7 +87,6 @@ export class TaskStopTool implements Tool {
     if (!validated.success) {
       return { output: validated.error.message, isError: true };
     }
-    args = validated.data;
     const name =
       "teammate" in validated.data ? (validated.data.teammate ?? "") : "";
     const taskId = validated.data.task_id ?? "";

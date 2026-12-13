@@ -871,7 +871,7 @@ export class TeamManager {
         "code" in error &&
         error.code === "EEXIST"
       ) {
-        throw new Error(buildTeamExistsError(name));
+        throw new Error(buildTeamExistsError(name), { cause: error });
       }
       throw error;
     }

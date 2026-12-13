@@ -83,7 +83,6 @@ export class TeamCreateTool implements Tool {
         isError: true,
       });
     }
-    args = validated.data;
 
     const name = (validated.data.name ?? "").trim();
     const description = validated.data.description ?? "";
@@ -377,7 +376,6 @@ export class TeamDeleteTool implements Tool {
         isError: true,
       });
     }
-    args = validated.data;
 
     let team: Team | undefined;
     try {

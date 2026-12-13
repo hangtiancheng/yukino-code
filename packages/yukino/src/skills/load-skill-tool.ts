@@ -60,7 +60,6 @@ export class LoadSkillTool implements Tool {
         isError: true,
       });
     }
-    args = validated.data;
 
     const name = validated.data.name ?? "";
     const skill = this.catalog.get(name);

@@ -47,7 +47,6 @@ export class EnterPlanModeTool implements Tool {
         isError: true,
       });
     }
-    _args = validated.data;
 
     return runPlanAgent(this.registry, ctx, PLAN_AGENT_PROMPT);
   }

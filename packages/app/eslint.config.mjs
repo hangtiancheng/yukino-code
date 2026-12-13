@@ -1,3 +1,4 @@
+import { version as reactVersion } from "react";
 import eslint from "@eslint/js";
 import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
@@ -19,7 +20,7 @@ export default defineConfig(
   {
     settings: {
       react: {
-        version: "detect",
+        version: reactVersion,
       },
     },
   },

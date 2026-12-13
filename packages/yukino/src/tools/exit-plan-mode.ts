@@ -52,7 +52,6 @@ export class ExitPlanModeTool implements Tool {
         isError: true,
       });
     }
-    _args = validated.data;
 
     if (ctx.permissionChecker?.mode !== "plan") {
       if (ctx.permissionChecker && planExists(ctx.permissionChecker)) {
