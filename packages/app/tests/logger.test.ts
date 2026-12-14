@@ -14,7 +14,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { createAppLogger, withIpcLogging } from "@main/logger.ts";
+import {
+  createAppLogger,
+  redactLogText,
+  withIpcLogging,
+} from "@main/logger.ts";
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "yukino-app-logs-"));
@@ -270,4 +274,13 @@ void test("unavailable log directories preserve app behavior and respect silent 
     await logging.close();
     await cleanup();
   }
+});
+
+void test("redacts complete authentication and cookie headers in multiline errors", () => {
+  const text = redactLogText(
+    "HTTP 401\r\nAuthorization: Basic abc123\r\nCookie: sid=private; second=secret\nNext line",
+  );
+  assert.doesNotMatch(text, /abc123|private|secret/);
+  assert.match(text, /HTTP 401/);
+  assert.match(text, /Next line/);
 });

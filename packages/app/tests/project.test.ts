@@ -28,7 +28,7 @@ void test("project selection canonicalizes aliases and rejects files before swit
     const project = join(root, "project");
     const alias = join(root, "alias");
     await mkdir(project);
-    await symlink(project, alias, "dir");
+    await symlink(project, alias, "junction");
     assert.equal(await resolveProject(alias), await resolveProject(project));
     const file = join(root, "file");
     await writeFile(file, "text");

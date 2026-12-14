@@ -48,3 +48,7 @@ UI tests use a mock Agent; Electron tests use temporary projects and an isolated
 App diagnostics use Pino 10. Each launch writes a private JSONL file to `logs/` inside Electron's `userData` directory; **Settings → Open logs** opens this folder. App log files older than 30 days are removed on startup. Development also mirrors logs to stderr.
 
 Logs cover app and window lifecycle, renderer warnings/errors, preload failures, Agent runs, and IPC failures. Set `YUKINO_LOG_LEVEL=debug pnpm dev` to include successful IPC requests and their duration. The default level is `info`; standard Pino levels, including `silent`, are supported. Logs omit IPC arguments/results, prompts, file contents, and complete provider settings. Credential fields and common credential patterns in error messages are redacted. Error stacks and cause chains are preserved, and shutdown flushes buffered logs before exiting.
+
+### Integrated terminal
+
+On macOS the terminal uses `expect` and `stty`. On Linux it uses util-linux `script`, `tty`, and `stty`. The app looks for these programs on PATH. When they are unavailable, the shell accepts one command per line. Windows uses this line mode with the system Command Prompt. The shell keeps its working directory between commands. Full-screen programs and interactive key sequences require a pseudo-terminal.

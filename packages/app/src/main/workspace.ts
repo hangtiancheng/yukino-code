@@ -1,14 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  watch,
-  realpathSync,
-  readFileSync,
-  statSync,
-  type FSWatcher,
-} from "node:fs";
+import { realpathSync, readFileSync, statSync } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 
 import type {
@@ -22,10 +16,10 @@ import {
   withFileMutationQueue,
   writeFileAtomically,
 } from "@yukino.js/yukino";
+import { watch, type FSWatcher } from "chokidar";
 
 const exec = promisify(execFile);
 const watchIgnored = new Set([
-  ".git",
   "node_modules",
   "dist",
   "out",
@@ -34,12 +28,13 @@ const watchIgnored = new Set([
   ".turbo",
 ]);
 const maxBytes = 2 * 1024 * 1024;
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const revision = (content: string): string =>
   createHash("sha256").update(content).digest("hex");
 
 export class Workspace {
   private watcher: FSWatcher | null = null;
-  private watchStarted = false;
+  private disposed = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pendingPaths = new Set<string>();
   private fullRefresh = false;
@@ -57,45 +52,57 @@ export class Workspace {
   }
 
   start(): void {
-    if (this.watchStarted) {
+    if (this.watcher || this.disposed) {
       return;
     }
-    this.watchStarted = true;
     try {
-      this.watcher = watch(
-        this.cwd,
-        { recursive: true },
-        (_event, filename) => {
-          if (!filename) {
-            this.queueChange(null);
-            return;
+      const watcher = watch(this.cwd, {
+        ignoreInitial: true,
+        followSymlinks: false,
+        ignored: (file) => {
+          const parts = relative(this.cwd, file).split(sep);
+          if (parts[0] === ".git") {
+            return (
+              parts.length > 1 &&
+              ![
+                "HEAD",
+                "index",
+                "config",
+                "info",
+                "refs",
+                "packed-refs",
+              ].includes(parts[1])
+            );
           }
-          const path = filename.split(sep).join("/");
-          if (
-            path === ".git" ||
-            path === ".git/index" ||
-            path === ".git/HEAD" ||
-            path === ".git/info/exclude" ||
-            path === ".git/config" ||
-            path.startsWith(".git/refs/")
-          ) {
-            this.gitProbe = undefined;
-            this.queueChange();
-            return;
-          }
-          if (path === ".gitignore" || path.endsWith("/.gitignore")) {
-            this.queueChange(null);
-            return;
-          }
-          if (path.split("/").some((part) => watchIgnored.has(part))) {
-            return;
-          }
-          this.queueChange(path);
+          return parts.some(
+            (part) => part === ".git" || watchIgnored.has(part),
+          );
         },
-      );
-      this.watcher.on("error", (error) => {
-        this.onError?.(error);
-        this.onChange(null);
+      });
+      this.watcher = watcher;
+      watcher.on("all", (_event, filename) => {
+        if (this.disposed) {
+          return;
+        }
+        const path = relative(this.cwd, filename).split(sep).join("/");
+        if (
+          !path ||
+          path === ".git" ||
+          path.startsWith(".git/") ||
+          path === ".gitignore" ||
+          path.endsWith("/.gitignore")
+        ) {
+          this.gitProbe = undefined;
+          this.queueChange(null);
+        } else {
+          this.queueChange(path);
+        }
+      });
+      watcher.on("error", (error) => {
+        if (!this.disposed) {
+          this.onError?.(error);
+          this.queueChange(null);
+        }
       });
     } catch (error) {
       this.onError?.(error);
@@ -118,6 +125,9 @@ export class Workspace {
   }
 
   private queueChange(path?: string | null): void {
+    if (this.disposed) {
+      return;
+    }
     if (path === null || this.pendingPaths.size >= 256) {
       this.fullRefresh = true;
       this.pendingPaths.clear();
@@ -139,13 +149,11 @@ export class Workspace {
       throw new Error("Invalid file path");
     }
     const root = await realpath(this.cwd);
+    if (root !== this.cwd) {
+      throw new Error("The project folder changed. Open it again.");
+    }
     const requested = resolve(root, path);
-    const lexical = relative(root, requested);
-    if (
-      lexical === ".." ||
-      lexical.startsWith(`..${sep}`) ||
-      isAbsolute(lexical)
-    ) {
+    if (!isPathWithin(root, requested)) {
       throw new Error("Files must be inside the current project");
     }
     const target = await realpath(requested).catch((error: unknown) => {
@@ -154,8 +162,7 @@ export class Workspace {
       }
       return canonicalPath(requested);
     });
-    const rel = relative(root, target);
-    if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    if (!isPathWithin(root, target)) {
       throw new Error("Files must be inside the current project");
     }
     return target;
@@ -236,10 +243,7 @@ export class Workspace {
       }
       const bytes = readFileSync(target);
       if (!bytes.includes(0)) {
-        this.baselines.set(
-          key,
-          new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-        );
+        this.baselines.set(key, utf8.decode(bytes));
       }
     } catch (error) {
       if (
@@ -249,18 +253,6 @@ export class Workspace {
       ) {
         this.baselines.set(key, "");
       }
-    }
-  }
-
-  async capture(path: string): Promise<void> {
-    const key = this.projectFilePath(path);
-    if (key === undefined || this.baselines.has(key)) {
-      return;
-    }
-    try {
-      this.baselines.set(key, (await this.read(key)).content);
-    } catch {
-      this.baselines.set(key, "");
     }
   }
 
@@ -295,7 +287,7 @@ export class Workspace {
     if (bytes.includes(0)) {
       throw new Error("This file is binary and cannot be opened as text");
     }
-    const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const content = utf8.decode(bytes);
     return {
       path: relative(this.cwd, target).split(sep).join("/"),
       content,
@@ -315,7 +307,7 @@ export class Workspace {
         );
         const { stdout } = await exec(
           "git",
-          ["show", `HEAD:${prefix.trim()}${key}`],
+          ["show", `HEAD:${prefix.trimEnd()}${key}`],
           { cwd: this.cwd, maxBuffer: maxBytes },
         );
         baseline = stdout;
@@ -349,19 +341,22 @@ export class Workspace {
     if (typeof content !== "string" || Buffer.byteLength(content) > maxBytes) {
       throw new Error("File contents exceed 2 MB");
     }
+    if (content.includes("\0") || !content.isWellFormed()) {
+      throw new Error("File contents must be valid UTF-8 text");
+    }
     const target = await this.safePath(path);
     return withFileMutationQueue(target, async () => {
       const current = await this.read(path);
       if (current.deleted) {
         throw new Error("The file was deleted. Open another file.");
       }
-      if (current.revision !== expectedRevision) {
+      if (
+        current.revision !== expectedRevision ||
+        resolve(this.cwd, current.path) !== target
+      ) {
         throw new Error(
           "The file was modified by the agent or another program. Review the disk version before saving.",
         );
-      }
-      if (!this.baselines.has(current.path)) {
-        this.baselines.set(current.path, current.baseline);
       }
       this.beforeWrite?.(target);
       await writeFileAtomically(target, content);
@@ -428,7 +423,9 @@ export class Workspace {
   }
 
   dispose(): void {
-    this.watcher?.close();
+    this.disposed = true;
+    void this.watcher?.close().catch((error: unknown) => this.onError?.(error));
+    this.watcher = null;
     if (this.timer) {
       clearTimeout(this.timer);
     }

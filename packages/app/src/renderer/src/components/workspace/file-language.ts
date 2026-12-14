@@ -1,3 +1,4 @@
+import { folderName } from "@renderer/lib/utils";
 import type { BundledLanguage } from "shiki";
 
 const languagesByFileName = new Map<string, BundledLanguage>([
@@ -55,10 +56,10 @@ export const fileLanguages = [
 ];
 
 export function fileLanguage(path: string): BundledLanguage | undefined {
-  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  const name = folderName(path).toLowerCase();
   const dot = name.lastIndexOf(".");
   return (
     languagesByFileName.get(name) ??
-    languagesByExtension.get(name.slice(dot + 1))
+    (dot < 0 ? undefined : languagesByExtension.get(name.slice(dot + 1)))
   );
 }

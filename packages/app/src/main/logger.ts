@@ -24,6 +24,10 @@ const secretKeys = [
 
 export function redactLogText(text: string): string {
   return text
+    .replace(
+      /(\b(?:authorization|cookie|set-cookie)\s*:\s*)[^\r\n]+/giu,
+      "$1[Redacted]",
+    )
     .replace(/\bBearer\s+[^\s"'<>]+/giu, "Bearer [Redacted]")
     .replace(
       /(["']?\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|authorization)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&}]+)/giu,
@@ -179,6 +183,9 @@ export function createAppLogger({
     close: () =>
       (closing ??= (async () => {
         await cleanup;
+        if (closed) {
+          return;
+        }
         await new Promise<void>((resolve, reject) => {
           destination.once("close", resolve);
           destination.once("error", reject);

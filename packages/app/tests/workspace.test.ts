@@ -52,7 +52,7 @@ void test("blocks traversal and symlinks escaping the workspace", async () =>
     const outside = await mkdtemp(join(tmpdir(), "yukino-outside-"));
     try {
       await writeFile(join(outside, "secret.txt"), "secret");
-      await symlink(outside, join(root, "escape"));
+      await symlink(outside, join(root, "escape"), "junction");
       assert.equal(
         workspace.projectFilePath(join(root, "escape", "secret.txt")),
         undefined,
@@ -97,10 +97,12 @@ void test("marks Git-ignored files and directories from a nested project", async
     await writeFile(join(root, ".gitignore"), "node_modules/\n");
     await writeFile(join(root, ".git", "info", "exclude"), "local.user\n");
     await writeFile(join(project, ".gitignore"), "*.log\n!keep.log\n");
+    const ignoredFile =
+      process.platform === "win32" ? "build output.log" : "build\noutput.log";
     for (const path of [
       "tracked.log",
       "keep.log",
-      "build\noutput.log",
+      ignoredFile,
       "local.user",
       "node_modules/dependency.js",
     ]) {
@@ -118,7 +120,7 @@ void test("marks Git-ignored files and directories from a nested project", async
         ),
         {
           ".gitignore": false,
-          "build\noutput.log": true,
+          [ignoredFile]: true,
           dist: false,
           "keep.log": false,
           "local.user": true,
@@ -142,7 +144,7 @@ void test("marks Git-ignored files and directories from a nested project", async
 void test("keeps pre-edit baseline and emits watcher updates for Agent writes", async () =>
   fixture(async (workspace, root) => {
     await writeFile(join(root, "source.ts"), "before\n");
-    await workspace.capture("source.ts");
+    workspace.captureBeforeEdit("source.ts");
     const update = new Promise<string[]>((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error("watcher timed out"));
@@ -274,4 +276,62 @@ void test("reads deleted file diffs after their parent directories are removed",
       workspace.save(deleted.path, "draft", deleted.revision),
       /deleted/,
     );
+  }));
+
+void test("keeps UTF-8 BOM and CRLF in edits and detects BOM-only conflicts", async () =>
+  fixture(async (workspace, root) => {
+    const file = join(root, "windows.txt");
+    await writeFile(file, "\uFEFFone\r\ntwo\r\n");
+    workspace.captureBeforeEdit(file);
+    const initial = await workspace.read(file);
+    assert.equal(initial.baseline, "\uFEFFone\r\ntwo\r\n");
+    const saved = await workspace.save(
+      file,
+      initial.content.replace("two", "three"),
+      initial.revision,
+    );
+    assert.equal(await readFile(file, "utf8"), "\uFEFFone\r\nthree\r\n");
+    await writeFile(file, "one\r\nthree\r\n");
+    await assert.rejects(
+      workspace.save(file, "stale", saved.revision),
+      /modified by the agent/,
+    );
+  }));
+
+void test("looks up the Git baseline for a workspace starting with whitespace", async () =>
+  fixture(async (_workspace, root) => {
+    const git = (...args: string[]) =>
+      execFileSync("git", args, { cwd: root, stdio: "pipe" });
+    git("init");
+    const project = join(root, " project");
+    await mkdir(project);
+    await writeFile(join(project, "file.txt"), "original");
+    git("add", ".");
+    git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "-m",
+      "initial",
+    );
+    await writeFile(join(project, "file.txt"), "working");
+    const nested = new Workspace(project, () => undefined);
+    try {
+      assert.equal((await nested.read("file.txt")).baseline, "original");
+    } finally {
+      nested.dispose();
+    }
+  }));
+
+void test("refuses text that cannot be reopened without changing the file", async () =>
+  fixture(async (workspace, root) => {
+    const file = join(root, "original.txt");
+    await writeFile(file, "original");
+    const { revision } = await workspace.read(file);
+    for (const value of ["binary\0data", "truncated\ud800"]) {
+      await assert.rejects(workspace.save(file, value, revision), /UTF-8/);
+      assert.equal(await readFile(file, "utf8"), "original");
+    }
   }));

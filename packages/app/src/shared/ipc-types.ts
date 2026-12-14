@@ -22,6 +22,7 @@ import type {
   ToolResultContentBlock,
   UserBashResult,
   PreferencesPatch,
+  Question,
 } from "@yukino.js/yukino";
 
 // Shared, IPC-serializable contract between the main process (yukino bridge)
@@ -40,18 +41,6 @@ export type McpAppOperation =
 export type PermissionResponse = "allow" | "deny" | "allowAlways";
 export type MessageDelivery = "steer" | "followUp";
 
-/** A question posed by the AskUserQuestion tool. */
-export interface AskQuestionOption {
-  label: string;
-  description?: string;
-}
-
-export interface AskQuestion {
-  question: string;
-  options: AskQuestionOption[];
-  multiSelect: boolean;
-}
-
 export interface PermissionRequestPayload {
   id: string;
   toolCallId: string;
@@ -66,7 +55,7 @@ export interface PermissionRequestPayload {
 
 export interface AskRequestPayload {
   id: string;
-  questions: AskQuestion[];
+  questions: Question[];
 }
 
 export interface UsagePayload {
@@ -273,7 +262,7 @@ export interface TerminalSize {
 }
 
 export type TerminalEvent =
-  | { type: "ready" }
+  | { type: "ready"; mode: "pty" | "line" }
   | { type: "output"; text: string }
   | { type: "error"; message: string }
   | { type: "exit"; code: number | null; signal: string | null };

@@ -2,7 +2,7 @@
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual, promisify } from "node:util";
@@ -46,6 +46,8 @@ import type {
 import {
   type AgentSession,
   ConfigError,
+  contentToText,
+  writePrivateFileAtomicallySync,
   createAgentSession,
   RuntimePreferencesSchema,
   recordInput,
@@ -115,8 +117,7 @@ import {
   type WebContents,
 } from "electron";
 import type { Logger } from "pino";
-
-type AskUserQuestion = Question;
+import { z } from "zod";
 
 const DEFAULT_THINKING = DEFAULT_THINKING_LEVEL;
 
@@ -187,17 +188,6 @@ function emit(event: BridgeEvent): void {
   }
 }
 
-/** Project the persisted message content to plain text for the renderer. */
-function contentToText(content: string | Record<string, unknown>[]): string {
-  if (typeof content === "string") {
-    return content;
-  }
-  return content
-    .map((block) => (typeof block.text === "string" ? block.text : ""))
-    .filter(Boolean)
-    .join("\n");
-}
-
 function projectHistory(messages: Message[]): HistoryMessage[] {
   return messages.map((message) => ({
     role: message.role,
@@ -235,9 +225,8 @@ function projectHistory(messages: Message[]): HistoryMessage[] {
 }
 
 /** Persisted workspace location. */
-interface PersistedState {
-  cwd?: string;
-}
+const StateSchema = z.object({ cwd: z.string().min(1).optional() });
+type PersistedState = z.infer<typeof StateSchema>;
 
 class StateStore {
   constructor(private readonly log: Logger) {}
@@ -251,7 +240,7 @@ class StateStore {
       if (!existsSync(this.path)) {
         return {};
       }
-      return JSON.parse(readFileSync(this.path, "utf-8")) as PersistedState;
+      return StateSchema.parse(JSON.parse(readFileSync(this.path, "utf-8")));
     } catch (err) {
       this.log.warn({ err }, "Could not read application state");
       return {};
@@ -260,11 +249,7 @@ class StateStore {
 
   write(patch: PersistedState): void {
     try {
-      const dir = app.getPath("userData");
-      if (!existsSync(dir)) {
-        mkdirSync(dir, { recursive: true });
-      }
-      writeFileSync(
+      writePrivateFileAtomicallySync(
         this.path,
         JSON.stringify({ ...this.read(), ...patch }, null, 2),
       );
@@ -732,22 +717,12 @@ export class YukinoBridge {
 
   /** AskUserQuestion tool callback → renderer dialog → answers. */
   private createAsker(): (
-    questions: AskUserQuestion[],
+    questions: Question[],
     signal?: AbortSignal,
   ) => Promise<Record<string, string>> {
     return (questions, signal) => {
       const id = `ask-${randomUUID()}`;
-      const payload: AskRequestPayload = {
-        id,
-        questions: questions.map((question) => ({
-          question: question.question,
-          multiSelect: question.multiSelect,
-          options: question.options.map((option) => ({
-            label: option.label,
-            ...(option.description ? { description: option.description } : {}),
-          })),
-        })),
-      };
+      const payload: AskRequestPayload = { id, questions };
       emit({ type: "ask_request", data: payload });
       return new Promise<Record<string, string>>((resolve) => {
         const cancel = (): void => {
@@ -2347,7 +2322,14 @@ export class YukinoBridge {
             const question =
               "Paste the authorization callback URL from your browser";
             const answers = await this.createAsker()(
-              [{ question, multiSelect: false, options: [] }],
+              [
+                {
+                  question,
+                  multiSelect: false,
+                  options: [],
+                  allowCustomAnswer: true,
+                },
+              ],
               this.lifetimeController.signal,
             );
             const callback = answers[question]?.trim();
@@ -2394,7 +2376,21 @@ export class YukinoBridge {
       channel: string,
       listener: Parameters<typeof ipcMain.handle>[1],
     ): void => {
-      ipcMain.handle(channel, withIpcLogging(this.log, channel, listener));
+      ipcMain.handle(
+        channel,
+        withIpcLogging(
+          this.log,
+          channel,
+          (event, ...args: unknown[]): unknown => {
+            if (event.senderFrame !== event.sender.mainFrame) {
+              throw new Error(
+                "Only the main window frame can invoke workspace commands.",
+              );
+            }
+            return listener(event, ...args);
+          },
+        ),
+      );
     };
     const workspace = (): Workspace => {
       if (!this.workspace) {

@@ -172,5 +172,6 @@ target
 **/.claude
 
 packages/app/test-results/
-packages/app/playwright-report/
+
 packages/yukino/coverage
+packages/yukino/yukino.js-yukino-*.tgz

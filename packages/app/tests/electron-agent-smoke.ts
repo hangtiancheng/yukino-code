@@ -148,6 +148,7 @@ async function run(): Promise<void> {
       exact: true,
     });
     await expect(approval).toBeVisible({ timeout: 20000 });
+    await expect(approval.getByText(/Custom answer/)).toHaveCount(0);
     await approval.getByRole("button", { name: /^once/ }).click();
     await approval.getByRole("button", { name: "Submit answer" }).click();
     const initialized = await page.evaluate(() => window.electronApi.init());

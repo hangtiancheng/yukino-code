@@ -3,76 +3,13 @@ import {
   spawn,
   type ChildProcessWithoutNullStreams,
 } from "node:child_process";
-import { isAbsolute } from "node:path";
 
+import { terminalCommand } from "@main/terminal-command";
 import type { TerminalEvent, TerminalSize } from "@shared/ipc-types";
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 
 const mac = process.platform === "darwin";
 const terminalDevice = /^\/dev\/(?:ttys[\da-z]+|pts\/\d+)$/u;
-
-const expectProgram = `
-log_user 0
-set stty_init "rows $env(YUKINO_TERM_ROWS) columns $env(YUKINO_TERM_COLS)"
-spawn -noecho $env(YUKINO_TERM_SHELL) -i
-puts $spawn_out(slave,name)
-flush stdout
-set pty [exp_open -leaveopen]
-fconfigure $pty -translation binary -blocking 0 -buffering none
-fconfigure stdin -translation binary -blocking 0
-fconfigure stdout -translation binary -buffering none
-fileevent stdin readable {
-  set data [read stdin 4096]
-  if {[eof stdin] || [catch {puts -nonewline $pty $data}]} { exit }
-}
-fileevent $pty readable {
-  if {[catch {read $pty 4096} data] || [eof $pty]} {
-    set result [wait]
-    exit [lindex $result 3]
-  }
-  puts -nonewline stdout $data
-}
-vwait forever
-`;
-
-function startShell(
-  cwd: string,
-  size: TerminalSize,
-): ChildProcessWithoutNullStreams {
-  if (!mac && process.platform !== "linux") {
-    throw new Error("The integrated terminal is available on macOS and Linux.");
-  }
-
-  const preferredShell = process.env.SHELL;
-  const shell =
-    preferredShell && isAbsolute(preferredShell)
-      ? preferredShell
-      : mac
-        ? "/bin/zsh"
-        : "/bin/sh";
-  const env = {
-    ...process.env,
-    TERM: "xterm-256color",
-    COLORTERM: "truecolor",
-    SHELL: shell,
-    YUKINO_TERM_SHELL: shell,
-    YUKINO_TERM_ROWS: String(size.rows),
-    YUKINO_TERM_COLS: String(size.cols),
-  };
-
-  // Expect can allocate a PTY on macOS when Electron has no controlling terminal.
-  return mac
-    ? spawn("/usr/bin/expect", ["-N", "-n", "-c", expectProgram], { cwd, env })
-    : spawn(
-        "/usr/bin/script",
-        [
-          "-qefc",
-          '/bin/stty rows "$YUKINO_TERM_ROWS" cols "$YUKINO_TERM_COLS"; /usr/bin/tty; export SHELL="$YUKINO_TERM_SHELL"; exec "$SHELL" -i',
-          "/dev/null",
-        ],
-        { cwd, env: { ...env, SHELL: "/bin/sh" } },
-      );
-}
 
 function readSize(value: unknown): TerminalSize | undefined {
   if (
@@ -107,6 +44,7 @@ interface TerminalSession {
   process: ChildProcessWithoutNullStreams;
   size: TerminalSize;
   device?: string;
+  stty?: string;
   resize?: ReturnType<typeof execFile>;
   detach: () => void;
 }
@@ -146,11 +84,11 @@ export class WorkspaceTerminal {
 
   private resize(terminal: TerminalSession, size: TerminalSize): void {
     terminal.size = size;
-    if (!terminal.device || terminal.resize) {
+    if (!terminal.stty || !terminal.device || terminal.resize) {
       return;
     }
     terminal.resize = execFile(
-      "/bin/stty",
+      terminal.stty,
       [
         mac ? "-f" : "-F",
         terminal.device,
@@ -186,7 +124,12 @@ export class WorkspaceTerminal {
           throw new Error("Open a terminal in the current project.");
         }
         this.stop();
-        const child = startShell(current, size);
+        const { command, args, env, stty } = terminalCommand(size);
+        const child = spawn(command, args, {
+          cwd: current,
+          env,
+          windowsHide: true,
+        });
         const stop = (): void => {
           this.stop();
         };
@@ -205,6 +148,7 @@ export class WorkspaceTerminal {
           owner,
           id,
           process: child,
+          stty,
           size,
           detach: () => {
             owner.off("destroyed", stop);
@@ -229,16 +173,21 @@ export class WorkspaceTerminal {
             send({ type: "output", text });
           }
         };
+        if (!stty) {
+          child.once("spawn", () => {
+            send({ type: "ready", mode: "line" });
+          });
+        }
         let initial = "";
         child.stdout.setEncoding("utf8").on("data", (text: string) => {
-          if (!terminal.device) {
+          if (stty && !terminal.device) {
             initial += text;
             const end = initial.indexOf("\n");
             if (end < 0 && initial.length < 256) {
               return;
             }
             const device = initial.slice(0, end).trim();
-            if (!terminalDevice.test(device)) {
+            if (end < 0 || !terminalDevice.test(device)) {
               send({
                 type: "error",
                 message: "Could not initialize the terminal device.",
@@ -250,7 +199,7 @@ export class WorkspaceTerminal {
             if (terminal.size !== size) {
               this.resize(terminal, terminal.size);
             }
-            send({ type: "ready" });
+            send({ type: "ready", mode: "pty" });
             text = initial.slice(end + 1);
             initial = "";
           }
@@ -287,7 +236,8 @@ export class WorkspaceTerminal {
     ipcMain.on("terminal:input", (event, id: unknown, data: unknown) => {
       const terminal = this.matches(event, id);
       if (
-        terminal?.device &&
+        terminal &&
+        (!terminal.stty || terminal.device) &&
         typeof data === "string" &&
         data.length <= 1_048_576 &&
         terminal.process.stdin.writableLength < 1_048_576

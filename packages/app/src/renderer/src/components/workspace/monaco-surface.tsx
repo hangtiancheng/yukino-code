@@ -187,7 +187,7 @@ export default function MonacoSurface({
     });
     code.onDidChangeModelContent(() => {
       if (!syncing.current && surface.current) {
-        const value = code.getValue();
+        const value = surface.current.text.getValue(undefined, true);
         surface.current.value = value;
         latest.current.onChange(latest.current.path, value);
       }

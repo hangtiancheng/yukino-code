@@ -47,6 +47,8 @@ function TerminalSession({
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<Terminal>(null);
   const [status, setStatus] = useState<string | null>("Starting shell…");
+  const [lineMode, setLineMode] = useState(false);
+  const commandInput = useRef<HTMLInputElement>(null);
   const [ended, setEnded] = useState(false);
 
   useEffect(() => {
@@ -92,6 +94,13 @@ function TerminalSession({
           });
           break;
         case "ready":
+          if (event.mode === "line") {
+            terminal.options.convertEol = true;
+            terminal.options.disableStdin = true;
+            setLineMode(true);
+            setStatus("Line mode");
+            return;
+          }
           ready = true;
           setStatus(null);
           if (element.offsetWidth && element.offsetHeight) {
@@ -115,6 +124,18 @@ function TerminalSession({
         window.electronApi.terminalInput(id, text);
       }
     });
+    const input = commandInput.current;
+    const submit = (event: KeyboardEvent): void => {
+      if (!input || event.key !== "Enter" || event.isComposing) {
+        return;
+      }
+      event.preventDefault();
+      const command = input.value;
+      input.value = "";
+      terminal.writeln(command);
+      window.electronApi.terminalInput(id, command + "\n");
+    };
+    input?.addEventListener("keydown", submit);
     const resize = terminal.onResize((size) => {
       if (started) {
         window.electronApi.terminalResize(id, size);
@@ -147,6 +168,7 @@ function TerminalSession({
       disposed = true;
       observer.disconnect();
       unsubscribe();
+      input?.removeEventListener("keydown", submit);
       data.dispose();
       resize.dispose();
       terminal.dispose();
@@ -156,6 +178,12 @@ function TerminalSession({
       }
     };
   }, [cwd]);
+
+  useEffect(() => {
+    if (lineMode) {
+      commandInput.current?.focus();
+    }
+  }, [lineMode]);
 
   useEffect(() => {
     if (host.current && instance.current) {
@@ -196,6 +224,17 @@ function TerminalSession({
       <div className="min-h-0 flex-1 overflow-hidden px-2.5 py-2">
         <div className="h-full w-full" data-terminal-input ref={host} />
       </div>
+      <input
+        ref={commandInput}
+        hidden={!lineMode || ended}
+        disabled={!lineMode || ended}
+        data-terminal-input
+        aria-label="Shell command"
+        placeholder="Enter a command"
+        autoComplete="off"
+        spellCheck={false}
+        className="border-t border-border bg-surface px-3 py-1 font-mono text-xs"
+      />
     </section>
   );
 }
@@ -210,7 +249,7 @@ export default function TerminalPanel({
   const [attempt, setAttempt] = useState(0);
   return (
     <TerminalSession
-      key={attempt}
+      key={JSON.stringify([cwd, attempt])}
       cwd={cwd}
       dark={dark}
       onRestart={() => {

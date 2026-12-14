@@ -5,6 +5,7 @@ import type {
   BridgeEvent,
   InitState,
   SettingsSnapshot,
+  TerminalEvent,
 } from "@shared/ipc-types.ts";
 import type { FileSnapshot } from "@shared/workspace-types.ts";
 
@@ -41,6 +42,8 @@ async function bootstrap(
         (initialTheme === "system" &&
           window.matchMedia("(prefers-color-scheme: dark)").matches),
     };
+    let terminalListener:
+      ((id: string, event: TerminalEvent) => void) | undefined;
     const themeListeners = new Set<(theme: "light" | "dark") => void>();
     const emit = (event: BridgeEvent): void => {
       for (const listener of listeners) {
@@ -120,12 +123,19 @@ async function bootstrap(
       onWindowMode: () => () => undefined,
       onWindowUnloadRequest: () => () => undefined,
       respondToWindowUnload: () => undefined,
-      terminalOpen: async () => undefined,
-      terminalInput: () => undefined,
+      terminalOpen: async (id) =>
+        terminalListener?.(id, { type: "ready", mode: "line" }),
+      terminalInput: (id, data) =>
+        terminalListener?.(id, { type: "output", text: "received: " + data }),
       terminalResize: () => undefined,
       terminalAck: () => undefined,
       terminalClose: () => undefined,
-      onTerminalEvent: () => () => undefined,
+      onTerminalEvent: (listener) => {
+        terminalListener = listener;
+        return () => {
+          terminalListener = undefined;
+        };
+      },
       workspaceInfo: async () => ({ cwd: initial.cwd, isGitRepo }),
       workspaceSelectFiles: async () => ["hello.ts", "notes.txt"],
       reloadResources: async () => undefined,
@@ -1378,6 +1388,7 @@ test("permissions, questions and plan approval keep the Agent event flow intact"
         questions: [
           {
             question: "Choose test scope",
+            allowCustomAnswer: true,
             multiSelect: false,
             options: [{ label: "Full verification" }, { label: "Build only" }],
           },
@@ -1385,15 +1396,14 @@ test("permissions, questions and plan approval keep the Agent event flow intact"
       },
     });
   });
-  await page
-    .getByRole("button", { name: "Full verification", exact: true })
-    .click();
+  await page.getByRole("button", { name: /Custom answer/ }).click();
+  await page.getByPlaceholder("Enter your answer").fill("Integration only");
   await page
     .getByRole("button", { name: "Submit answer", exact: true })
     .click();
   await expect
     .poll(() => page.evaluate(() => window.__answers))
-    .toEqual({ "Choose test scope": "Full verification" });
+    .toEqual({ "Choose test scope": "Integration only" });
   await page.evaluate(() => {
     window.__emit({ type: "run_state", data: { streaming: false } });
     window.__emit({
@@ -1629,6 +1639,21 @@ test("stream batches preserve text around tool boundaries and support reply copy
   await expect(
     page.getByRole("button", { name: "Stop task", exact: true }),
   ).toHaveCount(0);
+});
+
+test("line mode submits complete commands and displays shell output", async ({
+  page,
+}) => {
+  await bootstrap(page);
+  await page.getByRole("button", { name: "Terminal", exact: true }).click();
+  const input = page.getByRole("textbox", { name: "Shell command" });
+  await expect(input).toBeFocused();
+  await input.fill("echo hello");
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  await expect(page.locator(".xterm-rows")).toContainText(
+    "received: echo hello",
+  );
 });
 
 test("terminal height can be resized by pointer and keyboard", async ({

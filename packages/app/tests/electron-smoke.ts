@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { terminalCommand } from "@main/terminal-command.ts";
 import { _electron, expect, type ElectronApplication } from "@playwright/test";
 
 async function run(): Promise<void> {
@@ -284,7 +285,7 @@ async function run(): Promise<void> {
         .first()
         .waitFor({ state: "visible", timeout: 15_000 });
     }
-    if (process.platform === "darwin" || process.platform === "linux") {
+    {
       const closeNavigation = page.getByRole("button", {
         name: "Close session navigation",
       });
@@ -306,56 +307,66 @@ async function run(): Promise<void> {
       });
       const input = terminal.locator(".xterm-helper-textarea");
       const output = terminal.locator(".xterm-rows");
-      await expect(input).toBeFocused();
-      await input.press("Control+b");
-      await expect(
-        page.getByRole("button", { name: "Show sessions" }),
-      ).toBeVisible();
-      const cursor = terminal.locator(".xterm-cursor-bar");
-      await expect(cursor).toBeVisible();
-      await toggle.focus();
-      await expect(cursor).toBeVisible();
-      await input.focus();
-      await page.keyboard.type('test -t 0 && printf "pty_%s\\n" ready; pwd');
-      await page.keyboard.press("Enter");
-      await expect(output).toContainText("pty_ready");
-      await expect(output).toContainText(/[/]project/u);
-      await page.keyboard.type('printf "size_%s\\n" "$(stty size)"');
-      await page.keyboard.press("Enter");
-      await expect(output).toContainText(/size_[1-9]\d* [1-9]\d*/u);
+      if (!terminalCommand({ cols: 80, rows: 24 }).stty) {
+        const line = terminal.getByRole("textbox", { name: "Shell command" });
+        await expect(line).toBeFocused();
+        await line.fill(process.platform === "win32" ? "cd" : "pwd");
+        await line.press("Enter");
+        await expect(output).toContainText(/[\\/]project/u);
+        await toggle.click();
+        await expect(terminal).toHaveCount(0);
+      } else {
+        await expect(input).toBeFocused();
+        await input.press("Control+b");
+        await expect(
+          page.getByRole("button", { name: "Show sessions" }),
+        ).toBeVisible();
+        const cursor = terminal.locator(".xterm-cursor-bar");
+        await expect(cursor).toBeVisible();
+        await toggle.focus();
+        await expect(cursor).toBeVisible();
+        await input.focus();
+        await page.keyboard.type('test -t 0 && printf "pty_%s\\n" ready; pwd');
+        await page.keyboard.press("Enter");
+        await expect(output).toContainText("pty_ready");
+        await expect(output).toContainText(/[/]project/u);
+        await page.keyboard.type('printf "size_%s\\n" "$(stty size)"');
+        await page.keyboard.press("Enter");
+        await expect(output).toContainText(/size_[1-9]\d* [1-9]\d*/u);
 
-      await page.keyboard.type('cd ..; printf "job_%s\\n" running; sleep 30');
-      await page.keyboard.press("Enter");
-      await expect(output).toContainText("job_running");
-      await page.keyboard.press("Control+c");
-      await page.keyboard.type('printf "cwd_%s\\n" "${PWD##*/}"');
-      await page.keyboard.press("Enter");
-      await expect(output).toContainText(`cwd_${fixture.split("/").at(-1)}`);
+        await page.keyboard.type('cd ..; printf "job_%s\\n" running; sleep 30');
+        await page.keyboard.press("Enter");
+        await expect(output).toContainText("job_running");
+        await page.keyboard.press("Control+c");
+        await page.keyboard.type('printf "cwd_%s\\n" "${PWD##*/}"');
+        await page.keyboard.press("Enter");
+        await expect(output).toContainText(`cwd_${fixture.split("/").at(-1)}`);
 
-      await code.click();
-      await expect(terminal).toBeHidden();
-      await code.click();
-      await expect(output).toContainText(`cwd_${fixture.split("/").at(-1)}`);
-      await input.focus();
-      await page.keyboard.type('printf "%s" "$$" > .terminal-shell-pid');
-      await page.keyboard.press("Enter");
-      const pidFile = join(fixture, ".terminal-shell-pid");
-      const shellPid = async (): Promise<number> =>
-        Number(await readFile(pidFile, "utf8").catch(() => ""));
-      await expect.poll(shellPid).toBeGreaterThan(0);
-      const pid = await shellPid();
-      await toggle.click();
-      await expect(terminal).toHaveCount(0);
-      await expect
-        .poll(() => {
-          try {
-            process.kill(pid, 0);
-            return "running";
-          } catch (error) {
-            return (error as NodeJS.ErrnoException).code;
-          }
-        })
-        .toBe("ESRCH");
+        await code.click();
+        await expect(terminal).toBeHidden();
+        await code.click();
+        await expect(output).toContainText(`cwd_${fixture.split("/").at(-1)}`);
+        await input.focus();
+        await page.keyboard.type('printf "%s" "$$" > .terminal-shell-pid');
+        await page.keyboard.press("Enter");
+        const pidFile = join(fixture, ".terminal-shell-pid");
+        const shellPid = async (): Promise<number> =>
+          Number(await readFile(pidFile, "utf8").catch(() => ""));
+        await expect.poll(shellPid).toBeGreaterThan(0);
+        const pid = await shellPid();
+        await toggle.click();
+        await expect(terminal).toHaveCount(0);
+        await expect
+          .poll(() => {
+            try {
+              process.kill(pid, 0);
+              return "running";
+            } catch (error) {
+              return (error as NodeJS.ErrnoException).code;
+            }
+          })
+          .toBe("ESRCH");
+      }
     }
     await page.screenshot({
       path: "test-results/electron-desktop.png",

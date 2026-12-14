@@ -1,7 +1,3 @@
-// Inline AskUserQuestion card: each question's options render as a ToggleGroup
-// (single or multiple select), plus an "Other" free-text field, and answers are
-// submitted back through the bridge.
-
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { Card, CardContent } from "@renderer/components/ui/card";
@@ -14,7 +10,7 @@ import {
 } from "@renderer/components/ui/toggle-group";
 import type { ChatItem } from "@renderer/lib/chat-state";
 import { CircleHelpIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 type AskItem = Extract<ChatItem, { kind: "ask" }>;
 
@@ -25,15 +21,6 @@ interface QuestionDraft {
   otherText: string;
 }
 
-function answerFor(draft: QuestionDraft): string {
-  const chosen = draft.selected.filter((label) => label !== OTHER);
-  const parts: string[] = [...chosen];
-  if (draft.selected.includes(OTHER) && draft.otherText.trim()) {
-    parts.push(draft.otherText.trim());
-  }
-  return parts.join(", ");
-}
-
 export function AskCard({
   item,
   onRespond,
@@ -42,19 +29,30 @@ export function AskCard({
   onRespond: (id: string, answers: Record<string, string>) => void;
 }): React.JSX.Element {
   const [drafts, setDrafts] = useState<QuestionDraft[]>(() =>
-    item.payload.questions.map(() => ({ selected: [], otherText: "" })),
+    item.payload.questions.map(({ options, allowCustomAnswer }) => ({
+      selected: allowCustomAnswer && !options.length ? [OTHER] : [],
+      otherText: "",
+    })),
   );
 
-  const answers = useMemo(() => {
-    const result: Record<string, string> = {};
-    item.payload.questions.forEach((question, index) => {
-      result[question.question] = answerFor(drafts[index]);
-    });
-    return result;
-  }, [item.payload.questions, drafts]);
-
+  const answers = Object.fromEntries(
+    item.payload.questions.map((question, index) => {
+      const draft = drafts[index];
+      const parts = draft.selected
+        .filter((value) => value !== OTHER)
+        .map((value) => question.options[Number(value)].label);
+      if (
+        question.allowCustomAnswer &&
+        draft.selected.includes(OTHER) &&
+        draft.otherText.trim()
+      ) {
+        parts.push(draft.otherText.trim());
+      }
+      return [question.question, parts.join(", ")];
+    }),
+  );
   const complete = item.payload.questions.every(
-    (_, index) => answerFor(drafts[index]).trim() !== "",
+    ({ question }) => answers[question].trim() !== "",
   );
 
   const setSelected = (questionIndex: number, selected: string[]): void => {
@@ -98,7 +96,7 @@ export function AskCard({
           return (
             <div key={question.question} className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
-                <p className="text-sm leading-relaxed font-medium wrap-anywhere">
+                <p className="text-sm leading-relaxed font-medium wrap-anywhere whitespace-pre-line">
                   {question.question}
                 </p>
                 {question.multiSelect ? (
@@ -108,45 +106,51 @@ export function AskCard({
                 ) : null}
               </div>
 
-              <ToggleGroup
-                multiple={question.multiSelect}
-                orientation="vertical"
-                className="w-full"
-                value={draft.selected}
-                onValueChange={(value) => {
-                  setSelected(questionIndex, value);
-                }}
-                disabled={item.answered}
-              >
-                {question.options.map((option) => (
-                  <ToggleGroupItem
-                    key={option.label}
-                    value={option.label}
-                    variant="outline"
-                    className="h-auto min-h-9 w-full min-w-0 justify-start whitespace-normal"
-                  >
-                    <span className="flex min-w-0 flex-col items-start gap-1 py-1.5 text-left wrap-anywhere">
-                      <span className="text-sm font-medium">
-                        {option.label}
-                      </span>
-                      {option.description ? (
-                        <span className="text-xs leading-relaxed text-muted-foreground">
-                          {option.description}
-                        </span>
-                      ) : null}
-                    </span>
-                  </ToggleGroupItem>
-                ))}
-                <ToggleGroupItem
-                  value={OTHER}
-                  variant="outline"
-                  className="w-full justify-start"
+              {question.options.length > 0 && (
+                <ToggleGroup
+                  multiple={question.multiSelect}
+                  orientation="vertical"
+                  className="w-full"
+                  value={draft.selected}
+                  onValueChange={(value) => {
+                    setSelected(questionIndex, value);
+                  }}
+                  disabled={item.answered}
                 >
-                  <span className="text-sm font-medium">Custom answer…</span>
-                </ToggleGroupItem>
-              </ToggleGroup>
+                  {question.options.map((option, index) => (
+                    <ToggleGroupItem
+                      key={option.label}
+                      value={String(index)}
+                      variant="outline"
+                      className="h-auto min-h-9 w-full min-w-0 justify-start whitespace-normal"
+                    >
+                      <span className="flex min-w-0 flex-col items-start gap-1 py-1.5 text-left wrap-anywhere">
+                        <span className="text-sm font-medium">
+                          {option.label}
+                        </span>
+                        {option.description ? (
+                          <span className="text-xs leading-relaxed text-muted-foreground">
+                            {option.description}
+                          </span>
+                        ) : null}
+                      </span>
+                    </ToggleGroupItem>
+                  ))}
+                  {question.allowCustomAnswer && (
+                    <ToggleGroupItem
+                      value={OTHER}
+                      variant="outline"
+                      className="w-full justify-start"
+                    >
+                      <span className="text-sm font-medium">
+                        Custom answer…
+                      </span>
+                    </ToggleGroupItem>
+                  )}
+                </ToggleGroup>
+              )}
 
-              {draft.selected.includes(OTHER) ? (
+              {question.allowCustomAnswer && draft.selected.includes(OTHER) ? (
                 <div className="flex flex-col gap-1.5">
                   <Label
                     htmlFor={`${item.id}-${questionIndex}-other`}
