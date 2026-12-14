@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
@@ -208,6 +208,7 @@ describe("remote execution boundaries", () => {
       addr: "127.0.0.1:0",
       enableCoordinatorMode: false,
       sandboxConfig,
+      invocationOptions: { cwd: homedir() },
       agentFactory,
     });
     const runPromise = server.run();
@@ -256,6 +257,7 @@ describe("remote execution boundaries", () => {
       ],
       addr: ":18888",
       enableCoordinatorMode: false,
+      invocationOptions: { cwd: homedir() },
       agentFactory,
     });
 
@@ -292,6 +294,7 @@ describe("remote execution boundaries", () => {
       defaultProvider: 1,
       addr: ":18888",
       enableCoordinatorMode: false,
+      invocationOptions: { cwd: homedir() },
       agentFactory,
     });
 

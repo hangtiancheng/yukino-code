@@ -1,12 +1,9 @@
-import { resolve, sep } from "node:path";
+import { resolve } from "node:path";
+
+import { isPathWithin } from "@/utils/paths.js";
 
 export function containsPath(base: string, target: string): boolean {
-  const resolvedBase = resolve(base);
-  const resolvedTarget = resolve(resolvedBase, target);
-  if (resolvedTarget === resolvedBase) {
-    return true;
-  }
-  return resolvedTarget.startsWith(resolvedBase + sep);
+  return isPathWithin(base, resolve(base, target));
 }
 
 export function sanitizeWorkflowName(name: string): string | null {

@@ -195,6 +195,7 @@ describe("remote terminal-UI parity", () => {
       return handle;
     });
     const server = new RemoteServer({
+      invocationOptions: { cwd },
       providers: [provider],
       addr: ":18888",
       mcpServers,
@@ -1258,6 +1259,7 @@ describe("remote terminal-UI parity", () => {
         createAgentRuntime({ ...options, cwd }),
     );
     const server = new RemoteServer({
+      invocationOptions: { cwd },
       providers: [],
       addr: "127.0.0.1:0",
       agentFactory,

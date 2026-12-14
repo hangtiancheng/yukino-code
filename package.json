@@ -33,7 +33,7 @@
   },
   "author": "https://github.com/hangtiancheng",
   "license": "MIT",
-  "packageManager": "pnpm@12.10.1",
+  "packageManager": "pnpm@12.29.0",
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5"

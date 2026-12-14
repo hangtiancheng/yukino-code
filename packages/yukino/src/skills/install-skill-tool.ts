@@ -54,6 +54,7 @@ async function readSkillResponse(
     Number.isFinite(contentLength) &&
     contentLength > MAX_SKILL_DOWNLOAD_BYTES
   ) {
+    await response.body?.cancel();
     throw new Error(SKILL_DOWNLOAD_TOO_LARGE_ERROR);
   }
   if (!response.body) {
@@ -78,11 +79,13 @@ async function readSkillResponse(
       }
       totalBytes += result.value.byteLength;
       if (totalBytes > MAX_SKILL_DOWNLOAD_BYTES) {
-        await reader.cancel();
         throw new Error(SKILL_DOWNLOAD_TOO_LARGE_ERROR);
       }
       chunks.push(result.value);
     }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
   } finally {
     reader.releaseLock();
   }
@@ -154,6 +157,7 @@ export class InstallSkillTool implements Tool {
             this.network,
           );
           if (!resp.ok) {
+            await resp.body?.cancel();
             return {
               output: `Error: fetch failed (${String(resp.status)})`,
               isError: true,

@@ -3,6 +3,7 @@ import {
   closeSync,
   existsSync,
   lstatSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -37,6 +38,7 @@ import {
   readPrivateFileSync,
   writePrivateFile,
   writePrivateFileSync,
+  writePrivateFileAtomicallySync,
 } from "@/storage/private.js";
 import { TeamManager } from "@/teams/index.js";
 import { persistLargeResult, spillDir } from "@/tool-result/index.js";
@@ -59,6 +61,25 @@ const mode = (path: string) => statSync(path).mode & 0o777;
 describe.skipIf(process.platform === "win32")(
   "private state permissions on POSIX",
   () => {
+    it("rejects multiply linked state before changing permissions or contents", async () => {
+      const original = join(directory, "original");
+      const alias = join(directory, "alias");
+      writeFileSync(original, "keep", { mode: 0o644 });
+      linkSync(original, alias);
+      expect(() => readPrivateFileSync(alias)).toThrow("single link");
+      expect(() => {
+        writePrivateFileSync(alias, "changed");
+      }).toThrow("single link");
+      expect(() => {
+        writePrivateFileAtomicallySync(alias, "changed");
+      }).toThrow("single link");
+      await expect(writePrivateFile(alias, "changed")).rejects.toThrow(
+        "single link",
+      );
+      expect(mode(original)).toBe(0o644);
+      expect(readFileSync(original, "utf8")).toBe("keep");
+    });
+
     it("protects new, existing, appended and atomically replaced files without changing HOME", async () => {
       const root = getYukinoDir();
       const home = dirname(root);

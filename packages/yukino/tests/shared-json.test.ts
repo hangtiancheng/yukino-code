@@ -25,3 +25,9 @@ it("extracts complete JSON with quoted braces and fences, rejecting truncated JS
   expect(extractJsonOutput('First {"id":1} then {"id":2}')).toEqual({ id: 2 });
   expect(() => extractJsonOutput('Result: {"selected":[')).toThrow();
 });
+
+it("keeps the last JSON value in response order, including fenced scalars", () => {
+  expect(extractJsonOutput("Example {}\n```json\nfalse\n```")).toBe(false);
+  expect(extractJsonOutput('```json\n"literal []"\n```')).toBe("literal []");
+  expect(extractJsonOutput("```json\nnull\n```\nFinal [2]")).toEqual([2]);
+});

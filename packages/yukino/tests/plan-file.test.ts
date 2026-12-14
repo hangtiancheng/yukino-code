@@ -23,6 +23,13 @@ describe("plan-file", () => {
     );
   });
 
+  it("ignores an existing path outside plan storage for both reads and writes", () => {
+    const owner = { planFilePath: import.meta.filename };
+    expect(planExists(owner)).toBe(false);
+    expect(loadPlan(owner)).toBeNull();
+    expect(getOrCreatePlanPath(owner)).not.toBe(import.meta.filename);
+  });
+
   it("creates, saves, loads, and resets a plan", () => {
     const owner = { planFilePath: "" };
 

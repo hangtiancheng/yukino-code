@@ -75,22 +75,20 @@ export function canonicalPath(path: string, links = 0): string {
 }
 
 export function isPathWithin(root: string, path: string): boolean {
+  return relativePathWithin(root, path) !== undefined;
+}
+
+export function relativePathWithin(
+  root: string,
+  path: string,
+): string | undefined {
   const child = relative(root, path);
-  return (
-    child === "" ||
-    (child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child))
-  );
+  return child === ".." || child.startsWith(`..${sep}`) || isAbsolute(child)
+    ? undefined
+    : child;
 }
 
 export function compactPath(path: string): string {
-  const home = homedir();
-  const homeRelative = relative(home, path);
-  if (homeRelative === "") {
-    return "~";
-  }
-  return !homeRelative.startsWith(`..${sep}`) &&
-    homeRelative !== ".." &&
-    !isAbsolute(homeRelative)
-    ? join("~", homeRelative)
-    : path;
+  const child = relativePathWithin(homedir(), path);
+  return child === undefined ? path : join("~", child);
 }

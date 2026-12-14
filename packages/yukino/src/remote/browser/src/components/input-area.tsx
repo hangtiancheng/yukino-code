@@ -26,6 +26,7 @@ import type {
   ImageResultPayload,
   SlashCommand,
 } from "#/types.js";
+import { formatAtMention } from "@/conversation/mention.js";
 
 interface InputAreaProps {
   connection: ConnectionStatus;
@@ -186,7 +187,7 @@ export function InputArea({
         return;
       }
       const tokenStart = currentCaret - query.length - 1;
-      const insertion = match.includes(" ") ? `'@${match}'` : `@${match}`;
+      const insertion = formatAtMention(match);
       const next =
         value.slice(0, tokenStart) + insertion + value.slice(currentCaret);
       setValue(next);

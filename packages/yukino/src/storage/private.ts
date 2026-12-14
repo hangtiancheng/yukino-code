@@ -125,7 +125,7 @@ export function openPrivateFileSync(
   );
   try {
     const stat = fstatSync(fd);
-    if (!stat.isFile()) {
+    if (!stat.isFile() || stat.nlink !== 1) {
       throw new Error(PRIVATE_STATE_NOT_FILE_ERROR);
     }
     if (
@@ -202,7 +202,8 @@ export async function writePrivateFile(
     PRIVATE_FILE_MODE,
   );
   try {
-    if (!(await file.stat()).isFile()) {
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.nlink !== 1) {
       throw new Error(PRIVATE_STATE_NOT_FILE_ERROR);
     }
     if (process.platform !== "win32") {

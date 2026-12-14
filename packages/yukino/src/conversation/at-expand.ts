@@ -12,6 +12,7 @@ import {
 import { MAX_IMAGES_PER_MESSAGE } from "@/images/constants.js";
 import { isImagePath, loadImageAttachment } from "@/images/index.js";
 import { createChildLogger } from "@/logger/index.js";
+import { escapeXml } from "@/utils/xml.js";
 
 const log = createChildLogger({ module: "at-expand" });
 
@@ -37,7 +38,7 @@ function sliceLines(
   lineStart: number,
   lineEnd: number,
 ): string {
-  const all = content.split("\n");
+  const all = content.split(/\r?\n/u);
   const from = Math.max(1, lineStart);
   const to = Math.min(all.length, Math.max(lineEnd, from));
   return all.slice(from - 1, to).join("\n");
@@ -74,6 +75,32 @@ function appendWithinLimit(
   return { appendix: appendix + block, appended: true };
 }
 
+function appendTextFile(
+  appendix: string,
+  file: string,
+  size: number,
+  { path, lineStart, lineEnd }: ReturnType<typeof parseRef>,
+): string {
+  if (
+    size > (lineStart === undefined ? MAX_INLINE_BYTES : MAX_RANGE_FILE_BYTES)
+  ) {
+    return appendix;
+  }
+  let content = readFileSync(file, "utf8");
+  let range = "";
+  if (lineStart !== undefined && lineEnd !== undefined) {
+    content = sliceLines(content, lineStart, lineEnd);
+    range = ` lines="${String(lineStart)}-${String(lineEnd)}"`;
+  }
+  if (Buffer.byteLength(content) > MAX_INLINE_BYTES) {
+    return appendix;
+  }
+  return appendWithinLimit(
+    appendix,
+    `\n\n<file path="${escapeXml(path)}"${range}>\n${content}\n</file>`,
+  ).appendix;
+}
+
 // Expand @path references in a user message by inlining the referenced files'
 // contents (resolved relative to cwd), or just the selected line range when
 // the ref carries an #L suffix. Tokens that don't resolve to a small readable
@@ -91,33 +118,15 @@ export function expandAtRefs(text: string, cwd: string): string {
       continue;
     }
     seen.add(ref);
-    const { path: refPath, lineStart, lineEnd } = parseRef(ref);
+    const parsed = parseRef(ref);
+    const refPath = parsed.path;
     const p = isAbsolute(refPath) ? refPath : join(cwd, refPath);
     try {
       const st = statSync(p);
       if (!st.isFile()) {
         continue;
       }
-      if (lineStart !== undefined && lineEnd !== undefined) {
-        if (st.size <= MAX_RANGE_FILE_BYTES) {
-          const snippet = sliceLines(
-            readFileSync(p, "utf-8"),
-            lineStart,
-            lineEnd,
-          );
-          if (snippet.length <= MAX_INLINE_BYTES) {
-            appendix = appendWithinLimit(
-              appendix,
-              `\n\n<file path="${refPath}" lines="${String(lineStart)}-${String(lineEnd)}">\n${snippet}\n</file>`,
-            ).appendix;
-          }
-        }
-      } else if (st.size <= MAX_INLINE_BYTES) {
-        appendix = appendWithinLimit(
-          appendix,
-          `\n\n<file path="${ref}">\n${readFileSync(p, "utf-8")}\n</file>`,
-        ).appendix;
-      }
+      appendix = appendTextFile(appendix, p, st.size, parsed);
     } catch (err) {
       log.error({ err }, "@-mention expansion failed");
       // not a readable file → leave the @token as literal text
@@ -151,7 +160,8 @@ export async function expandAtRefsWithImages(
       continue;
     }
     seen.add(ref);
-    const { path: refPath, lineStart, lineEnd } = parseRef(ref);
+    const parsed = parseRef(ref);
+    const refPath = parsed.path;
     const p = isAbsolute(refPath) ? refPath : join(cwd, refPath);
     try {
       const st = statSync(p);
@@ -184,7 +194,7 @@ export async function expandAtRefsWithImages(
           };
           const next = appendWithinLimit(
             appendix,
-            `\n\n<image type="base64" media_type="${attachment.mediaType}" path="${refPath}" />`,
+            `\n\n<image type="base64" media_type="${attachment.mediaType}" path="${escapeXml(refPath)}" />`,
           );
           if (next.appended) {
             appendix = next.appendix;
@@ -193,25 +203,8 @@ export async function expandAtRefsWithImages(
         } catch (err) {
           log.error({ err: err }, "@-mention expansion failed");
         }
-      } else if (lineStart !== undefined && lineEnd !== undefined) {
-        if (st.size <= MAX_RANGE_FILE_BYTES) {
-          const snippet = sliceLines(
-            readFileSync(p, "utf-8"),
-            lineStart,
-            lineEnd,
-          );
-          if (snippet.length <= MAX_INLINE_BYTES) {
-            appendix = appendWithinLimit(
-              appendix,
-              `\n\n<file path="${refPath}" lines="${String(lineStart)}-${String(lineEnd)}">\n${snippet}\n</file>`,
-            ).appendix;
-          }
-        }
-      } else if (st.size <= MAX_INLINE_BYTES) {
-        appendix = appendWithinLimit(
-          appendix,
-          `\n\n<file path="${ref}">\n${readFileSync(p, "utf-8")}\n</file>`,
-        ).appendix;
+      } else {
+        appendix = appendTextFile(appendix, p, st.size, parsed);
       }
     } catch (err) {
       log.error({ err }, "@-mention expansion failed");

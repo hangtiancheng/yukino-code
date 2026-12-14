@@ -386,6 +386,25 @@ describe("skill download cancellation", () => {
     expect(existsSync(join(cwd, ".agents"))).toBe(false);
   });
 
+  it.each([404, 200])(
+    "cancels rejected download bodies (HTTP %i)",
+    async (status) => {
+      const { tool } = localInstaller();
+      const cancel = vi.fn();
+      const response = new Response(new ReadableStream({ cancel }), {
+        status,
+        headers: { "content-length": "2000000" },
+      });
+      vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(response));
+      const result = await tool.execute(
+        { cwd },
+        { source: "https://example.test/SKILL.md" },
+      );
+      expect(result.output).toContain(status === 404 ? "404" : "1 MiB");
+      expect(cancel).toHaveBeenCalledOnce();
+    },
+  );
+
   it("rejects streamed downloads larger than 1 MiB", async () => {
     const { tool, onInstalled } = localInstaller();
     vi.stubGlobal(

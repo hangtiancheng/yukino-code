@@ -1,4 +1,4 @@
-import { join, resolve, sep } from "node:path";
+import { join } from "node:path";
 
 import type { ToolResultBlock } from "@/conversation/index.js";
 import { createChildLogger } from "@/logger/index.js";
@@ -16,7 +16,7 @@ import {
 } from "@/tool-result/constants.js";
 import { buildSpillPreview } from "@/tool-result/prompts.js";
 import { isObject } from "@/utils/index.js";
-import { resolveToolPath } from "@/utils/paths.js";
+import { isPathWithin, resolveToolPath } from "@/utils/paths.js";
 
 const log = createChildLogger({ module: "tool-result" });
 
@@ -112,8 +112,7 @@ export function isSpillReadback(
   // process.cwd() differs — and match on a path-segment boundary so a
   // sibling directory like "<spillDir>-extra" never counts as the spill dir.
   const target = resolveToolPath(cwd, raw);
-  const spill = resolve(spillDir(sessionId));
-  return target === spill || target.startsWith(spill + sep);
+  return isPathWithin(spillDir(sessionId), target);
 }
 /**
  * applyBudget runs the aggregate budget before a turn's tool results enter

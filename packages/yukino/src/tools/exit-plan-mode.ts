@@ -67,7 +67,7 @@ export class ExitPlanModeTool implements Tool {
     }
 
     const plan = loadPlan(ctx.permissionChecker);
-    if (!planExists(ctx.permissionChecker) || !plan?.trim()) {
+    if (!plan?.trim()) {
       return Promise.resolve({
         output: NO_PLAN_FILE_ERROR,
         isError: true,

@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { execa } from "execa";
@@ -12,6 +12,7 @@ import {
   PACKAGE_NAME,
   UNMANAGED_INSTALLATION_ERROR,
 } from "@/update/constants.js";
+import { relativePathWithin } from "@/utils/paths.js";
 
 type PackageManager = "npm" | "yarn" | "pnpm";
 export interface UpdateCommand {
@@ -68,12 +69,8 @@ function getPackageDirectory(): string {
 
 function isInside(directory: string, root: string): boolean {
   try {
-    const child = relative(realpathSync(root), realpathSync(directory));
-    return (
-      child !== "" &&
-      child !== ".." &&
-      !child.startsWith(`..${sep}`) &&
-      !isAbsolute(child)
+    return Boolean(
+      relativePathWithin(realpathSync(root), realpathSync(directory)),
     );
   } catch {
     return false;

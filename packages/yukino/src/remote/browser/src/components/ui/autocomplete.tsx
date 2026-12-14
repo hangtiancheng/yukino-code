@@ -1,7 +1,6 @@
 import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete";
+import { cn } from "cn";
 import type { ComponentProps } from "react";
-
-import { cn } from "#/lib/utils.js";
 
 const Autocomplete = AutocompletePrimitive.Root;
 const AutocompleteInput = AutocompletePrimitive.Input;

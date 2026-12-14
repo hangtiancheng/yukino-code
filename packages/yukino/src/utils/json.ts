@@ -13,11 +13,17 @@ export function extractJsonOutput(text: string): unknown {
   } catch {
     /* Look for JSON in the final response. */
   }
-  const candidates: string[] = [];
+  let output: unknown;
+  let offset = 0;
   for (const match of text.matchAll(/```[\w-]*\s*\n([\s\S]*?)\n?```/gu)) {
-    candidates.push(match[1]);
+    try {
+      output = JSON.parse(match[1]);
+      offset = match.index + match[0].length;
+    } catch {
+      continue;
+    }
   }
-  for (let start = 0; start < text.length; start++) {
+  for (let start = offset; start < text.length; start++) {
     if (text[start] !== "{" && text[start] !== "[") {
       continue;
     }
@@ -42,20 +48,19 @@ export function extractJsonOutput(text: string): unknown {
           break;
         }
         if (stack.length === 0) {
-          candidates.push(text.slice(start, end + 1));
+          try {
+            output = JSON.parse(text.slice(start, end + 1));
+          } catch {
+            // Keep the previous valid result.
+          }
           start = end;
           break;
         }
       }
     }
   }
-  for (const candidate of candidates.reverse()) {
-    try {
-      const value: unknown = JSON.parse(candidate);
-      return value;
-    } catch {
-      continue;
-    }
+  if (output !== undefined) {
+    return output;
   }
   throw new Error("No valid JSON output");
 }

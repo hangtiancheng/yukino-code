@@ -1,10 +1,10 @@
 import { readFileSync, existsSync } from "node:fs";
-import { join, resolve, relative } from "node:path";
+import { join, resolve } from "node:path";
 
 import { createChildLogger } from "@/logger/index.js";
 import { AGENTS_FILE_NAMES } from "@/memory/constants.js";
 import { yukinoPath } from "@/storage/index.js";
-import { projectAncestorDirs } from "@/utils/paths.js";
+import { relativePathWithin, projectAncestorDirs } from "@/utils/paths.js";
 const log = createChildLogger({ module: "memory" });
 
 export interface InstructionSource {
@@ -31,10 +31,7 @@ export function loadInstructions(cwd: string): string {
     // Prefer relative paths as labels for better readability
     let label = s.path;
     try {
-      const rel = relative(cwd, s.path);
-      if (!rel.startsWith("..")) {
-        label = rel;
-      }
+      label = relativePathWithin(cwd, s.path) ?? s.path;
     } catch (err) {
       log.error({ err }, "memory operation failed");
       // Fallback to absolute path

@@ -9,7 +9,7 @@ import {
   readSync,
   realpathSync,
 } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 
 import { version } from "@/bootstrap/version.js";
 import {
@@ -91,6 +91,7 @@ import {
   SPILL_DIR_NAME,
   SPILL_FILE_EXTENSION,
 } from "@/tool-result/constants.js";
+import { relativePathWithin } from "@/utils/paths.js";
 
 export interface SessionExportOptions {
   scope: "active" | "tree";
@@ -177,18 +178,13 @@ function redactSessionMessage(message: SessionMessage): SessionMessage {
 function ownedSpill(path: string, directory: string): Buffer {
   const absolute = resolve(path);
   const root = resolve(directory);
-  const rel = relative(root, absolute);
-  if (
-    !rel ||
-    rel === ".." ||
-    rel.startsWith(`..${sep}`) ||
-    resolve(root, rel) !== absolute
-  ) {
+  const rel = relativePathWithin(root, absolute);
+  if (!rel || resolve(root, rel) !== absolute) {
     throw new Error("Export refuses an artifact outside its session owner.");
   }
   let current = absolute;
   while (current !== root) {
-    if (lstatSync(current).isSymbolicLink()) {
+    if (current === dirname(current) || lstatSync(current).isSymbolicLink()) {
       throw new Error("Export refuses symlink artifacts.");
     }
     current = dirname(current);
@@ -198,8 +194,7 @@ function ownedSpill(path: string, directory: string): Buffer {
   while (current !== storage) {
     if (
       current === dirname(current) ||
-      !relative(storage, current) ||
-      relative(storage, current).startsWith("..") ||
+      !relativePathWithin(storage, current) ||
       lstatSync(current).isSymbolicLink()
     ) {
       throw new Error(UNSAFE_ARTIFACT_LINK);

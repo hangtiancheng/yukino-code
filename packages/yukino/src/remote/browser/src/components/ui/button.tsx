@@ -1,5 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { type VariantProps } from "class-variance-authority";
+import { cn } from "cn";
 
 import { buttonVariants } from "#/components/ui/constants.js";
 import {
@@ -7,7 +8,6 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "#/components/ui/tooltip.js";
-import { cn } from "#/lib/utils.js";
 
 function Button({
   className,

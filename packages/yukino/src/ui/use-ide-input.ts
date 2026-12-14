@@ -1,7 +1,7 @@
-import { relative } from "node:path";
-
 import { useEffect, useRef } from "react";
 
+import { formatAtMention } from "@/conversation/mention.js";
+import { relativePathWithin } from "@/utils/paths.js";
 import { connectToIde, type IdeConnection } from "@/vscode/ide-client.js";
 
 export function useIdeInput(cwd: string) {
@@ -16,16 +16,15 @@ export function useIdeInput(cwd: string) {
       cwd: cwd,
       signal: controller.signal,
       onAtMentioned: ({ filePath, lineStart, lineEnd }) => {
-        const rel = relative(cwd, filePath);
-        const shown = rel && !rel.startsWith("..") ? rel : filePath;
-        let mention = `@${shown}`;
+        const shown = relativePathWithin(cwd, filePath) || filePath;
+        let range = "";
         if (lineStart !== undefined) {
-          mention += `#L${String(lineStart)}`;
+          range += `#L${String(lineStart)}`;
           if (lineEnd !== undefined && lineEnd !== lineStart) {
-            mention += `-${String(lineEnd)}`;
+            range += `-${String(lineEnd)}`;
           }
         }
-        insertInputTextRef.current?.(mention + " ");
+        insertInputTextRef.current?.(formatAtMention(shown, range) + " ");
       },
     }).then((connected) => {
       if (!connected) {

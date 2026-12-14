@@ -14,6 +14,7 @@ import {
   expandAtRefs,
   expandAtRefsWithImages,
 } from "@/conversation/at-expand.js";
+import { formatAtMention } from "@/conversation/mention.js";
 import { collapseImage, expandPastes } from "@/ui/input-paste.js";
 import { strArg } from "@/utils/index.js";
 import { isRecord } from "@/utils/record.js";
@@ -66,6 +67,26 @@ describe("@file mention expansion", () => {
     expect(expandAtRefs("read @笔记.md，继续", cwd)).toContain("unicode file");
     expect(expandAtRefs('read @"notes; v2.md"', cwd)).toContain("quoted file");
   });
+  it("round trips file completions with punctuation, spaces and CRLF ranges", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "yukino-at-"));
+    const name = "Bob's notes (v2) & more.md";
+    writeFileSync(join(cwd, name), "one\r\ntwo\r\nthree\r\nfour");
+    const mention = formatAtMention(name, "#L2-3");
+    for (const expand of [expandAtRefs, expandAtRefsWithImages]) {
+      const result = await expand(mention, cwd);
+      expect(result).toContain('path="Bob&apos;s notes (v2) &amp; more.md"');
+      expect(result).toContain(">\ntwo\nthree\n</file>");
+    }
+  });
+
+  it("limits ranged mentions by UTF-8 bytes", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "yukino-at-"));
+    writeFileSync(join(cwd, "notes.md"), "字".repeat(40000));
+    const mention = "@notes.md#L1";
+    expect(expandAtRefs(mention, cwd)).toBe(mention);
+    expect(await expandAtRefsWithImages(mention, cwd)).toBe(mention);
+  });
+
   it("inline a referenced file's contents", () => {
     const cwd = mkdtempSync(join(tmpdir(), "yukino-at-"));
     writeFileSync(join(cwd, "notes.md"), "hello from notes");

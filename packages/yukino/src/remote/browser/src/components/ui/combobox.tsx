@@ -1,4 +1,5 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react";
+import { cn } from "cn";
 import { ChevronDownIcon, XIcon, CheckIcon } from "lucide-react";
 import type * as React from "react";
 
@@ -9,7 +10,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "#/components/ui/input-group.js";
-import { cn } from "#/lib/utils.js";
 
 const Combobox = ComboboxPrimitive.Root;
 

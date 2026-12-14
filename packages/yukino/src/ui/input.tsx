@@ -9,6 +9,7 @@ import type { Command } from "@/commands/commands.js";
 import type { CommandUsageTracker } from "@/commands/usage-tracker.js";
 import { THINKING_LEVELS } from "@/config/constants.js";
 import { type ThinkingLevel } from "@/config/provider-config.js";
+import { formatAtMention } from "@/conversation/mention.js";
 import { parseUserBashCommand } from "@/conversation/user-bash.js";
 import { saveClipboardImage } from "@/images/clipboard.js";
 import { createChildLogger } from "@/logger/index.js";
@@ -426,7 +427,7 @@ export function InputBox(props: InputBoxProps) {
     const line = lines[cursorLine] ?? "";
     const before = line
       .slice(0, cursorCol)
-      .replace(/@([^\s]*)$/, () => `@${path}`);
+      .replace(/@([^\s]*)$/, () => formatAtMention(path));
     const after = line.slice(cursorCol).replace(/^\S*/, "");
     const separator = after.startsWith(" ") ? "" : " ";
     const newLine = before + separator + after;

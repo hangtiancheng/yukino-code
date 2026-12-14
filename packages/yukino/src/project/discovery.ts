@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { constants, lstatSync } from "node:fs";
 import { open, readdir, realpath } from "node:fs/promises";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
 
 import { z } from "zod";
 
@@ -30,7 +30,11 @@ import type {
   ProjectDiscovery,
   ProjectManifestEntry,
 } from "@/project/types.js";
-import { canonicalPath, projectAncestorDirs } from "@/utils/paths.js";
+import {
+  canonicalPath,
+  projectAncestorDirs,
+  relativePathWithin,
+} from "@/utils/paths.js";
 
 const McpFileSchema = z.strictObject({
   mcpServers: z
@@ -54,12 +58,8 @@ export function projectResourcePath(
   path: string,
 ): string {
   const absolute = resolve(base, path);
-  const rel = relative(cwd, absolute);
-  if (
-    rel === ".." ||
-    rel.startsWith(`..${sep}`) ||
-    resolve(cwd, rel) !== absolute
-  ) {
+  const rel = relativePathWithin(cwd, absolute);
+  if (rel === undefined || resolve(cwd, rel) !== absolute) {
     throw new ConfigError(UNSAFE_PROJECT_PATH_ERROR);
   }
   let current = cwd;

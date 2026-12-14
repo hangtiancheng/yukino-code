@@ -6,11 +6,12 @@
 
 import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 
 import { z } from "zod";
 
 import { createChildLogger } from "@/logger/index.js";
+import { isPathWithin } from "@/utils/paths.js";
 import {
   CLAUDE_CODE_SSE_PORT_ENV_VAR,
   CLAUDE_CONFIG_DIR_ENV_VAR,
@@ -56,9 +57,7 @@ function cwdInWorkspace(cwd: string, workspaceFolders: string[]): boolean {
       return false;
     }
     const resolved = resolve(folder).normalize("NFC");
-    return (
-      normalizedCwd === resolved || normalizedCwd.startsWith(resolved + sep)
-    );
+    return isPathWithin(resolved, normalizedCwd);
   });
 }
 
@@ -66,8 +65,13 @@ async function readLockfile(
   dir: string,
   filename: string,
 ): Promise<DetectedIde | null> {
-  const port = parseInt(filename.replace(LOCKFILE_EXTENSION, ""), 10);
-  if (Number.isNaN(port)) {
+  const port = Number(filename.slice(0, -LOCKFILE_EXTENSION.length));
+  if (
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535 ||
+    filename !== String(port) + LOCKFILE_EXTENSION
+  ) {
     return null;
   }
   try {
@@ -126,7 +130,7 @@ export async function detectIde(cwd: string): Promise<DetectedIde | null> {
   );
 
   const envPort = process.env[CLAUDE_CODE_SSE_PORT_ENV_VAR]
-    ? parseInt(process.env[CLAUDE_CODE_SSE_PORT_ENV_VAR], 10)
+    ? Number(process.env[CLAUDE_CODE_SSE_PORT_ENV_VAR])
     : null;
   if (envPort !== null) {
     const byPort = lockfiles.find((l) => l.port === envPort);

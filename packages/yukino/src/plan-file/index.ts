@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
 
 import { createChildLogger } from "@/logger/index.js";
 import {
@@ -13,6 +13,7 @@ import {
   writePrivateFileSync as writeFileSync,
   mkdirPrivateSync as mkdirSync,
 } from "@/storage/private.js";
+import { relativePathWithin } from "@/utils/paths.js";
 import { generateSlug } from "@/utils/slug";
 
 export * from "@/plan-file/constants.js";
@@ -23,26 +24,24 @@ export interface PlanOwner {
   planFilePath?: string;
 }
 
-function isPlanInStorage(planPath: string): boolean {
-  const plansDir = yukinoPath(PLANS_DIR_NAME);
-  // relative() is separator-agnostic: on Windows resolve() produces "\"
-  // paths, so a hardcoded "/" join would never match.
-  const rel = relative(plansDir, resolve(planPath));
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+function existingPlanPath(owner: PlanOwner): string | null {
+  const path = owner.planFilePath;
+  if (!path) {
+    return null;
+  }
+  if (!relativePathWithin(yukinoPath(PLANS_DIR_NAME), path)) {
+    log.warn({ planPath: path }, PLAN_PATH_OUTSIDE_STORAGE_MESSAGE);
+    return null;
+  }
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  return stat?.isFile() && stat.nlink === 1 ? path : null;
 }
 
 export function getOrCreatePlanPath(owner: PlanOwner): string {
-  if (owner.planFilePath && existsSync(owner.planFilePath)) {
-    if (!isPlanInStorage(owner.planFilePath)) {
-      log.warn(
-        { planPath: owner.planFilePath },
-        PLAN_PATH_OUTSIDE_STORAGE_MESSAGE,
-      );
-    } else {
-      return owner.planFilePath;
-    }
+  const path = existingPlanPath(owner);
+  if (path) {
+    return path;
   }
-
   owner.planFilePath = createPlanPath();
   return owner.planFilePath;
 }
@@ -62,24 +61,12 @@ export function savePlan(owner: PlanOwner, content: string): void {
 }
 
 export function loadPlan(owner: PlanOwner): string | null {
-  if (!owner.planFilePath || !existsSync(owner.planFilePath)) {
-    return null;
-  }
-  return readFileSync(owner.planFilePath, "utf-8");
+  const path = existingPlanPath(owner);
+  return path ? readFileSync(path, "utf-8") : null;
 }
 
 export function planExists(owner: PlanOwner): boolean {
-  if (!owner.planFilePath || !existsSync(owner.planFilePath)) {
-    return false;
-  }
-  if (!isPlanInStorage(owner.planFilePath)) {
-    log.warn(
-      { planPath: owner.planFilePath },
-      PLAN_PATH_OUTSIDE_STORAGE_MESSAGE,
-    );
-    return false;
-  }
-  return true;
+  return existingPlanPath(owner) !== null;
 }
 
 export function resetPlanPath(owner: PlanOwner): void {

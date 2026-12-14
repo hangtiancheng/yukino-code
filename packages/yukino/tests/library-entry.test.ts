@@ -98,18 +98,17 @@ describe.skipIf(!existsSync(libEntry))("library entry (dist/lib)", () => {
   });
 
   it("loads when optional telemetry dependencies are unavailable", () => {
-    const loader = `
-      export function resolve(specifier, context, nextResolve) {
-        if (["@langfuse/", "@opentelemetry/", "@sentry/"].some(prefix => specifier.startsWith(prefix))) {
-          throw new Error("Optional telemetry dependency unavailable: " + specifier);
-        }
-        return nextResolve(specifier, context);
-      }
-    `;
     const script = `
       import assert from "node:assert/strict";
-      import { register } from "node:module";
-      register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(loader)}`)}, import.meta.url);
+      import { registerHooks } from "node:module";
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (["@langfuse/", "@opentelemetry/", "@sentry/"].some(prefix => specifier.startsWith(prefix))) {
+            throw new Error("Optional telemetry dependency unavailable: " + specifier);
+          }
+          return nextResolve(specifier, context);
+        },
+      });
       const { createTelemetryRuntime, parseExporterTypes, initializeTelemetry, getTelemetryRuntime } = await import(${JSON.stringify(pathToFileURL(libEntry).href)});
       assert.deepEqual(parseExporterTypes("otlp, console, none"), ["otlp", "console"]);
       await assert.rejects(createTelemetryRuntime(), /Optional telemetry dependency unavailable/);
