@@ -1,5 +1,9 @@
 {
-  "include": ["src/renderer/src/**/*", "src/shared/**/*"],
+  "include": [
+    "src/renderer/src/**/*",
+    "src/shared/**/*",
+    "../yukino/src/remote/browser/src/theme-icon.ts"
+  ],
   "compilerOptions": {
     "target": "esnext",
     "module": "esnext",

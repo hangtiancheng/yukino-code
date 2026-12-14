@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 
 import { ProjectError, resolveProject } from "@main/project.ts";
+import { test } from "vitest";
 
-void test("a removed temporary project reports an actionable error with its path kept separately", async () => {
+test("a removed temporary project reports an actionable error with its path kept separately", async () => {
   const root = await mkdtemp(
     join(tmpdir(), "TestExecutorContextMappingPersistence-"),
   );
@@ -22,7 +22,7 @@ void test("a removed temporary project reports an actionable error with its path
   });
 });
 
-void test("project selection canonicalizes aliases and rejects files before switching runtimes", async () => {
+test("project selection canonicalizes aliases and rejects files before switching runtimes", async () => {
   const root = await mkdtemp(join(tmpdir(), "yukino-project-"));
   try {
     const project = join(root, "project");

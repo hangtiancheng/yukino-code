@@ -1,6 +1,9 @@
+import { syncThemeIcon } from "../../yukino/src/remote/browser/src/theme-icon.js";
 import { ViewFrame } from "@yukino.js/backbone";
 import { App } from "./app";
 import "./index.css";
+
+syncThemeIcon("yukino-theme");
 
 const root = new ViewFrame(document.getElementById("root")!);
 await root.mountView(App, {});

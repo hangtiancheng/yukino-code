@@ -70,7 +70,7 @@ describe("sandbox-runtime adapter", () => {
       },
     );
     expect(prepared.executable).toBe(process.execPath);
-    expect(prepared.args[0]).toContain("sandbox-worker.js");
+    expect(prepared.args[0]).toContain("sandbox-worker.ts");
     const deniedPaths: unknown = expect.arrayContaining([
       { path: "/workspace/private", literal: true },
     ]);

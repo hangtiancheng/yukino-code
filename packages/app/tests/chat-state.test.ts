@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 
 import {
   chatReducer,
@@ -8,6 +7,7 @@ import {
   type ChatState,
 } from "@renderer/lib/chat-state.ts";
 import type { BridgeEvent, ToolContentBlock } from "@shared/ipc-types.ts";
+import { test } from "vitest";
 
 type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 type UserItem = Extract<ChatItem, { kind: "user" }>;
@@ -30,7 +30,7 @@ function userItem(state: ChatState, index: number): UserItem {
   return item;
 }
 
-void test("stopping a run settles every pending tool and streaming row", () => {
+test("stopping a run settles every pending tool and streaming row", () => {
   const state = reduce([
     { type: "run_state", data: { streaming: true } },
     { type: "thinking_text", data: { text: "checking" } },
@@ -53,7 +53,7 @@ void test("stopping a run settles every pending tool and streaming row", () => {
   );
 });
 
-void test("preserves full tool output and structured image results", () => {
+test("preserves full tool output and structured image results", () => {
   const output = "a".repeat(12_000);
   const image: ToolContentBlock = {
     type: "image",
@@ -81,7 +81,7 @@ void test("preserves full tool output and structured image results", () => {
   assert.deepEqual(item.contentBlocks, [image]);
 });
 
-void test("session replay pairs tool results without showing tool carriers as user prompts", () => {
+test("session replay pairs tool results without showing tool carriers as user prompts", () => {
   const state = reduce([
     {
       type: "history",
@@ -120,7 +120,7 @@ void test("session replay pairs tool results without showing tool carriers as us
   assert.equal(toolItem(state, 1).output, "file body");
 });
 
-void test("resuming a session clears activity indicators from the previous session", () => {
+test("resuming a session clears activity indicators from the previous session", () => {
   const state = reduce([
     {
       type: "subagent",
@@ -137,7 +137,7 @@ void test("resuming a session clears activity indicators from the previous sessi
   assert.equal(state.activeSessionId, "restored");
 });
 
-void test("initialization failures stay in the recovery screen instead of accumulating chat errors", () => {
+test("initialization failures stay in the recovery screen instead of accumulating chat errors", () => {
   const failure: BridgeEvent = {
     type: "init_state",
     data: { ok: false, kind: "project", error: "The project no longer exists" },
@@ -147,7 +147,7 @@ void test("initialization failures stay in the recovery screen instead of accumu
   assert.equal(state.initializing, false);
 });
 
-void test("live shell output is replaced by the complete final result and keeps elapsed seconds", () => {
+test("live shell output is replaced by the complete final result and keeps elapsed seconds", () => {
   const state = reduce([
     {
       type: "tool_use",
@@ -172,7 +172,7 @@ void test("live shell output is replaced by the complete final result and keeps 
   assert.equal(item.running, false);
 });
 
-void test("session replay restores excluded shell commands and structured tool content", () => {
+test("session replay restores excluded shell commands and structured tool content", () => {
   const image: ToolContentBlock = {
     type: "image",
     source: { type: "base64", data: "AA==", media_type: "image/png" },
@@ -226,7 +226,7 @@ void test("session replay restores excluded shell commands and structured tool c
   assert.deepEqual(toolItem(state, 2).contentBlocks, [image]);
 });
 
-void test("loop completion preserves the busy state until all queued SDK runs settle", () => {
+test("loop completion preserves the busy state until all queued SDK runs settle", () => {
   const state = reduce([
     { type: "run_state", data: { streaming: true } },
     { type: "stream_text", data: { text: "First run" } },

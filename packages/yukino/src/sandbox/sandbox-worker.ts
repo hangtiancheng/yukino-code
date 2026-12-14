@@ -1,12 +1,19 @@
-// @ts-check
-
 import { SandboxManager } from "@anthropic-ai/sandbox-runtime";
+import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
 import { execa } from "execa";
 
-/** @import { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime" */
-
-/** @type {{ command: string; config: SandboxRuntimeConfig; shellPath: string; commandId?: string }} */
-const { command, config, shellPath, commandId } = JSON.parse(process.argv[2]);
+// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+const {
+  command,
+  config,
+  shellPath,
+  commandId,
+}: {
+  command: string;
+  config: SandboxRuntimeConfig;
+  shellPath: string;
+  commandId?: string;
+} = JSON.parse(process.argv[2]);
 
 const commandTempDirectory =
   process.env.TMPDIR || process.env.TMP || process.env.TEMP;
@@ -17,12 +24,14 @@ process.env.TMPDIR = "/tmp";
 // and cleanup, while worktree agents and background commands run concurrently.
 try {
   const interrupted = new AbortController();
-  const onInterrupt = () => interrupted.abort();
+  const onInterrupt = () => {
+    interrupted.abort();
+  };
   process.once("SIGINT", onInterrupt);
   process.once("SIGTERM", onInterrupt);
   await SandboxManager.initialize(
     config,
-    config.network.strictAllowlist ? undefined : async () => true,
+    config.network.strictAllowlist ? undefined : () => Promise.resolve(true),
   );
   interrupted.signal.throwIfAborted();
   if (commandTempDirectory) {

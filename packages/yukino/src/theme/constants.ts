@@ -68,7 +68,6 @@ export interface ThemePalette {
   accentContrast: string;
 }
 
-// Validate the JavaScript palette shared with the browser's PostCSS config.
 export const PALETTES: {
   dark: ThemePalette;
   light: ThemePalette;

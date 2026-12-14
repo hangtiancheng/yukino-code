@@ -1,5 +1,12 @@
 async function script() {
-  const m = await import(process.env.YUKINO_LIB_ENTRY);
+  const entry = process.env.YUKINO_LIB_ENTRY;
+  if (!entry) {
+    throw new Error("Missing YUKINO_LIB_ENTRY");
+  }
+  const m: unknown = await import(entry);
+  if (!m || typeof m !== "object" || !("version" in m)) {
+    throw new Error("Missing library version");
+  }
   const symbols = [
     "Agent",
     "ToolRegistry",
@@ -34,7 +41,9 @@ async function script() {
     JSON.stringify({
       totalExports: Object.keys(m).length,
       version: m.version,
-      symbols: Object.fromEntries(symbols.map((k) => [k, typeof m[k]])),
+      symbols: Object.fromEntries(
+        symbols.map((k) => [k, typeof Reflect.get(m, k)]),
+      ),
     }),
   );
 }

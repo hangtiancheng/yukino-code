@@ -3,7 +3,6 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import { join } from "node:path";
-import { after, before, mock, test } from "node:test";
 
 import { controlAgent, snapshotAgent } from "@main/agent-controls.ts";
 import type { AgentControl } from "@shared/agent-types.ts";
@@ -13,17 +12,18 @@ import {
   type LLMClient,
   type StreamEvent,
 } from "@yukino.js/yukino";
+import { afterAll, beforeAll, vi, test } from "vitest";
 
 let fixture: string;
 const sessions: AgentSession[] = [];
-before(async () => {
+beforeAll(async () => {
   fixture = await mkdtemp(join(os.tmpdir(), "yukino-app-agent-"));
-  mock.method(os, "homedir", () => fixture);
+  vi.spyOn(os, "homedir").mockReturnValue(fixture);
   syncBuiltinESMExports();
 });
-after(async () => {
+afterAll(async () => {
   await Promise.all(sessions.map((session) => session.dispose()));
-  mock.restoreAll();
+  vi.restoreAllMocks();
   syncBuiltinESMExports();
   await rm(fixture, { recursive: true, force: true });
 });
@@ -66,7 +66,7 @@ const authorize = async (): Promise<void> => {
   throw new Error("Unexpected OAuth navigation");
 };
 
-void test("desktop preferences round-trip through the live SDK, survive reload and preserve provider credentials", async () => {
+test("desktop preferences round-trip through the live SDK, survive reload and preserve provider credentials", async () => {
   const { session, configPath } = await create();
   await controlAgent(
     session,
@@ -102,7 +102,7 @@ void test("desktop preferences round-trip through the live SDK, survive reload a
   assert.doesNotMatch(saved, /expanded_tools: true/);
 });
 
-void test("session metadata and branch labels use SDK storage and snapshots identify the active branch", async () => {
+test("session metadata and branch labels use SDK storage and snapshots identify the active branch", async () => {
   const { session } = await create();
   await session.prompt("First question");
   const first = snapshotAgent(session).entries.find(
@@ -140,7 +140,7 @@ void test("session metadata and branch labels use SDK storage and snapshots iden
   );
 });
 
-void test("IPC rejects malformed controls before mutating the SDK", async () => {
+test("IPC rejects malformed controls before mutating the SDK", async () => {
   const { session } = await create();
   for (const input of [
     { type: "auto_retry", enabled: "false" },

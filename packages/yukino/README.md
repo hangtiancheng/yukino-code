@@ -1130,7 +1130,7 @@ try {
 }
 ```
 
-`provider` is an explicit `ProviderConfig` with protocol, endpoint and model. A custom `LLMClient` can replace it; [The SDK example](./examples/sdk.mjs) demonstrates an offline mock through the published package entry. `persist: false` keeps conversation records in memory and cleans owned temporary artifacts. Importing the SDK neither requires a TTY nor installs process exit/crash handlers; it is a Node API, not a browser bundle.
+`provider` is an explicit `ProviderConfig` with protocol, endpoint and model. A custom `LLMClient` can replace it; [The SDK example](./examples/sdk.ts) demonstrates an offline mock through the published package entry. `persist: false` keeps conversation records in memory and cleans owned temporary artifacts. Importing the SDK neither requires a TTY nor installs process exit/crash handlers; it is a Node API, not a browser bundle.
 
 `steer()` accepts the same `string | PromptInput` as `followUp()`, including image-only input (`text: ""` plus `attachments`). RPC `prompt`, `steer` and `follow_up` accept `attachments` content blocks as well. Receipts, queue inspection, cancellation and persisted messages retain attachments. Steering delivers after the current tool batch and before the next model call. In the TUI, paste an image or enter an `@image` reference while a run is active; queued-message recall returns its original reference to the editor.
 

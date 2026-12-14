@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -1229,6 +1229,15 @@ describe("owned ESM resources and reload", () => {
     await result.project.revoke();
     expect(result.config.providers[0].name).toBe("global");
   });
+
+  it.runIf(spawnSync("bun", ["--version"]).status === 0)(
+    "reloads local imports when a trusted extension changes under Bun",
+    () => {
+      execFileSync("bun", ["tests/fixtures/project-bun.ts"], {
+        cwd: join(import.meta.dirname, ".."),
+      });
+    },
+  );
 
   it("only explicitly loads trusted ESM, protects owner authority, deduplicates and disposes", async () => {
     writeExtension();

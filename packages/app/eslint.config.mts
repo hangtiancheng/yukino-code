@@ -1,23 +1,41 @@
-// @ts-check
-
 import eslint from "@eslint/js";
 import { defineConfig, globalIgnores } from "eslint/config";
-import reactHooks from "eslint-plugin-react-hooks";
-import reactRefresh from "eslint-plugin-react-refresh";
+import importPlugin from "eslint-plugin-import";
+import eslintPluginReact from "eslint-plugin-react";
+import eslintPluginReactHooks from "eslint-plugin-react-hooks";
+import eslintPluginReactRefresh from "eslint-plugin-react-refresh";
 import unicorn from "eslint-plugin-unicorn";
 import globals from "globals";
+import { version as reactVersion } from "react";
 import tseslint from "typescript-eslint";
-import importPlugin from "eslint-plugin-import";
 
 export default defineConfig(
-  globalIgnores(["dist", "node_modules", "eslint.config.js"]),
+  globalIgnores([
+    "dist",
+    "out",
+    ".vite",
+    "node_modules",
+    "src/renderer/src/components/ui",
+  ]),
   {
-    files: ["**/*.{ts,tsx}"],
+    settings: {
+      react: {
+        version: reactVersion,
+      },
+    },
+  },
+  {
+    files: ["**/*.{js,mjs,cjs}"],
+    ...tseslint.configs.disableTypeChecked,
+  },
+  {
+    files: ["**/*.{ts,tsx,mts}"],
     extends: [
       eslint.configs.recommended,
       tseslint.configs.strictTypeChecked,
       tseslint.configs.stylisticTypeChecked,
-      reactRefresh.configs.vite,
+      eslintPluginReact.configs.flat.recommended,
+      eslintPluginReact.configs.flat["jsx-runtime"],
     ],
     languageOptions: {
       ecmaVersion: 2022,
@@ -28,16 +46,20 @@ export default defineConfig(
       },
     },
     plugins: {
+      "react-hooks": { rules: eslintPluginReactHooks.rules },
+      "react-refresh": eslintPluginReactRefresh,
       unicorn,
-      "react-hooks": reactHooks,
       import: importPlugin,
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      ...eslintPluginReactHooks.configs.recommended.rules,
+      ...eslintPluginReactRefresh.configs.vite.rules,
+      "no-empty": "warn",
       "@typescript-eslint/no-empty-function": "warn",
+      "@typescript-eslint/no-non-null-assertion": "warn",
       "@typescript-eslint/restrict-template-expressions": "off",
       "@typescript-eslint/consistent-type-imports": [
-        "error",
+        "warn",
         { prefer: "type-imports" },
       ],
       "@typescript-eslint/no-floating-promises": [
@@ -50,13 +72,13 @@ export default defineConfig(
       ],
       "@typescript-eslint/no-unnecessary-condition": "off",
       "@typescript-eslint/ban-ts-comment": "error",
+      "@typescript-eslint/require-await": "warn",
       "@typescript-eslint/consistent-type-assertions": [
-        "error",
-        // Runtime boundaries must use zod validation instead of type assertions.
+        "warn",
+        // Runtime boundaries should use zod validation instead of type assertions.
         { assertionStyle: "never" },
       ],
       "@typescript-eslint/no-explicit-any": "error",
-      "@typescript-eslint/no-non-null-assertion": "error",
       "@typescript-eslint/no-unsafe-argument": "error",
       "@typescript-eslint/prefer-nullish-coalescing": "off",
       "@typescript-eslint/no-unsafe-assignment": "error",

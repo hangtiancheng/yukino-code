@@ -1,20 +1,21 @@
-// @ts-check
-
 import eslint from "@eslint/js";
 import { defineConfig, globalIgnores } from "eslint/config";
+import reactHooks from "eslint-plugin-react-hooks";
+import reactRefresh from "eslint-plugin-react-refresh";
 import unicorn from "eslint-plugin-unicorn";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 import importPlugin from "eslint-plugin-import";
 
 export default defineConfig(
-  globalIgnores(["dist", "node_modules", "eslint.config.js"]),
+  globalIgnores(["dist", "node_modules", "eslint.config.mts"]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [
       eslint.configs.recommended,
       tseslint.configs.strictTypeChecked,
       tseslint.configs.stylisticTypeChecked,
+      reactRefresh.configs.vite,
     ],
     languageOptions: {
       ecmaVersion: 2022,
@@ -26,15 +27,15 @@ export default defineConfig(
     },
     plugins: {
       unicorn,
+      "react-hooks": reactHooks,
       import: importPlugin,
     },
     rules: {
-      "no-empty": "warn",
+      ...reactHooks.configs.recommended.rules,
       "@typescript-eslint/no-empty-function": "warn",
-      "@typescript-eslint/no-non-null-assertion": "warn",
       "@typescript-eslint/restrict-template-expressions": "off",
       "@typescript-eslint/consistent-type-imports": [
-        "warn",
+        "error",
         { prefer: "type-imports" },
       ],
       "@typescript-eslint/no-floating-promises": [
@@ -47,13 +48,13 @@ export default defineConfig(
       ],
       "@typescript-eslint/no-unnecessary-condition": "off",
       "@typescript-eslint/ban-ts-comment": "error",
-      "@typescript-eslint/require-await": "warn",
       "@typescript-eslint/consistent-type-assertions": [
-        "warn",
-        // Runtime boundaries should use zod validation instead of type assertions.
+        "error",
+        // Runtime boundaries must use zod validation instead of type assertions.
         { assertionStyle: "never" },
       ],
       "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
       "@typescript-eslint/no-unsafe-argument": "error",
       "@typescript-eslint/prefer-nullish-coalescing": "off",
       "@typescript-eslint/no-unsafe-assignment": "error",

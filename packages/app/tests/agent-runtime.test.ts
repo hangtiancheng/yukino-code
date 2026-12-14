@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 
 import { applyRuntimeAction } from "@main/agent-runtime.ts";
 import type { RuntimeAction } from "@shared/workspace-types.ts";
+import { test } from "vitest";
 
 interface RuntimeControls {
   assertIdle: () => void;
@@ -77,7 +77,7 @@ function invalid(action: Record<string, unknown>): RuntimeAction {
   return action as RuntimeAction;
 }
 
-void test("pausing an active goal during a run prevents continuation without aborting other work", async () => {
+test("pausing an active goal during a run prevents continuation without aborting other work", async () => {
   const { handle, controls, events } = fixture(true);
   await run(handle, { type: "pause_goal" }, controls);
   assert.equal(handle.goalManager.get()?.status, "paused");
@@ -88,7 +88,7 @@ void test("pausing an active goal during a run prevents continuation without abo
   );
 });
 
-void test("background cancellation remains available during generation and rejects stale task ids", async () => {
+test("background cancellation remains available during generation and rejects stale task ids", async () => {
   const { handle, controls, events } = fixture(true);
   await run(handle, { type: "stop_task", id: "running" }, controls);
   assert.deepEqual(events, ["running"]);
@@ -112,7 +112,7 @@ void test("background cancellation remains available during generation and rejec
   );
 });
 
-void test("environment mutations and goal clearing are rejected while a run is active", async () => {
+test("environment mutations and goal clearing are rejected while a run is active", async () => {
   const { handle, controls, events } = fixture(true);
   for (const action of [
     { type: "reload_mcp" },
@@ -126,7 +126,7 @@ void test("environment mutations and goal clearing are rejected while a run is a
   assert.deepEqual(events, []);
 });
 
-void test("idle environment actions await completion and reject unknown operations or sandbox modes", async () => {
+test("idle environment actions await completion and reject unknown operations or sandbox modes", async () => {
   const { handle, controls, events } = fixture();
   await run(handle, { type: "reload_mcp" }, controls);
   await run(handle, { type: "reload_skills" }, controls);

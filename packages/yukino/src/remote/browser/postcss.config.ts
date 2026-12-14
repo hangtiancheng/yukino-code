@@ -1,14 +1,14 @@
 import { fileURLToPath } from "node:url";
 
 import tailwindcss from "@tailwindcss/postcss";
+import type { Plugin } from "postcss";
 
-import { PALETTES } from "../../theme/palettes.js";
+import { PALETTES } from "../../theme/palettes.ts";
 
 const palettesFile = fileURLToPath(
-  new URL("../../theme/palettes.js", import.meta.url),
+  new URL("../../theme/palettes.ts", import.meta.url),
 );
-
-const palettePlugin = {
+const palettePlugin: Plugin = {
   postcssPlugin: "yukino-palette",
   Once(root, { postcss, result }) {
     result.messages.push({

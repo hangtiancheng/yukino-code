@@ -2,7 +2,7 @@
   "compilerOptions": {
     "module": "esnext",
     "moduleResolution": "bundler",
-    "allowJs": true,
+    "allowImportingTsExtensions": true,
     "target": "esnext",
     "lib": ["esnext", "dom", "dom.iterable"],
     "types": ["node"],
@@ -20,5 +20,5 @@
       "@/*": ["../../*"]
     }
   },
-  "include": ["src", "tsup.config.ts"]
+  "include": ["src", "postcss.config.ts", "tsup.config.ts"]
 }

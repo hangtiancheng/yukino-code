@@ -28,7 +28,7 @@ const server = createServer((request, response) => {
     bodyText += String(chunk);
   });
   request.on("end", () => {
-    const raw = JSON.parse(bodyText);
+    const raw: unknown = JSON.parse(bodyText);
     const body = RequestSchema.parse(raw);
     const available =
       body.tools?.some((tool) => tool.function.name === "CodeMode") ?? false;
@@ -87,8 +87,9 @@ const server = createServer((request, response) => {
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const address = server.address();
-if (!address || typeof address === "string")
+if (!address || typeof address === "string") {
   throw new Error("Missing local provider address");
+}
 const environment = {
   ...process.env,
   OTEL_SDK_DISABLED: "true",
@@ -148,7 +149,8 @@ try {
       errors += String(chunk);
     });
     const timer = setTimeout(() => child.kill("SIGKILL"), 30_000);
-    const [code] = await once(child, "exit");
+    await once(child, "exit");
+    const code = child.exitCode;
     clearTimeout(timer);
     assert.equal(code, 0, errors);
     const marker =
@@ -158,12 +160,13 @@ try {
           ? "CLI_CODE_MODE_DISABLED"
           : "CLI_CODE_MODE_BLOCKED";
     assert.ok(output.includes(marker), output + errors);
-    if (name === "enabled")
+    if (name === "enabled") {
       assert.ok(
         (await readFile(join(home, "output.txt"), "utf8")).includes(
           "actual CLI input",
         ),
       );
+    }
     console.log(output.trim());
   }
   assert.equal(requests, 5);
@@ -180,7 +183,7 @@ try {
       setSystemPrompt() {},
       async *stream() {
         await Promise.resolve();
-        if (turn++ === 0)
+        if (turn++ === 0) {
           yield {
             type: "tool_call_complete",
             toolId: "sdk-code",
@@ -189,6 +192,7 @@ try {
               code: 'return (await tools.ReadFile({file_path:"input.txt"})).output;',
             },
           };
+        }
         yield {
           type: "stream_end",
           stopReason: "end_turn",
@@ -239,7 +243,7 @@ try {
     ],
   });
   const session = `qoder-code-mode-${process.pid}`;
-  const tmux = (args) => {
+  const tmux = (args: string[]) => {
     const result = spawnSync("tmux", args, { encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
@@ -269,10 +273,12 @@ try {
     "bypassPermissions",
   ]);
   try {
-    const until = async (check) => {
+    const until = async (check: () => boolean) => {
       const deadline = Date.now() + 15_000;
       while (Date.now() < deadline) {
-        if (check()) return;
+        if (check()) {
+          return;
+        }
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       throw new Error(tmux(["capture-pane", "-p", "-t", session]));
@@ -313,8 +319,11 @@ try {
     tmux(["kill-session", "-t", session]);
   }
 } finally {
-  if (previousHome === undefined) delete process.env.HOME;
-  else process.env.HOME = previousHome;
+  if (previousHome === undefined) {
+    delete process.env.HOME;
+  } else {
+    process.env.HOME = previousHome;
+  }
   server.close();
   await rm(root, { recursive: true, force: true });
 }

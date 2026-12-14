@@ -12,13 +12,13 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 
 import {
   createAppLogger,
   redactLogText,
   withIpcLogging,
 } from "@main/logger.ts";
+import { test } from "vitest";
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "yukino-app-logs-"));
@@ -39,7 +39,7 @@ async function entries(
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
 
-void test("Pino persists structured child logs, filters levels and flushes before closing", async () => {
+test("Pino persists structured child logs, filters levels and flushes before closing", async () => {
   const { directory, cleanup } = await fixture();
   const logging = createAppLogger({
     directory,
@@ -88,7 +88,7 @@ void test("Pino persists structured child logs, filters levels and flushes befor
   }
 });
 
-void test(
+test(
   "file logging survives the dev terminal closing",
   { timeout: 10_000 },
   async () => {
@@ -134,7 +134,7 @@ void test(
   },
 );
 
-void test("logs redact credentials and discard arbitrary error payloads", async () => {
+test("logs redact credentials and discard arbitrary error payloads", async () => {
   const { directory, cleanup } = await fixture();
   const logging = createAppLogger({ directory, version: "test" });
   try {
@@ -170,7 +170,7 @@ void test("logs redact credentials and discard arbitrary error payloads", async 
   }
 });
 
-void test("IPC logging preserves results and errors without recording arguments or responses", async () => {
+test("IPC logging preserves results and errors without recording arguments or responses", async () => {
   const { directory, cleanup } = await fixture();
   const logging = createAppLogger({
     directory,
@@ -218,7 +218,7 @@ void test("IPC logging preserves results and errors without recording arguments 
   }
 });
 
-void test("each launch gets a private file and cleanup only removes expired app logs", async () => {
+test("each launch gets a private file and cleanup only removes expired app logs", async () => {
   const { directory, cleanup } = await fixture();
   const expired = join(
     directory,
@@ -255,7 +255,7 @@ void test("each launch gets a private file and cleanup only removes expired app 
   }
 });
 
-void test("unavailable log directories preserve app behavior and respect silent logging", async () => {
+test("unavailable log directories preserve app behavior and respect silent logging", async () => {
   const { directory, cleanup } = await fixture();
   const blocked = join(directory, "file");
   await writeFile(blocked, "not a directory");
@@ -276,7 +276,7 @@ void test("unavailable log directories preserve app behavior and respect silent 
   }
 });
 
-void test("redacts complete authentication and cookie headers in multiline errors", () => {
+test("redacts complete authentication and cookie headers in multiline errors", () => {
   const text = redactLogText(
     "HTTP 401\r\nAuthorization: Basic abc123\r\nCookie: sid=private; second=secret\nNext line",
   );

@@ -1,4 +1,3 @@
-// Plain ESM keeps the palette usable by PostCSS without a TypeScript loader.
 // Catppuccin Mocha (dark) and Latte (light).
 export const CATPPUCCIN = {
   dark: {
@@ -59,7 +58,7 @@ export const CATPPUCCIN = {
   },
 };
 
-function mix(background, foreground, amount) {
+function mix(background: string, foreground: string, amount: number) {
   const channels = [1, 3, 5].map((offset) => {
     const base = Number.parseInt(background.slice(offset, offset + 2), 16);
     const tint = Number.parseInt(foreground.slice(offset, offset + 2), 16);
@@ -70,7 +69,7 @@ function mix(background, foreground, amount) {
   return `#${channels.join("")}`;
 }
 
-function luminance(color) {
+function luminance(color: string) {
   const channels = [1, 3, 5].map((offset) => {
     const channel = Number.parseInt(color.slice(offset, offset + 2), 16) / 255;
     return channel <= 0.04045
@@ -81,7 +80,7 @@ function luminance(color) {
 }
 
 // Shade foregrounds for contrast without shifting the Catppuccin hue.
-function readable(color, background, text) {
+function readable(color: string, background: string, text: string) {
   const backgroundLuminance = luminance(background);
   const target = backgroundLuminance > luminance(color) ? "#000000" : "#ffffff";
   for (let step = 0; step <= 20; step++) {
@@ -97,10 +96,9 @@ function readable(color, background, text) {
   return text;
 }
 
-/** @param {typeof CATPPUCCIN.dark} colors */
-function buildPalette(colors) {
+function buildPalette(colors: typeof CATPPUCCIN.dark) {
   const surfaceBase = mix(colors.base, "#ffffff", 0.08);
-  const surface = (color) => mix(surfaceBase, color, 0.08);
+  const surface = (color: string) => mix(surfaceBase, color, 0.08);
   const selectedBg = mix(colors.base, colors.mauve, 0.16);
   const surfaces = [
     colors.teal,
@@ -111,7 +109,7 @@ function buildPalette(colors) {
     colors.mauve,
   ].map(surface);
   surfaces.push(selectedBg, colors.base, colors.mantle);
-  const foreground = (color) =>
+  const foreground = (color: string) =>
     surfaces.reduce(
       (value, background) => readable(value, background, colors.text),
       color,

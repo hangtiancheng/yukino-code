@@ -1,3 +1,4 @@
+import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -98,7 +99,12 @@ export class RuntimeSandbox implements Sandbox {
     return {
       executable: process.execPath,
       args: [
-        fileURLToPath(new URL("./sandbox-worker.js", import.meta.url)),
+        fileURLToPath(
+          new URL(
+            `./sandbox-worker${extname(import.meta.filename)}`,
+            import.meta.url,
+          ),
+        ),
         JSON.stringify({
           command,
           config: runtimeConfig,

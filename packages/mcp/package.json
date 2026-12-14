@@ -21,6 +21,7 @@
     "access": "public"
   },
   "scripts": {
+    "dev:bun": "bun run --bun build:browser 1>&2 && bun ./src/main.ts",
     "dev": "pnpm build:browser && tsx ./src/main.ts",
     "build": "tsup && vite build",
     "build:browser": "vite build",

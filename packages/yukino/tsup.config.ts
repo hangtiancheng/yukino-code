@@ -230,9 +230,9 @@ const assertNoAmbiguousExports = (): void => {
 const cliConfig: Options = {
   entry: {
     main: "src/cli.ts",
-    "image-worker": "src/images/image-worker.js",
-    "code-mode-worker": "src/code-mode/code-mode-worker.js",
-    "sandbox-worker": "src/sandbox/sandbox-worker.js",
+    "image-worker": "src/images/image-worker.ts",
+    "code-mode-worker": "src/code-mode/code-mode-worker.ts",
+    "sandbox-worker": "src/sandbox/sandbox-worker.ts",
   },
   format: ["esm"],
   env: {
@@ -270,9 +270,9 @@ const libConfig: Options = {
     index: "src/index.ts",
     sdk: "src/sdk/index.ts",
     rpc: "src/rpc/index.ts",
-    "image-worker": "src/images/image-worker.js",
-    "code-mode-worker": "src/code-mode/code-mode-worker.js",
-    "sandbox-worker": "src/sandbox/sandbox-worker.js",
+    "image-worker": "src/images/image-worker.ts",
+    "code-mode-worker": "src/code-mode/code-mode-worker.ts",
+    "sandbox-worker": "src/sandbox/sandbox-worker.ts",
   },
   format: ["esm"],
   platform: "node",

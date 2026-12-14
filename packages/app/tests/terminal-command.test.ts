@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 
 import { terminalCommand } from "@main/terminal-command.ts";
+import { test } from "vitest";
 
 const size = { rows: 25, cols: 80 };
 
-void test("uses resolved PTY tools on Linux and macOS", () => {
+test("uses resolved PTY tools on Linux and macOS", () => {
   const find = (name: string) =>
     name.startsWith("/") ? name : "/nix/profile/bin/" + name;
   const linux = terminalCommand(
@@ -24,7 +24,7 @@ void test("uses resolved PTY tools on Linux and macOS", () => {
     "/nix/profile/bin/expect",
   );
 });
-void test("provides line input without PTY tools or native addons", () => {
+test("provides line input without PTY tools or native addons", () => {
   const missing = () => undefined;
   const linux = terminalCommand(size, "linux", { SHELL: "/missing" }, missing);
   assert.equal(linux.command, "/bin/sh");

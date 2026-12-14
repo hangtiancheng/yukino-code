@@ -8,12 +8,14 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import WebSocket from "ws";
+import { z } from "zod";
 
 import {
   SESSION_EXPORT_CSP,
   SESSION_TRANSPORT_CHUNK_BYTES,
 } from "../../src/session/constants.ts";
 import {
+  type SessionMessage,
   createSessionHeader,
   makeArtifact,
   sessionUtf8Chunks,
@@ -24,6 +26,8 @@ import {
   renderSessionHtml,
   SESSION_VIEWER_SCRIPT,
 } from "../../src/session/transfer.ts";
+
+import { devtools } from "./devtools.ts";
 
 const root = await mkdtemp(join(tmpdir(), "yukino-offline-viewer-"));
 const home = join(root, "home");
@@ -41,8 +45,13 @@ const png = makeArtifact(
   "image/png",
   2,
 );
-const entry = (entryId, parentId, message, revision) => ({
-  type: "message",
+const entry = (
+  entryId: string,
+  parentId: string | null,
+  message: Omit<SessionMessage, "timestamp">,
+  revision: number,
+) => ({
+  type: "message" as const,
   entryId,
   parentId,
   message: { ...message, timestamp: 1 },
@@ -158,73 +167,73 @@ const chrome = spawn(
   },
 );
 const deadline = setTimeout(() => chrome.kill("SIGTERM"), 60_000);
-let socket;
-const requests = [];
-const blockedRequests = [];
-const exceptions = [];
+let socket: WebSocket | undefined;
+const requests: string[] = [];
+const blockedRequests: string[] = [];
+const exceptions: string[] = [];
 let browserVersion;
 try {
-  const debuggerUrl = await new Promise((resolve, reject) => {
+  const debuggerUrl = await new Promise<string>((resolve, reject) => {
     let log = "";
-    chrome.stderr.on("data", (chunk) => {
+    chrome.stderr.on("data", (chunk: Buffer) => {
       log += chunk.toString();
-      const match = log.match(/DevTools listening on (ws:\/\/[^\s]+)/u);
-      if (match) resolve(match[1]);
+      const match = /DevTools listening on (ws:\/\/[^\s]+)/u.exec(log);
+      if (match) {
+        resolve(match[1]);
+      }
     });
     chrome.once("error", reject);
-    chrome.once("exit", (code) =>
-      reject(new Error(`Chrome exited ${code}: ${log}`)),
-    );
+    chrome.once("exit", (code) => {
+      reject(new Error(`Chrome exited ${code}: ${log}`));
+    });
   });
   socket = new WebSocket(debuggerUrl);
   await once(socket, "open");
-  let sequence = 0;
-  const pending = new Map();
-  let sessionId;
-  socket.on("message", (bytes) => {
-    const message = JSON.parse(bytes.toString());
-    if (message.id) {
-      const waiter = pending.get(message.id);
-      pending.delete(message.id);
-      if (message.error) waiter?.reject(new Error(message.error.message));
-      else waiter?.resolve(message.result);
+  const command = devtools(socket, ({ method, params, sessionId: source }) => {
+    if (!source || source !== sessionId) {
+      return;
     }
-    if (message.sessionId !== sessionId) return;
-    if (message.method === "Network.requestWillBeSent")
-      requests.push(message.params.request.url);
-    if (message.method === "Runtime.exceptionThrown")
-      exceptions.push(message.params.exceptionDetails.text);
-    if (message.method === "Fetch.requestPaused") {
-      blockedRequests.push(message.params.request.url);
-      void command(
-        "Fetch.failRequest",
-        { requestId: message.params.requestId, errorReason: "BlockedByClient" },
-        sessionId,
+    if (method === "Runtime.exceptionThrown") {
+      exceptions.push(
+        z
+          .object({ exceptionDetails: z.object({ text: z.string() }) })
+          .parse(params).exceptionDetails.text,
       );
+    }
+    if (
+      method === "Network.requestWillBeSent" ||
+      method === "Fetch.requestPaused"
+    ) {
+      const { request, requestId } = z
+        .object({
+          request: z.object({ url: z.string() }),
+          requestId: z.string(),
+        })
+        .parse(params);
+      if (method === "Network.requestWillBeSent") {
+        requests.push(request.url);
+      } else {
+        blockedRequests.push(request.url);
+        void command(
+          "Fetch.failRequest",
+          { requestId, errorReason: "BlockedByClient" },
+          sessionId,
+        );
+      }
     }
   });
-  const command = (method, params = {}, targetSession) =>
-    new Promise((resolve, reject) => {
-      const id = ++sequence;
-      pending.set(id, { resolve, reject });
-      socket.send(
-        JSON.stringify({
-          id,
-          method,
-          params,
-          ...(targetSession ? { sessionId: targetSession } : {}),
-        }),
-      );
-    });
+
   browserVersion = (await command("Browser.getVersion")).product;
   const { targetId } = await command("Target.createTarget", {
     url: "about:blank",
   });
-  ({ sessionId } = await command("Target.attachToTarget", {
+  const attachment = await command("Target.attachToTarget", {
     targetId,
     flatten: true,
-  }));
-  const page = (method, params = {}) => command(method, params, sessionId);
+  });
+  const sessionId = z.string().parse(attachment.sessionId);
+  const page = (method: string, params = {}) =>
+    command(method, params, sessionId);
   await page("Page.enable");
   await page("Runtime.enable");
   await page("Network.enable");
@@ -237,15 +246,17 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  const evaluate = async (expression) => {
+  const evaluate = async (expression: string) => {
     const result = await page("Runtime.evaluate", {
       expression,
       returnByValue: true,
       awaitPromise: true,
     });
-    if (result.exceptionDetails)
+    if (result.exceptionDetails) {
       throw new Error(JSON.stringify(result.exceptionDetails));
-    return result.result.value;
+    }
+    return z.object({ value: z.unknown().optional() }).parse(result.result)
+      .value;
   };
   await page("Page.navigate", { url: pathToFileURL(htmlPath).href });
   await evaluate(`new Promise((resolve, reject) => {
@@ -290,7 +301,7 @@ try {
   assert.deepEqual(await rows(), ["root"]);
   await evaluate('document.getElementById("viewer-expand").click()');
   assert.deepEqual(await rows(), ["root", "old", "new", "schema"]);
-  const select = (id, value) =>
+  const select = (id: string, value: string) =>
     evaluate(
       `(() => { const node = document.getElementById(${JSON.stringify(id)}); node.value = ${JSON.stringify(value)}; node.dispatchEvent(new Event("change")); })()`,
     );
@@ -326,7 +337,7 @@ try {
   );
   assert.equal(
     await evaluate(
-      'document.getElementById("entry-new").textContent.includes("historical usage, not a new charge")',
+      'document.getElementById("entry-new").textContent.includes("Current-session record")',
     ),
     true,
   );
@@ -351,7 +362,7 @@ try {
   );
   const screenshot = join(root, "offline-viewer.png");
   const { data } = await page("Page.captureScreenshot", { format: "png" });
-  await writeFile(screenshot, Buffer.from(data, "base64"));
+  await writeFile(screenshot, Buffer.from(z.string().parse(data), "base64"));
   const evidence = {
     browserVersion,
     root,

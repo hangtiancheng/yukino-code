@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { extname } from "node:path";
 import { Worker } from "node:worker_threads";
 
 import PQueue from "p-queue";
@@ -408,20 +409,28 @@ function startVmRun<T extends CodeModeOutcome | WorkflowVmOutcome>(
         return;
       }
       try {
-        worker = new Worker(new URL("./code-mode-worker.js", import.meta.url), {
-          workerData: {
-            start: snapshot,
-            prelude,
-            script: isWorkflow
-              ? WORKFLOW_SCRIPT_PREFIX + snapshot.code + WORKFLOW_SCRIPT_SUFFIX
-              : CODE_MODE_SCRIPT_PREFIX +
-                snapshot.code +
-                CODE_MODE_SCRIPT_SUFFIX,
-            limits: VM_LIMITS,
-            control: control.buffer,
-          } satisfies CodeModeWorkerData,
-          execArgv: [],
-        });
+        worker = new Worker(
+          new URL(
+            `./code-mode-worker${extname(import.meta.filename)}`,
+            import.meta.url,
+          ),
+          {
+            workerData: {
+              start: snapshot,
+              prelude,
+              script: isWorkflow
+                ? WORKFLOW_SCRIPT_PREFIX +
+                  snapshot.code +
+                  WORKFLOW_SCRIPT_SUFFIX
+                : CODE_MODE_SCRIPT_PREFIX +
+                  snapshot.code +
+                  CODE_MODE_SCRIPT_SUFFIX,
+              limits: VM_LIMITS,
+              control: control.buffer,
+            } satisfies CodeModeWorkerData,
+            execArgv: [],
+          },
+        );
         worker.on("message", (raw: unknown) => {
           if (done) {
             return;

@@ -74,7 +74,7 @@ describe.skipIf(!existsSync(libEntry))("library entry (dist/lib)", () => {
 
   it("loads in plain node and exposes the agent API", () => {
     const scriptFile = fileURLToPath(
-      new URL("./library-entry-script.js", import.meta.url),
+      new URL("./library-entry-script.ts", import.meta.url),
     );
     const stdout = execFileSync(process.execPath, [scriptFile], {
       env: { ...process.env, YUKINO_LIB_ENTRY: pathToFileURL(libEntry).href },

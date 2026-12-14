@@ -11,9 +11,7 @@ import { getYukinoDir } from "@/storage/index.js";
 function runExample(
   home: string,
 ): Promise<{ code: number | null; output: string; error: string }> {
-  const example = fileURLToPath(
-    new URL("../examples/sdk.mjs", import.meta.url),
-  );
+  const example = fileURLToPath(new URL("../examples/sdk.ts", import.meta.url));
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [example], {
       stdio: ["ignore", "pipe", "pipe"],

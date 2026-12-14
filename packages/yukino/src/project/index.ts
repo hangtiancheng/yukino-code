@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
-import { registerHooks } from "node:module";
+import Module from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -305,11 +305,19 @@ class ResolvedProjectContext implements ProjectContext {
       }
       const activated: string[] = [];
       try {
-        for (const extension of this.discovery.extensions) {
-          if (!resolverRegistered) {
-            registerHooks({ resolve: resolveExtension });
-            resolverRegistered = true;
+        if (process.versions.bun) {
+          // Bun lacks Node's resolve hooks. Invalidate local imports once per activation.
+          const { cache } = Module.createRequire(import.meta.url);
+          for (const entry of this.discovery.manifest) {
+            if (entry.kind === "extension") {
+              Reflect.deleteProperty(cache, entry.path);
+            }
           }
+        } else if (this.discovery.extensions.length && !resolverRegistered) {
+          Module.registerHooks({ resolve: resolveExtension });
+          resolverRegistered = true;
+        }
+        for (const extension of this.discovery.extensions) {
           await this.assertCurrent();
           const owner = this.createOwner(hooks);
           activated.push(owner);

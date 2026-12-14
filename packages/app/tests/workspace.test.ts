@@ -11,10 +11,10 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 
 import { Workspace } from "@main/workspace.ts";
 import type { FileSnapshot } from "@shared/workspace-types.ts";
+import { test } from "vitest";
 
 async function fixture(
   run: (workspace: Workspace, root: string) => Promise<void>,
@@ -31,7 +31,7 @@ async function fixture(
   }
 }
 
-void test("reads and saves text without overwriting concurrent disk changes", async () =>
+test("reads and saves text without overwriting concurrent disk changes", async () =>
   fixture(async (workspace, root) => {
     await writeFile(join(root, "hello.ts"), "const hello = 1;\n");
     const initial = await workspace.read("hello.ts");
@@ -47,7 +47,7 @@ void test("reads and saves text without overwriting concurrent disk changes", as
     );
   }));
 
-void test("blocks traversal and symlinks escaping the workspace", async () =>
+test("blocks traversal and symlinks escaping the workspace", async () =>
   fixture(async (workspace, root) => {
     const outside = await mkdtemp(join(tmpdir(), "yukino-outside-"));
     try {
@@ -78,7 +78,7 @@ void test("blocks traversal and symlinks escaping the workspace", async () =>
     }
   }));
 
-void test("rejects binary and oversized files", async () =>
+test("rejects binary and oversized files", async () =>
   fixture(async (workspace, root) => {
     await writeFile(join(root, "binary"), Buffer.from([1, 0, 2]));
     await writeFile(join(root, "large"), "a".repeat(2 * 1024 * 1024 + 1));
@@ -86,7 +86,7 @@ void test("rejects binary and oversized files", async () =>
     await assert.rejects(workspace.read("large"), /2 MB/);
   }));
 
-void test("marks Git-ignored files and directories from a nested project", async () =>
+test("marks Git-ignored files and directories from a nested project", async () =>
   fixture(async (_workspace, root) => {
     const git = (...args: string[]) =>
       execFileSync("git", args, { cwd: root, stdio: "pipe" });
@@ -141,7 +141,7 @@ void test("marks Git-ignored files and directories from a nested project", async
     }
   }));
 
-void test("keeps pre-edit baseline and emits watcher updates for Agent writes", async () =>
+test("keeps pre-edit baseline and emits watcher updates for Agent writes", async () =>
   fixture(async (workspace, root) => {
     await writeFile(join(root, "source.ts"), "before\n");
     workspace.captureBeforeEdit("source.ts");
@@ -172,7 +172,7 @@ void test("keeps pre-edit baseline and emits watcher updates for Agent writes", 
     assert.equal(next.content, "after\n");
   }));
 
-void test("uses paths relative to a nested project and supports deleted file diffs", async () =>
+test("uses paths relative to a nested project and supports deleted file diffs", async () =>
   fixture(async (_workspace, root) => {
     const git = (...args: string[]) =>
       execFileSync("git", args, { cwd: root, stdio: "pipe" });
@@ -207,7 +207,7 @@ void test("uses paths relative to a nested project and supports deleted file dif
     }
   }));
 
-void test("serializes saves so only one editor can use a disk revision", async () =>
+test("serializes saves so only one editor can use a disk revision", async () =>
   fixture(async (workspace, root) => {
     await writeFile(join(root, "same.ts"), "initial\n");
     const initial = await workspace.read("same.ts");
@@ -239,7 +239,7 @@ void test("serializes saves so only one editor can use a disk revision", async (
     );
   }));
 
-void test("SDK file-edit callbacks preserve baselines through an aliased workspace path", async () =>
+test("SDK file-edit callbacks preserve baselines through an aliased workspace path", async () =>
   fixture(async (workspace, root) => {
     const alias = join(root, "alias");
     await symlink(root, alias, "junction");
@@ -256,7 +256,7 @@ void test("SDK file-edit callbacks preserve baselines through an aliased workspa
     assert.equal((await workspace.read("created.ts")).baseline, "");
   }));
 
-void test("reads deleted file diffs after their parent directories are removed", async () =>
+test("reads deleted file diffs after their parent directories are removed", async () =>
   fixture(async (workspace, root) => {
     const git = (...args: string[]) =>
       execFileSync("git", args, { cwd: root, stdio: "pipe" });
@@ -278,7 +278,7 @@ void test("reads deleted file diffs after their parent directories are removed",
     );
   }));
 
-void test("keeps UTF-8 BOM and CRLF in edits and detects BOM-only conflicts", async () =>
+test("keeps UTF-8 BOM and CRLF in edits and detects BOM-only conflicts", async () =>
   fixture(async (workspace, root) => {
     const file = join(root, "windows.txt");
     await writeFile(file, "\uFEFFone\r\ntwo\r\n");
@@ -298,7 +298,7 @@ void test("keeps UTF-8 BOM and CRLF in edits and detects BOM-only conflicts", as
     );
   }));
 
-void test("looks up the Git baseline for a workspace starting with whitespace", async () =>
+test("looks up the Git baseline for a workspace starting with whitespace", async () =>
   fixture(async (_workspace, root) => {
     const git = (...args: string[]) =>
       execFileSync("git", args, { cwd: root, stdio: "pipe" });
@@ -325,7 +325,7 @@ void test("looks up the Git baseline for a workspace starting with whitespace", 
     }
   }));
 
-void test("refuses text that cannot be reopened without changing the file", async () =>
+test("refuses text that cannot be reopened without changing the file", async () =>
   fixture(async (workspace, root) => {
     const file = join(root, "original.txt");
     await writeFile(file, "original");

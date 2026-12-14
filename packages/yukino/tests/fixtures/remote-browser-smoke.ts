@@ -6,7 +6,11 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import WebSocket from "ws";
+import { z } from "zod";
+
+import { devtools } from "./devtools.ts";
 
 const root = await mkdtemp(join(tmpdir(), "yukino-browser-smoke-"));
 const home = join(root, "home");
@@ -20,11 +24,15 @@ let requests = 0;
 let answerInContext;
 const provider = createServer((req, res) => {
   let body = "";
-  req.on("data", (chunk) => {
-    body += chunk;
+  req.on("data", (chunk: Buffer) => {
+    body += chunk.toString();
   });
   req.on("end", () => {
-    const request = JSON.parse(body);
+    const request = z
+      .object({
+        messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
+      })
+      .parse(JSON.parse(body));
     requests++;
     const askQuestion = checkInteractions && requests === 2;
     if (checkInteractions && requests === 3) {
@@ -89,6 +97,8 @@ const provider = createServer((req, res) => {
 });
 provider.listen(0, "127.0.0.1");
 await once(provider, "listening");
+const address = provider.address();
+assert.ok(address && typeof address === "object");
 await writeFile(
   join(home, ".yukino", "config.yaml"),
   JSON.stringify({
@@ -96,7 +106,7 @@ await writeFile(
       {
         name: "local",
         protocol: "openai-compat",
-        base_url: `http://127.0.0.1:${provider.address().port}/v1`,
+        base_url: `http://127.0.0.1:${address.port}/v1`,
         model: "local",
         api_key: "local-fixture",
         thinking: "off",
@@ -135,13 +145,12 @@ const app = spawn(
 );
 let appLog = "";
 const url = await new Promise((resolve, reject) => {
-  const timer = setTimeout(
-    () => reject(new Error(`Remote startup timed out: ${appLog}`)),
-    30_000,
-  );
-  const read = (chunk) => {
+  const timer = setTimeout(() => {
+    reject(new Error(`Remote startup timed out: ${appLog}`));
+  }, 30_000);
+  const read = (chunk: Buffer) => {
     appLog += chunk.toString();
-    const match = appLog.match(/Remote server listening at (http:\/\/[^\s]+)/);
+    const match = /Remote server listening at (http:\/\/[^\s]+)/.exec(appLog);
     if (match) {
       clearTimeout(timer);
       resolve(match[1]);
@@ -169,75 +178,57 @@ const chrome = spawn(
   ],
   { stdio: ["ignore", "ignore", "pipe"] },
 );
-let socket;
-const errors = [];
-let failureEvidence = async () => ({});
+let socket: WebSocket | undefined;
+const errors: string[] = [];
+let failureEvidence: () => Promise<unknown> = () => Promise.resolve({});
 let stage = "launching Chrome";
 const deadline = setTimeout(() => {
   app.kill("SIGTERM");
   chrome.kill("SIGTERM");
 }, 60_000);
 try {
-  const debuggerUrl = await new Promise((resolve, reject) => {
+  const debuggerUrl = await new Promise<string>((resolve, reject) => {
     let log = "";
-    chrome.stderr.on("data", (chunk) => {
-      log += chunk;
-      const match = log.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (match) resolve(match[1]);
+    chrome.stderr.on("data", (chunk: Buffer) => {
+      log += chunk.toString();
+      const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(log);
+      if (match) {
+        resolve(match[1]);
+      }
     });
-    chrome.once("exit", (code) =>
-      reject(new Error(`Chrome exited ${code}: ${log}`)),
-    );
+    chrome.once("exit", (code) => {
+      reject(new Error(`Chrome exited ${code}: ${log}`));
+    });
   });
   socket = new WebSocket(debuggerUrl);
   await once(socket, "open");
-  let sequence = 0;
-  const pending = new Map();
-  socket.on("close", () => {
-    for (const request of pending.values()) {
-      request.reject(new Error("Chrome DevTools connection closed"));
-    }
-    pending.clear();
-  });
-  socket.on("message", (bytes) => {
-    const message = JSON.parse(bytes.toString());
-    if (message.id) {
-      const wait = pending.get(message.id);
-      pending.delete(message.id);
-      if (message.error) wait?.reject(new Error(message.error.message));
-      else wait?.resolve(message.result);
-    }
-    if (message.method === "Runtime.exceptionThrown")
+  const command = devtools(socket, ({ method, params }) => {
+    if (method === "Runtime.exceptionThrown") {
+      const { exceptionDetails } = z
+        .object({
+          exceptionDetails: z.object({
+            text: z.string(),
+            exception: z
+              .object({ description: z.string().optional() })
+              .optional(),
+          }),
+        })
+        .parse(params);
       errors.push(
-        message.params.exceptionDetails.exception?.description ??
-          message.params.exceptionDetails.text,
+        exceptionDetails.exception?.description ?? exceptionDetails.text,
       );
+    }
   });
-  const command = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      if (socket.readyState !== WebSocket.OPEN) {
-        reject(new Error("Chrome DevTools connection is unavailable"));
-        return;
-      }
-      const id = ++sequence;
-      pending.set(id, { resolve, reject });
-      socket.send(
-        JSON.stringify({
-          id,
-          method,
-          params,
-          ...(sessionId ? { sessionId } : {}),
-        }),
-      );
-    });
   const { targetId } = await command("Target.createTarget", {
     url: "about:blank",
   });
-  const { sessionId } = await command("Target.attachToTarget", {
+  const attachment = await command("Target.attachToTarget", {
     targetId,
     flatten: true,
   });
-  const page = (method, params = {}) => command(method, params, sessionId);
+  const sessionId = z.string().parse(attachment.sessionId);
+  const page = (method: string, params = {}) =>
+    command(method, params, sessionId);
   await page("Runtime.enable");
   await page("Page.enable");
   await page("Emulation.setDeviceMetricsOverride", {
@@ -247,26 +238,31 @@ try {
     mobile: false,
   });
   await page("Page.navigate", { url });
-  const evaluate = async (expression) => {
+  const evaluate = async (expression: string) => {
     const result = await page("Runtime.evaluate", {
       expression,
       awaitPromise: true,
       returnByValue: true,
     });
-    if (result.exceptionDetails)
+    if (result.exceptionDetails) {
       throw new Error(JSON.stringify(result.exceptionDetails));
-    return result.result.value;
+    }
+    return z.object({ value: z.unknown().optional() }).parse(result.result)
+      .value;
   };
   failureEvidence = async () => {
     const { data } = await page("Page.captureScreenshot", { format: "png" });
-    await writeFile(join(root, "failure.png"), Buffer.from(data, "base64"));
+    await writeFile(
+      join(root, "failure.png"),
+      Buffer.from(z.string().parse(data), "base64"),
+    );
     return {
       body: await evaluate("document.documentElement.outerHTML"),
       errors,
       root,
     };
   };
-  const waitFor = (condition) =>
+  const waitFor = (condition: string) =>
     evaluate(
       `new Promise((resolve, reject) => { const test = () => { if (${condition}) { observer.disconnect(); clearTimeout(timer); resolve(true); } }; const observer = new MutationObserver(test); const timer = setTimeout(() => { observer.disconnect(); reject(new Error(document.body.innerText)); }, 15000); observer.observe(document.documentElement, { childList:true, subtree:true, attributes:true, characterData:true }); test(); })`,
     );
@@ -315,7 +311,7 @@ try {
   });
   await writeFile(
     join(root, "trust-mobile.png"),
-    Buffer.from(trustImage, "base64"),
+    Buffer.from(z.string().parse(trustImage), "base64"),
   );
   await evaluate(`${trustPanel}.querySelectorAll("button")[2].click()`);
   await waitFor(
@@ -327,7 +323,7 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  const submit = (text) =>
+  const submit = (text: string) =>
     evaluate(
       `(() => { const input = document.querySelector('textarea[aria-label="Message input"]'); const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; setter.call(input, ${JSON.stringify(text)}); input.dispatchEvent(new Event("input", {bubbles:true})); input.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", code:"Enter", bubbles:true})); return true; })()`,
     );
@@ -335,14 +331,16 @@ try {
   await waitFor(
     'document.querySelector("footer button") && document.body.innerText.includes("local")',
   );
-  const composerStyle = await evaluate(`(() => {
+  const composerStyle = z.record(z.string(), z.unknown()).parse(
+    await evaluate(`(() => {
     const input = document.querySelector("textarea");
     input.focus();
     const field = getComputedStyle(input.closest(".composer-field"));
     const control = getComputedStyle(input);
     return { outline: field.outlineStyle, border: field.borderTopWidth,
       controlBorder: control.borderTopWidth, controlShadow: control.boxShadow };
-  })()`);
+  })()`),
+  );
   assert.equal(composerStyle.outline, "none");
   assert.equal(composerStyle.border, "1px");
   assert.equal(composerStyle.controlBorder, "0px");
@@ -351,26 +349,27 @@ try {
   });
   await writeFile(
     join(root, "composer.png"),
-    Buffer.from(composerImage, "base64"),
+    Buffer.from(z.string().parse(composerImage), "base64"),
   );
   stage = "checking transcript and scroll behavior";
   await submit("Verify this local browser session");
   await waitFor('document.body.innerText.includes("LOCAL_BROWSER_OK")');
   await waitFor(
-    'document.querySelector("footer [data-slot=collapsible-trigger]")?.innerText.includes("Actual run: 1 requests")',
+    'document.querySelector("footer [data-slot=collapsible-trigger]")?.innerText.includes("Cache warming: off")',
   );
   await evaluate(
     'document.querySelector("footer [data-slot=collapsible-trigger]").click()',
   );
   await waitFor(
-    'document.querySelector("footer pre")?.innerText.includes("Actual session: 1 requests")',
+    'document.querySelector("footer pre")?.innerText.includes("Context (last actual request):")',
   );
   await submit("/warming stop");
   await waitFor('document.body.innerText.includes("user_stopped")');
   await submit("/name browser-smoke");
   await waitFor('document.body.innerText.includes("browser-smoke")');
   if (checkScrolling) {
-    const scrollChecks = await evaluate(`(async () => {
+    const scrollChecks = z.record(z.string(), z.unknown()).parse(
+      await evaluate(`(async () => {
     const viewport = document.querySelector('[role="log"]');
     const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     for(let i=0;i<30;i++) await settle();
@@ -392,7 +391,8 @@ try {
       if (viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop < 8) return {initialBottom, initialGap, resumed:true};
     }
     throw new Error('Did not resume following the transcript');
-  })()`);
+  })()`),
+    );
     assert.equal(scrollChecks.initialBottom, true);
     assert.equal(scrollChecks.resumed, true);
   }
@@ -463,10 +463,10 @@ try {
     'document.querySelector(\'[role="dialog"][aria-label="Session tree"]\')',
   );
   const body = await evaluate("document.body.innerText");
-  await writeFile(join(root, "body.txt"), body);
+  await writeFile(join(root, "body.txt"), z.string().parse(body));
   const { data } = await page("Page.captureScreenshot", { format: "png" });
   const screenshot = join(root, "remote-browser.png");
-  await writeFile(screenshot, Buffer.from(data, "base64"));
+  await writeFile(screenshot, Buffer.from(z.string().parse(data), "base64"));
   assert.equal(requests, checkInteractions ? 4 : 1);
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ screenshot, root, requests, body }));

@@ -113,7 +113,7 @@ This is a pnpm monorepo (workspace `packages/*`):
 
 ## Development
 
-The docs package uses `file:../../../yukino.js/packages/backbone`. Place the `yukino.js` checkout beside `yukino-code`, then install and build `@yukino.js/backbone` in that checkout before running the commands below. The site builds its reference from [the CLI README](./packages/yukino/README.md).
+The site builds its reference from [the CLI README](./packages/yukino/README.md).
 
 ```bash
 pnpm install                          # use the pnpm version in package.json
@@ -122,6 +122,22 @@ pnpm --filter @yukino.js/yukino dev   # launch the TUI from source
 pnpm --filter @yukino.js/app dev      # launch the desktop app from source
 pnpm --filter docs dev               # run the documentation site
 ```
+
+### Optional Bun development and builds
+
+Run `pnpm install` once to install the workspace dependencies from the shared lockfile. Keep Node.js installed for Electron Forge and the standard validation pipeline. With Bun on your PATH (tested with 1.4.5), run these commands from the repository root.
+
+```bash
+bun run dev:bun          # run the CLI from TypeScript, e.g. bun run dev:bun --help
+bun run dev:bun:mcp      # run the MCP server from TypeScript
+bun run dev:bun:docs     # start Vite for the documentation site
+bun run dev:bun:app      # build the SDK with Bun, then start Electron Forge
+bun run build:bun        # build all four packages
+```
+
+For a single package, use `bun run --cwd packages/yukino --bun build` with the desired package directory. Build Yukino before building the desktop app. Bun runs the same tsup and Vite configurations as the pnpm workflow, so both workflows write to the same directories and produce Node-compatible packages. Run one build at a time.
+
+The CLI Vitest suite also checks extension reloading under Bun when the executable is available.
 
 ### Validate Yukino with Nix in Docker
 

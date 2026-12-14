@@ -1,8 +1,12 @@
 import { createRoot } from "react-dom/client";
 
+import { syncThemeIcon } from "./theme-icon.js";
+
 import { App } from "#/app.js";
 import { TooltipProvider } from "#/components/ui/tooltip.js";
 import "./main.css";
+
+syncThemeIcon();
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {

@@ -1,5 +1,3 @@
-// @ts-check
-
 import { readFile } from "node:fs/promises";
 import { parentPort, workerData } from "node:worker_threads";
 
@@ -7,15 +5,14 @@ import decodeJpeg, { init as initJpeg } from "@jsquash/jpeg/decode.js";
 import decodeWebp, { init as initWebp } from "@jsquash/webp/decode.js";
 import { fileTypeFromBuffer } from "file-type";
 import { Jimp } from "jimp";
+import type { JimpInstance } from "jimp";
 
-/** @import { JimpInstance } from "jimp" */
-/** @import { ImageMediaType, ImageWorkerData } from "./types.js" */
+import type { ImageMediaType, ImageWorkerData } from "./types.js";
 
-/** @type {ImageWorkerData} */
-const { request, maxDimension, maxBytes } = workerData;
+// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+const { request, maxDimension, maxBytes }: ImageWorkerData = workerData;
 
-/** @param {Buffer} bytes */
-async function decode(bytes) {
+async function decode(bytes: Buffer) {
   const image = new Jimp();
   const type = await fileTypeFromBuffer(bytes);
   if (type?.mime === "image/jpeg") {
@@ -62,8 +59,9 @@ async function decode(bytes) {
   return image;
 }
 
-/** @param {Pick<JimpInstance, "width" | "height" | "bitmap" | "mime">} image */
-async function compress(image) {
+async function compress(
+  image: Pick<JimpInstance, "width" | "height" | "bitmap" | "mime">,
+) {
   const scale = Math.min(
     1,
     maxDimension / image.width,
@@ -97,12 +95,11 @@ async function compress(image) {
   throw new Error("Unable to compress image under the API limit.");
 }
 
-/**
- * @param {Buffer} bytes
- * @param {ImageMediaType} mediaType
- * @param {{width: number, height: number}} image
- */
-function result(bytes, mediaType, image) {
+function result(
+  bytes: Buffer,
+  mediaType: ImageMediaType,
+  image: { width: number; height: number },
+) {
   return {
     data: bytes.toString("base64"),
     mediaType,

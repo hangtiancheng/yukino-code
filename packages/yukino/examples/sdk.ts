@@ -27,12 +27,12 @@ const usage = {
   cacheCreationInputTokens: 0,
 };
 let calls = 0;
-let release;
-let started;
-const gate = new Promise((resolve) => {
+let release!: () => void;
+let started!: () => void;
+const gate = new Promise<void>((resolve) => {
   release = resolve;
 });
-const ready = new Promise((resolve) => {
+const ready = new Promise<void>((resolve) => {
   started = resolve;
 });
 const client = {
@@ -43,11 +43,11 @@ const client = {
       started();
       await gate;
     }
-    yield { type: "text_delta", text: `answer ${calls}` };
-    yield { type: "stream_end", stopReason: "end_turn", usage };
+    yield { type: "text_delta", text: `answer ${calls}` } as const;
+    yield { type: "stream_end", stopReason: "end_turn", usage } as const;
   },
 };
-const events = [];
+const events: { type: string }[] = [];
 let session;
 try {
   ({ session } = await createAgentSession({

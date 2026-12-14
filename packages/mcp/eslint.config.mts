@@ -1,41 +1,18 @@
-import { version as reactVersion } from "react";
 import eslint from "@eslint/js";
 import { defineConfig, globalIgnores } from "eslint/config";
-import tseslint from "typescript-eslint";
-import eslintPluginReact from "eslint-plugin-react";
-import eslintPluginReactHooks from "eslint-plugin-react-hooks";
-import eslintPluginReactRefresh from "eslint-plugin-react-refresh";
-import globals from "globals";
 import unicorn from "eslint-plugin-unicorn";
+import globals from "globals";
+import tseslint from "typescript-eslint";
 import importPlugin from "eslint-plugin-import";
 
 export default defineConfig(
-  globalIgnores([
-    "dist",
-    "out",
-    ".vite",
-    "node_modules",
-    "src/renderer/src/components/ui",
-  ]),
+  globalIgnores(["dist", "node_modules", "eslint.config.mts"]),
   {
-    settings: {
-      react: {
-        version: reactVersion,
-      },
-    },
-  },
-  {
-    files: ["**/*.{js,mjs,cjs}"],
-    ...tseslint.configs.disableTypeChecked,
-  },
-  {
-    files: ["**/*.{ts,tsx,mts}"],
+    files: ["**/*.{ts,tsx}"],
     extends: [
       eslint.configs.recommended,
       tseslint.configs.strictTypeChecked,
       tseslint.configs.stylisticTypeChecked,
-      eslintPluginReact.configs.flat.recommended,
-      eslintPluginReact.configs.flat["jsx-runtime"],
     ],
     languageOptions: {
       ecmaVersion: 2022,
@@ -46,14 +23,10 @@ export default defineConfig(
       },
     },
     plugins: {
-      "react-hooks": eslintPluginReactHooks,
-      "react-refresh": eslintPluginReactRefresh,
       unicorn,
       import: importPlugin,
     },
     rules: {
-      ...eslintPluginReactHooks.configs.recommended.rules,
-      ...eslintPluginReactRefresh.configs.vite.rules,
       "no-empty": "warn",
       "@typescript-eslint/no-empty-function": "warn",
       "@typescript-eslint/no-non-null-assertion": "warn",

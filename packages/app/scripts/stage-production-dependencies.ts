@@ -1,16 +1,16 @@
 import { mkdtemp, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { runPnpm } from "./run-pnpm.mjs";
+import { runPnpm } from "./run-pnpm.ts";
 
 const workspace = new URL("../../../", import.meta.url);
 
 export async function stageProductionDependencies(
-  _config,
-  buildPath,
-  _electronVersion,
-  platform,
-  arch,
+  _config: unknown,
+  buildPath: string,
+  _electronVersion: string,
+  platform: string,
+  arch: string,
 ) {
   const output = await mkdtemp(join(dirname(buildPath), "yukino-deploy-"));
   try {

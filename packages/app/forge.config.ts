@@ -8,7 +8,7 @@ import type { PublisherGitHubConfig } from "@electron-forge/publisher-github";
 import type { ForgeConfig } from "@electron-forge/shared-types";
 import electronChecksums from "electron/checksums.json" with { type: "json" };
 
-import { stageProductionDependencies } from "./scripts/stage-production-dependencies.mjs";
+import { stageProductionDependencies } from "./scripts/stage-production-dependencies.ts";
 
 const appIcon = fileURLToPath(new URL("./resources/icon", import.meta.url));
 

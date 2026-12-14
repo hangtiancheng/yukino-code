@@ -143,18 +143,18 @@ describe("Code Mode worker build", () => {
   it("emits a standalone worker and leaves quickjs-wasi external in both builds", async () => {
     expect(cliConfig.entry).toHaveProperty(
       "code-mode-worker",
-      "src/code-mode/code-mode-worker.js",
+      "src/code-mode/code-mode-worker.ts",
     );
     expect(libConfig.entry).toHaveProperty(
       "code-mode-worker",
-      "src/code-mode/code-mode-worker.js",
+      "src/code-mode/code-mode-worker.ts",
     );
     for (const config of [cliConfig, libConfig]) {
       const outDir = mkdtempSync(join(tmpdir(), "yukino-code-mode-build-"));
       try {
         await build({
           ...config,
-          entry: { "code-mode-worker": "src/code-mode/code-mode-worker.js" },
+          entry: { "code-mode-worker": "src/code-mode/code-mode-worker.ts" },
           outDir,
           clean: false,
           dts: false,

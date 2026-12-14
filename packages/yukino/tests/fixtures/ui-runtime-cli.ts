@@ -31,20 +31,22 @@ provider.listen(0, "127.0.0.1");
 await once(provider, "listening");
 const address = provider.address();
 assert.ok(address && typeof address !== "string");
-const tmux = (...args) => {
+const tmux = (...args: string[]) => {
   const result = spawnSync("tmux", args, { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout;
 };
 const capture = () => tmux("capture-pane", "-p", "-t", session);
-const until = async (text) => {
+const until = async (text: string | ((screen: string) => boolean)) => {
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
     const screen = capture();
-    if (typeof text === "function" ? text(screen) : screen.includes(text))
+    if (typeof text === "function" ? text(screen) : screen.includes(text)) {
       return screen;
-    if (screen.includes(".omit() cannot") || screen.includes("Error:"))
+    }
+    if (screen.includes(".omit() cannot") || screen.includes("Error:")) {
       throw new Error(screen);
+    }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(capture());
@@ -99,7 +101,7 @@ try {
     .join(" ");
   tmux("send-keys", "-t", session, launch, "Enter");
   await until("local");
-  const submit = async (text) => {
+  const submit = async (text: string) => {
     tmux("send-keys", "-t", session, text);
     await until(text.trimEnd());
     tmux("send-keys", "-t", session, "Enter");

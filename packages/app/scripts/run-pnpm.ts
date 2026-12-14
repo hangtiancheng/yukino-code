@@ -1,6 +1,6 @@
 import { execa } from "execa";
 
-export async function runPnpm(args, cwd) {
+export async function runPnpm(args: string[], cwd: URL) {
   const cli = process.env.npm_execpath;
   if (!cli) {
     throw new Error("Run this command through a pnpm package script");

@@ -1,3 +1,4 @@
+import { extname } from "node:path";
 import { Worker } from "node:worker_threads";
 
 import {
@@ -36,11 +37,17 @@ export function processImage(
       maxDimension: MAX_DIMENSION_PX,
       maxBytes: MAX_IMAGE_BYTES_PASSTHROUGH,
     };
-    const worker = new Worker(new URL("./image-worker.js", import.meta.url), {
-      workerData,
-      transferList: [bytes.buffer],
-      execArgv: [],
-    });
+    const worker = new Worker(
+      new URL(
+        `./image-worker${extname(import.meta.filename)}`,
+        import.meta.url,
+      ),
+      {
+        workerData,
+        transferList: [bytes.buffer],
+        execArgv: [],
+      },
+    );
 
     try {
       return await new Promise<ProcessedImage>((resolve, reject) => {

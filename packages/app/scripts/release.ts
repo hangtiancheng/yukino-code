@@ -2,9 +2,13 @@
 
 import { loadEnvFile } from "node:process";
 
-import { runPnpm } from "./run-pnpm.mjs";
+import { runPnpm } from "./run-pnpm.ts";
 
-const platforms = { win: "win32", mac: "darwin", linux: "linux" };
+const platforms: Record<string, string> = {
+  win: "win32",
+  mac: "darwin",
+  linux: "linux",
+};
 const target = process.argv[2];
 const cwd = new URL("../", import.meta.url);
 
@@ -17,7 +21,11 @@ if (!target) {
   try {
     loadEnvFile(new URL(".env", cwd));
   } catch (error) {
-    if (error.code !== "ENOENT") {
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ENOENT"
+    )) {
       throw error;
     }
   }
