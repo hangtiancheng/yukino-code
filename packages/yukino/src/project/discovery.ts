@@ -26,14 +26,17 @@ import {
   RESOURCE_KINDS,
   UNSAFE_PROJECT_PATH_ERROR,
 } from "@/project/constants.js";
+import {
+  createLinkedSkillScan,
+  resolveSkillLink,
+  type LinkedSkillScan,
+} from "@/project/skill-scan.js";
 import type {
   ProjectDiscovery,
   ProjectManifestEntry,
 } from "@/project/types.js";
-import { SKILL_FILE_NAME } from "@/skills/constants.js";
 import {
   canonicalPath,
-  isPathWithin,
   projectAncestorDirs,
   relativePathWithin,
 } from "@/utils/paths.js";
@@ -103,12 +106,18 @@ async function readResource(
   }
 }
 
+interface SkillScan {
+  linkRoots?: string[];
+  linkedScan?: LinkedSkillScan;
+}
+
 async function collectFiles(
   cwd: string,
   path: string,
   kind: ProjectManifestEntry["kind"],
   manifest: ProjectManifestEntry[],
-  linkedSkills?: string[],
+  skill?: SkillScan,
+  untrackedDepth = 0,
 ): Promise<void> {
   projectResourcePath(cwd, cwd, path);
   const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -120,29 +129,36 @@ async function collectFiles(
     if (entries.length > MAX_RESOURCE_FILES) {
       throw new ConfigError(PROJECT_ERRORS.tooManyFiles);
     }
+    const childSkill = skill?.linkRoots ? {} : skill;
+    const linkedScan = skill?.linkedScan;
     for (const name of entries.sort()) {
       const child = join(path, name);
-      if (
-        linkedSkills &&
-        lstatSync(child, { throwIfNoEntry: false })?.isSymbolicLink()
-      ) {
-        // pnpm installs skills as directory links. Pin their targets for trust and loading.
-        const target = await realpath(child).catch(() => undefined);
-        if (
-          !target ||
-          !isPathWithin(cwd, target) ||
-          !lstatSync(target, { throwIfNoEntry: false })?.isDirectory() ||
-          !lstatSync(join(target, SKILL_FILE_NAME), {
-            throwIfNoEntry: false,
-          })?.isFile()
-        ) {
-          continue;
-        }
-        linkedSkills.push(target);
-        await collectFiles(cwd, target, kind, manifest);
+      const childStat = lstatSync(child, { throwIfNoEntry: false });
+      if (!childStat) {
         continue;
       }
-      await collectFiles(cwd, child, kind, manifest);
+      if (skill && childStat.isSymbolicLink()) {
+        if (!skill.linkRoots) {
+          continue;
+        }
+        const target = await resolveSkillLink(cwd, child);
+        if (!target) {
+          continue;
+        }
+        skill.linkRoots.push(target);
+        await collectFiles(cwd, target, kind, manifest, {
+          linkedScan: await createLinkedSkillScan(cwd, target),
+        });
+        continue;
+      }
+      const depth =
+        linkedScan && childStat.isDirectory()
+          ? linkedScan(path, child, untrackedDepth)
+          : 0;
+      if (depth === undefined) {
+        continue;
+      }
+      await collectFiles(cwd, child, kind, manifest, childSkill, depth);
     }
   } else {
     const data = await readResource(cwd, path);
@@ -261,13 +277,9 @@ export async function discoverProject(
       for (const dir of ancestors) {
         const path = join(dir, PROJECT_SKILLS_DIR);
         resources.skills.push(path);
-        await collectFiles(
-          ancestors[0],
-          path,
-          kind,
-          manifest,
-          resources.skills,
-        );
+        await collectFiles(ancestors[0], path, kind, manifest, {
+          linkRoots: resources.skills,
+        });
       }
       continue;
     }

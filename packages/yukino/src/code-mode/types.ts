@@ -54,6 +54,36 @@ export interface WorkflowVmStart extends CodeModeStart {
 export type WorkflowVmOutcome =
   | { ok: true; value: { data: unknown; budgetSpent: number } }
   | { ok: false; error: string; budgetSpent: number };
+
+export interface CodeModeVmLimits {
+  memoryBytes: number;
+  stackBytes: number;
+  jobsPerBatch: number;
+  maxOutputChars: number;
+  maxBridgeChars: number;
+  maxOutputItems: number;
+  maxStoreChars: number;
+  maxStoreValueChars: number;
+  maxCalls: number;
+  maxPendingCalls: number;
+}
+
+export interface CodeModeWorkerData {
+  start: CodeModeStart & { workflow?: WorkflowVmConfig };
+  prelude: string;
+  script: string;
+  limits: CodeModeVmLimits;
+  control: SharedArrayBuffer;
+}
+
+export interface CodeModeWorkerDelivery {
+  type: "deliver";
+  seq: number;
+  now: number;
+  id: number;
+  outcome: CodeModeOutcome | WorkflowVmOutcome;
+}
+
 export type VmLane = "codeMode" | "workflowRoot" | "workflowChild";
 
 export interface CodeModeStart {

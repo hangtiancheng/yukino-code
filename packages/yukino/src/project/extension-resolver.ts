@@ -1,4 +1,6 @@
-export function resolve(specifier, context, nextResolve) {
+import type { ResolveHookSync } from "node:module";
+
+export const resolve: ResolveHookSync = (specifier, context, nextResolve) => {
   const result = nextResolve(specifier, context);
   const fingerprint =
     context.parentURL &&
@@ -15,4 +17,4 @@ export function resolve(specifier, context, nextResolve) {
     return { ...result, url: url.href };
   }
   return result;
-}
+};

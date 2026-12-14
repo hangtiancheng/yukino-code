@@ -2,17 +2,26 @@ import {
   access,
   cp,
   mkdir,
+  readdir,
   readFile,
   realpath,
   stat,
   symlink,
+  unlink,
 } from "fs/promises";
+import { lstatSync } from "node:fs";
 import { dirname, join, resolve } from "path";
 
 import { execa } from "execa";
 
 import { createChildLogger } from "@/logger/index.js";
-import { SKILLS_AGENTS_DIR_NAME } from "@/skills/constants.js";
+import {
+  createLinkedSkillScan,
+  hasSkillFile,
+  resolveSkillLink,
+  type LinkedSkillScan,
+} from "@/project/skill-scan.js";
+import { SKILLS_AGENTS_DIR_NAME, SKILLS_DIR_NAME } from "@/skills/constants.js";
 import { yukinoPath, projectKey } from "@/storage/index.js";
 import { canonicalPath } from "@/utils/paths.js";
 import {
@@ -431,25 +440,125 @@ async function copyAgentsSettings(
   wtPath: string,
 ): Promise<void> {
   const agentsDir = join(repoRoot, SKILLS_AGENTS_DIR_NAME);
-  if (!(await pathExists(agentsDir))) {
-    return;
-  }
   const dstRoot = join(wtPath, SKILLS_AGENTS_DIR_NAME);
   try {
-    await mkdir(dstRoot, { recursive: true });
+    if (
+      !lstatSync(agentsDir, { throwIfNoEntry: false })?.isDirectory() ||
+      !(await prepareAgentsDirectory(dstRoot))
+    ) {
+      return;
+    }
   } catch (err) {
     log.error({ err }, "failed to create .agents in worktree");
     return;
   }
   for (const entry of SHARED_AGENTS_ENTRIES) {
     const src = join(agentsDir, entry);
-    if (!(await pathExists(src))) {
-      continue;
-    }
     try {
-      await cp(src, join(dstRoot, entry), { recursive: true });
+      if (entry === SKILLS_DIR_NAME) {
+        await copySkillsDirectory(repoRoot, src, join(dstRoot, entry));
+      } else if (await pathExists(src)) {
+        await cp(src, join(dstRoot, entry), { recursive: true });
+      }
     } catch (err) {
       log.error({ err, entry }, "failed to copy .agents/ entry to worktree");
+    }
+  }
+}
+
+async function prepareAgentsDirectory(
+  path: string,
+  replaceLink = false,
+): Promise<boolean> {
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (info?.isDirectory()) {
+    return true;
+  }
+  if (info) {
+    if (!replaceLink || !info.isSymbolicLink()) {
+      return false;
+    }
+    await unlink(path);
+  }
+  await mkdir(path);
+  return true;
+}
+
+function isIgnoredSkillEntry(name: string): boolean {
+  return name === "node_modules" || name.startsWith(".");
+}
+
+async function copySkillsDirectory(
+  repoRoot: string,
+  src: string,
+  dst: string,
+): Promise<void> {
+  if (
+    !lstatSync(src, { throwIfNoEntry: false })?.isDirectory() ||
+    !(await prepareAgentsDirectory(dst))
+  ) {
+    return;
+  }
+  const root = canonicalPath(repoRoot);
+  const insideSkill = hasSkillFile(src);
+  for (const entry of await readdir(src, { withFileTypes: true })) {
+    const from = join(src, entry.name);
+    const to = join(dst, entry.name);
+    if (entry.isSymbolicLink()) {
+      const target = await resolveSkillLink(root, from);
+      if (target) {
+        await copySkillTree(
+          target,
+          to,
+          true,
+          await createLinkedSkillScan(root, target),
+        );
+      }
+      continue;
+    }
+    if (entry.isDirectory()) {
+      if (
+        !insideSkill &&
+        isIgnoredSkillEntry(entry.name) &&
+        !hasSkillFile(from)
+      ) {
+        continue;
+      }
+      await copySkillTree(from, to, insideSkill);
+    } else if (entry.isFile()) {
+      await cp(from, to);
+    }
+  }
+}
+
+async function copySkillTree(
+  src: string,
+  dst: string,
+  insideSkill: boolean,
+  linkedScan?: LinkedSkillScan,
+  untrackedDepth = 0,
+): Promise<void> {
+  if (!(await prepareAgentsDirectory(dst, true))) {
+    return;
+  }
+  const copySupportFiles = insideSkill || hasSkillFile(src);
+  for (const entry of await readdir(src, { withFileTypes: true })) {
+    const from = join(src, entry.name);
+    const to = join(dst, entry.name);
+    if (entry.isDirectory()) {
+      if (
+        !copySupportFiles &&
+        isIgnoredSkillEntry(entry.name) &&
+        !hasSkillFile(from)
+      ) {
+        continue;
+      }
+      const depth = linkedScan ? linkedScan(src, from, untrackedDepth) : 0;
+      if (depth !== undefined) {
+        await copySkillTree(from, to, copySupportFiles, linkedScan, depth);
+      }
+    } else if (entry.isFile()) {
+      await cp(from, to);
     }
   }
 }

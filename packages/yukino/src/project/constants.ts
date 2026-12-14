@@ -5,6 +5,9 @@ export const PROJECT_SKILLS_DIR = ".agents/skills";
 export const PROJECT_WORKFLOWS_DIR = "workflows";
 export const MAX_RESOURCE_BYTES = 2 * 1024 * 1024;
 export const MAX_RESOURCE_FILES = 2048;
+/** Untracked skill directories are scanned this many levels below a tracked boundary. */
+export const MAX_UNTRACKED_SKILL_DEPTH = 1;
+export const SKILL_GIT_QUERY_TIMEOUT_MS = 10_000;
 export const ESM_EXTENSIONS = new Set([".js", ".mjs"]);
 export const ENV_REFERENCE_RE =
   /\$\{([A-Za-z_]\w*)(?::-([^}]*))?\}|\$([A-Za-z_]\w*)/gu;

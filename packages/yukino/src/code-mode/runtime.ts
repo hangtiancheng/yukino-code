@@ -35,13 +35,15 @@ import {
   CODE_MODE_PRELUDE_SOURCE,
   CODE_MODE_SCRIPT_PREFIX,
   CODE_MODE_SCRIPT_SUFFIX,
-  type CodeModeVmLimits,
 } from "@/code-mode/snippets.js";
 import type {
   CodeModeRun,
   CodeModeRunOptions,
   CodeModeStart,
+  CodeModeVmLimits,
   CodeModeVmResult,
+  CodeModeWorkerData,
+  CodeModeWorkerDelivery,
   CodeModeOutcome,
   WorkflowVmStart,
   WorkflowVmOutcome,
@@ -298,7 +300,13 @@ function startVmRun<T extends CodeModeOutcome | WorkflowVmOutcome>(
         }
         sentSeq = seq;
         pending.delete(id);
-        worker.postMessage({ type: "deliver", seq, now, id, outcome: parsed });
+        worker.postMessage({
+          type: "deliver",
+          seq,
+          now,
+          id,
+          outcome: parsed,
+        } satisfies CodeModeWorkerDelivery);
       } catch (error) {
         stop(asErrorString(error));
       }
@@ -411,7 +419,7 @@ function startVmRun<T extends CodeModeOutcome | WorkflowVmOutcome>(
                 CODE_MODE_SCRIPT_SUFFIX,
             limits: VM_LIMITS,
             control: control.buffer,
-          },
+          } satisfies CodeModeWorkerData,
           execArgv: [],
         });
         worker.on("message", (raw: unknown) => {

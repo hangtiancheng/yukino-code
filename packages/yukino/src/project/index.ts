@@ -37,7 +37,7 @@ import type {
 } from "@/project/types.js";
 import { yukinoPath } from "@/storage/index.js";
 
-export * from "@/project/types.js";
+export type * from "@/project/types.js";
 export * from "@/project/constants.js";
 
 const liveContexts = new Map<string, Set<ResolvedProjectContext>>();

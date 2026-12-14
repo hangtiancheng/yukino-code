@@ -1,18 +1,5 @@
 import type { CodeModeStart } from "@/code-mode/types.js";
 
-export interface CodeModeVmLimits {
-  memoryBytes: number;
-  stackBytes: number;
-  jobsPerBatch: number;
-  maxOutputChars: number;
-  maxBridgeChars: number;
-  maxOutputItems: number;
-  maxStoreChars: number;
-  maxStoreValueChars: number;
-  maxCalls: number;
-  maxPendingCalls: number;
-}
-
 export const CODE_MODE_PRELUDE_SOURCE = String.raw`
 ((config) => {
   "use strict";

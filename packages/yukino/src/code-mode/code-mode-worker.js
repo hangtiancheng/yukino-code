@@ -1,13 +1,36 @@
+// @ts-check
+
 import { readFile } from "node:fs/promises";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 import { parentPort, workerData } from "node:worker_threads";
 
 import { Intrinsics, JSException, QuickJS } from "quickjs-wasi";
 
-const { start, prelude, script, limits } = workerData;
-const control = new Int32Array(workerData.control);
+/** @import { Deferred, HostFunction, JSValueHandle } from "quickjs-wasi" */
+/** @import { CodeModeCall, CodeModeVmResult, CodeModeWorkerData, CodeModeWorkerDelivery } from "./types.js" */
+
+/** @typedef {{ type: "text", text: string } | { type: "image", source: { type: "base64", data: string, media_type: string } }} OutputBlock */
+/** @typedef {{ ok: true, value?: unknown } | { ok: false, error: string }} Completion */
+/**
+ * @typedef {({ type: "call" | "workflow_call" } & CodeModeCall)
+ *   | { type: "output", block: OutputBlock }
+ *   | { type: "idle", seq: number, issued: number }
+ *   | ({ type: "result", during: CodeModeVmResult["during"], store?: Record<string, unknown> } & Completion)} WorkerMessage
+ */
+
+if (!parentPort) {
+  throw new Error("CodeMode requires a worker thread");
+}
+
+const port = parentPort;
+/** @type {CodeModeWorkerData} */
+const { start, prelude, script, limits, control: controlBuffer } = workerData;
+const control = new Int32Array(controlBuffer);
+/** @type {Map<number, Deferred>} */
 const pending = new Map();
+/** @type {CodeModeWorkerDelivery[]} */
 const deliveries = [];
+/** @type {JSValueHandle[]} */
 const transientHandles = [];
 const store = new Map(
   Object.entries(start.store).map(([key, value]) => [
@@ -16,16 +39,22 @@ const store = new Map(
   ]),
 );
 const toolNames = new Set(start.tools.map((tool) => tool.name));
+/** @type {QuickJS | undefined} */
 let vm;
+/** @type {JSValueHandle | undefined} */
 let controls;
+/** @type {JSValueHandle | undefined} */
 let advanceClock;
+/** @type {JSValueHandle | undefined} */
 let serialize;
+/** @type {JSValueHandle | undefined} */
 let task;
 let seq = 0;
 let issued = 0;
 let outputChars = 0;
 let callChars = 0;
 let outputItems = 0;
+/** @type {string | undefined} */
 let fatal;
 let exited = false;
 let finished = false;
@@ -55,10 +84,12 @@ function check() {
     throw new Error("CodeMode exited");
   }
 }
+/** @param {string} message @returns {never} */
 function limit(message) {
   fatal = message;
   throw new Error(message);
 }
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
 function plain(value) {
   return (
     value !== null &&
@@ -68,6 +99,22 @@ function plain(value) {
       Object.getPrototypeOf(value) === null)
   );
 }
+/** @param {unknown} block @returns {block is OutputBlock} */
+function isOutputBlock(block) {
+  return (
+    plain(block) &&
+    ((block.type === "text" && typeof block.text === "string") ||
+      (block.type === "image" &&
+        plain(block.source) &&
+        block.source.type === "base64" &&
+        typeof block.source.data === "string" &&
+        typeof block.source.media_type === "string" &&
+        ["image/jpeg", "image/png", "image/gif", "image/webp"].includes(
+          block.source.media_type,
+        )))
+  );
+}
+/** @param {JSValueHandle | undefined} handle */
 function string(handle) {
   if (!handle?.isString) {
     throw new Error("Invalid CodeMode bridge argument");
@@ -79,11 +126,13 @@ function discardTransients() {
     handle.dispose();
   }
 }
+/** @returns {Record<string, unknown>} */
 function currentStore() {
   return Object.fromEntries(
     [...store].map(([key, value]) => [key, JSON.parse(value)]),
   );
 }
+/** @param {unknown} error */
 function errorText(error) {
   if (error instanceof Error) {
     return error.message;
@@ -116,23 +165,35 @@ function clean() {
     vm.dispose();
   }
 }
-function finish(ok, value, error) {
+/** @param {WorkerMessage} message */
+function postMessage(message) {
+  port.postMessage(message);
+}
+
+/** @param {Completion} completion */
+function finish(completion) {
   if (finished) {
     return;
   }
   finished = true;
   deliveries.length = 0;
-  parentPort.postMessage({
+  postMessage({
     type: "result",
-    ok,
     during: { seq, issued },
-    ...(ok
-      ? { store: currentStore(), ...(value === undefined ? {} : { value }) }
-      : { error: error.slice(0, limits.maxOutputChars) }),
+    ...(completion.ok
+      ? {
+          ok: true,
+          store: currentStore(),
+          ...(completion.value === undefined
+            ? {}
+            : { value: completion.value }),
+        }
+      : { ok: false, error: completion.error.slice(0, limits.maxOutputChars) }),
   });
   clean();
-  parentPort.close();
+  port.close();
 }
+/** @param {unknown} error */
 function fail(error) {
   let message;
   try {
@@ -153,13 +214,15 @@ function fail(error) {
     Atomics.load(control, 0) === 0 &&
     Date.now() < start.deadline
   ) {
-    finish(true);
+    finish({ ok: true });
   } else {
-    finish(false, undefined, message);
+    finish({ ok: false, error: message });
   }
 }
 
-function installBridge() {
+/** @param {QuickJS} vm */
+function installBridge(vm) {
+  /** @type {Record<string, HostFunction>} */
   const callbacks = {
     __codeModeCall(nameHandle, argsHandle) {
       check();
@@ -169,6 +232,7 @@ function installBridge() {
       callChars += encoded.length;
       if (callChars > limits.maxBridgeChars)
         limit("CodeMode tool bridge limit exceeded");
+      /** @type {unknown} */
       const args = JSON.parse(encoded);
       if (!toolNames.has(name) || !plain(args)) {
         throw new Error("Invalid CodeMode tool call");
@@ -182,7 +246,7 @@ function installBridge() {
       const id = ++issued;
       Atomics.store(control, 2, issued);
       pending.set(id, deferred);
-      parentPort.postMessage({ type: "call", id, name, args });
+      postMessage({ type: "call", id, name, args });
       return deferred.handle;
     },
     __workflowCall(nameHandle, argsHandle) {
@@ -193,6 +257,7 @@ function installBridge() {
       callChars += encoded.length;
       if (callChars > limits.maxBridgeChars)
         limit("Workflow bridge limit exceeded");
+      /** @type {unknown} */
       const args = JSON.parse(encoded);
       if (!["agent", "workflow", "phase", "log"].includes(name) || !plain(args))
         throw new Error("Invalid Workflow call");
@@ -203,26 +268,15 @@ function installBridge() {
       const id = ++issued;
       Atomics.store(control, 2, issued);
       pending.set(id, deferred);
-      parentPort.postMessage({ type: "workflow_call", id, name, args });
+      postMessage({ type: "workflow_call", id, name, args });
       return deferred.handle;
     },
     __codeModeOutput(blockHandle) {
       check();
       const encoded = string(blockHandle);
+      /** @type {unknown} */
       const block = JSON.parse(encoded);
-      if (
-        !plain(block) ||
-        !(
-          (block.type === "text" && typeof block.text === "string") ||
-          (block.type === "image" &&
-            plain(block.source) &&
-            block.source.type === "base64" &&
-            typeof block.source.data === "string" &&
-            ["image/jpeg", "image/png", "image/gif", "image/webp"].includes(
-              block.source.media_type,
-            ))
-        )
-      ) {
+      if (!isOutputBlock(block)) {
         throw new Error("Invalid CodeMode output block");
       }
       if (
@@ -233,7 +287,7 @@ function installBridge() {
       }
       outputItems++;
       outputChars += encoded.length;
-      parentPort.postMessage({ type: "output", block });
+      postMessage({ type: "output", block });
       return vm.undefined;
     },
     __codeModeStore(keyHandle, valueHandle) {
@@ -289,7 +343,12 @@ function installBridge() {
   });
 }
 
-async function drain() {
+/**
+ * @param {QuickJS} vm
+ * @param {JSValueHandle} task
+ * @param {JSValueHandle} serialize
+ */
+async function drain(vm, task, serialize) {
   const exports = vm._getExports();
   // 3.6.2's executePendingJobs() is unbounded. Use its pinned single-job exports.
   while (exports.qjs_is_job_pending()) {
@@ -313,7 +372,7 @@ async function drain() {
     await yieldTurn();
   }
   if (exited) {
-    finish(true);
+    finish({ ok: true });
     return;
   }
   check();
@@ -325,7 +384,7 @@ async function drain() {
       if ("error" in result) {
         const message = handle.toString();
         check();
-        finish(false, undefined, message);
+        finish({ ok: false, error: message });
       } else {
         const encoded = vm.callFunction(serialize, vm.undefined, handle);
         try {
@@ -337,7 +396,10 @@ async function drain() {
           ) {
             limit("CodeMode output limit exceeded");
           }
-          finish(true, json === undefined ? undefined : JSON.parse(json));
+          finish({
+            ok: true,
+            value: json === undefined ? undefined : JSON.parse(json),
+          });
         } finally {
           encoded.dispose();
           discardTransients();
@@ -353,11 +415,19 @@ async function drain() {
       "CodeMode stalled: unresolved promise with no pending tool calls",
     );
   }
-  parentPort.postMessage({ type: "idle", seq, issued });
+  postMessage({ type: "idle", seq, issued });
 }
 
 async function pump() {
-  if (!ready || pumping || finished) {
+  if (
+    !ready ||
+    pumping ||
+    finished ||
+    !vm ||
+    !advanceClock ||
+    !task ||
+    !serialize
+  ) {
     return;
   }
   pumping = true;
@@ -365,11 +435,13 @@ async function pump() {
     while (deliveries.length && !finished) {
       const message = deliveries.shift();
       check();
+      const deferred = message && pending.get(message.id);
       if (
+        !message ||
         message.type !== "deliver" ||
         message.seq !== seq + 1 ||
         !Number.isFinite(message.now) ||
-        !pending.has(message.id)
+        !deferred
       ) {
         throw new Error("Invalid CodeMode delivery");
       }
@@ -381,7 +453,6 @@ async function pump() {
       } finally {
         clock.dispose();
       }
-      const deferred = pending.get(message.id);
       pending.delete(message.id);
       const outcome = message.outcome;
       const value = outcome.ok
@@ -389,6 +460,9 @@ async function pump() {
         : vm.newError(outcome.error);
       try {
         if (start.workflow && !outcome.ok) {
+          if (!("budgetSpent" in outcome)) {
+            throw new Error("Invalid Workflow delivery");
+          }
           const spent = vm.newNumber(outcome.budgetSpent);
           try {
             vm.setProp(value, "budgetSpent", spent);
@@ -405,7 +479,7 @@ async function pump() {
         value.dispose();
         deferred.handle.dispose();
       }
-      await drain();
+      await drain(vm, task, serialize);
     }
   } catch (error) {
     fail(error);
@@ -414,7 +488,7 @@ async function pump() {
   }
 }
 
-parentPort.on("message", (message) => {
+port.on("message", (/** @type {CodeModeWorkerDelivery} */ message) => {
   if (finished) {
     return;
   }
@@ -439,13 +513,13 @@ try {
     throw new Error("CodeMode requires quickjs-wasi 3.6.2");
   }
   check();
-  installBridge();
+  installBridge(vm);
   controls = vm.evalCode(prelude, "code-mode-prelude.js");
   advanceClock = controls.getProp("advanceClock");
   serialize = controls.getProp("serialize");
   task = vm.evalCode(script, "code-mode.js");
   discardTransients();
-  await drain();
+  await drain(vm, task, serialize);
   ready = true;
   await pump();
 } catch (error) {

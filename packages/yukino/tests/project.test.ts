@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -69,6 +70,20 @@ function writeMcp(value: unknown, directory = cwd): void {
     join(directory, ".mcp.json"),
     JSON.stringify({ mcpServers: value }),
   );
+}
+
+function runGit(repo: string, args: string[]): void {
+  const emptyConfig = join(repo, ".empty-gitconfig");
+  writeFileSync(emptyConfig, "");
+  execFileSync("git", args, {
+    cwd: repo,
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: emptyConfig,
+      GIT_CONFIG_NOSYSTEM: "1",
+    },
+    stdio: "ignore",
+  });
 }
 
 function writeExtension(
@@ -982,6 +997,15 @@ describe("persistent identity, review and revocation", () => {
     symlinkSync(target, join(skills, "demo"), "junction");
     symlinkSync(outside, join(skills, "external"), "junction");
     symlinkSync(join(root, "missing"), join(skills, "broken"), "junction");
+    const vendor = join(root, "vendor", "helpers");
+    mkdirSync(join(target, "node_modules", ".bin"), { recursive: true });
+    mkdirSync(vendor, { recursive: true });
+    writeFileSync(join(vendor, "notes.md"), "helper");
+    symlinkSync(vendor, join(target, "helpers"), "junction");
+    symlinkSync(
+      join(vendor, "notes.md"),
+      join(target, "node_modules", ".bin", "tool"),
+    );
     const { project } = await resolve(
       { trust: "once" },
       globalConfig(),
@@ -1000,6 +1024,71 @@ describe("persistent identity, review and revocation", () => {
     writeFileSync(file, body + " changed");
     const changed = await resolve({ trust: "once" }, globalConfig(), nested);
     expect(changed.project.fingerprint).not.toBe(project.fingerprint);
+  });
+
+  it("limits untracked skill-link scans below a tracked boundary", async () => {
+    const root = realpathSync(cwd);
+    const skills = join(root, ".agents", "skills");
+    const target = join(root, "vendor", "demo");
+    mkdirSync(join(target, "references", "deep"), { recursive: true });
+    mkdirSync(skills, { recursive: true });
+    const body = "---\nname: shallow\ndescription: Shallow\n---\nBody";
+    const file = join(target, "SKILL.md");
+    const note = join(target, "references", "notes.md");
+    const hidden = join(target, "references", "deep", "hidden.md");
+    writeFileSync(file, body);
+    writeFileSync(note, "notes");
+    writeFileSync(hidden, "hidden");
+    symlinkSync(target, join(skills, "demo"), "junction");
+
+    const { project } = await resolve({ trust: "once" });
+
+    const paths = project.manifest.map((entry) => entry.path);
+    expect(paths).toContain(file);
+    expect(paths).toContain(note);
+    expect(paths).not.toContain(hidden);
+  });
+
+  it("scans tracked skill-link targets recursively", async () => {
+    const root = realpathSync(cwd);
+    const skills = join(root, ".agents", "skills");
+    const target = join(root, "packages", "demo");
+    mkdirSync(join(target, "references", "deep"), { recursive: true });
+    mkdirSync(skills, { recursive: true });
+    const body = "---\nname: tracked\ndescription: Tracked\n---\nBody";
+    const hidden = join(target, "references", "deep", "notes.md");
+    writeFileSync(join(target, "SKILL.md"), body);
+    writeFileSync(hidden, "notes");
+    symlinkSync(target, join(skills, "demo"), "junction");
+    runGit(root, ["init", "-q"]);
+    runGit(root, ["add", "packages/demo"]);
+
+    const { project } = await resolve({ trust: "once" });
+
+    expect(project.manifest.map((entry) => entry.path)).toContain(hidden);
+  });
+
+  it("scans .agents skills even when Git ignores them", async () => {
+    const root = realpathSync(cwd);
+    const target = join(root, ".agents", "skills", "demo");
+    mkdirSync(target, { recursive: true });
+    const file = join(target, "SKILL.md");
+    const deep = join(target, "deep", "nested", "notes.md");
+    writeFileSync(
+      file,
+      "---\nname: ignored-dir\ndescription: Ignored\n---\nBody",
+    );
+    mkdirSync(join(target, "deep", "nested"), { recursive: true });
+    writeFileSync(deep, "notes");
+    writeFileSync(join(root, ".gitignore"), ".agents/\n");
+    runGit(root, ["init", "-q"]);
+    runGit(root, ["check-ignore", "--quiet", ".agents/skills/demo/SKILL.md"]);
+
+    const { project } = await resolve({ trust: "once" });
+
+    const paths = project.manifest.map((entry) => entry.path);
+    expect(paths).toContain(file);
+    expect(paths).toContain(deep);
   });
 
   it("rejects symlinked project files without execution", async () => {
