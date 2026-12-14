@@ -29,6 +29,7 @@ import {
   type ProjectContext,
   type ProjectResourceHooks,
 } from "@/project/index.js";
+import { SkillCatalog } from "@/skills/catalog.js";
 import { yukinoPath } from "@/storage/index.js";
 import { trustGrants } from "@/storage/schema.js";
 import { withPrivateDatabase } from "@/storage/sqlite.js";
@@ -958,6 +959,47 @@ describe("persistent identity, review and revocation", () => {
     symlinkSync(outside, yukinoPath("yukino.db"));
     await expect(resolve({ trust: "persistent" })).rejects.toThrow(/symlinks/);
     expect(readFileSync(outside, "utf8")).toBe("keep");
+  });
+
+  it("pins pnpm skill links within the repository and skips broken and external links", async () => {
+    const root = realpathSync(cwd);
+    const skills = join(root, ".agents", "skills");
+    const nested = join(root, "packages", "cli");
+    const target = join(root, "node_modules", "example", "skills", "demo");
+    const outside = mkdtempSync(join(tmpdir(), "outside-skills-"));
+    directories.push(outside);
+    for (const dir of [skills, nested, target, join(root, ".git")]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    const file = join(target, "SKILL.md");
+    const body =
+      "---\nname: linked-demo\ndescription: Linked skill\n---\nApproved";
+    writeFileSync(file, body);
+    writeFileSync(
+      join(outside, "SKILL.md"),
+      body.replace("linked-demo", "external-demo"),
+    );
+    symlinkSync(target, join(skills, "demo"), "junction");
+    symlinkSync(outside, join(skills, "external"), "junction");
+    symlinkSync(join(root, "missing"), join(skills, "broken"), "junction");
+    const { project } = await resolve(
+      { trust: "once" },
+      globalConfig(),
+      nested,
+    );
+    expect(project.manifest.map((entry) => entry.path)).toEqual([file]);
+    const catalog = new SkillCatalog();
+    catalog.load(nested, {
+      projectPaths: project.getResourcePaths("skills"),
+      projectFileDigests: new Map(
+        project.manifest.map((entry) => [entry.path, entry.digest]),
+      ),
+    });
+    expect(catalog.get("linked-demo")?.sourceDir).toBe(target);
+    expect(catalog.get("external-demo")).toBeUndefined();
+    writeFileSync(file, body + " changed");
+    const changed = await resolve({ trust: "once" }, globalConfig(), nested);
+    expect(changed.project.fingerprint).not.toBe(project.fingerprint);
   });
 
   it("rejects symlinked project files without execution", async () => {

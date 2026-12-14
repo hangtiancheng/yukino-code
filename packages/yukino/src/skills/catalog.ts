@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  lstatSync,
   readdirSync,
   readFileSync,
   existsSync,
@@ -73,7 +74,13 @@ export class SkillCatalog {
         continue;
       }
 
-      this.scanDirectory(dir, new Set());
+      this.scanDirectory(
+        dir,
+        new Set(),
+        Boolean(
+          options.projectFileDigests && options.projectPaths?.includes(dir),
+        ),
+      );
     }
 
     for (const [name, entry] of this.entries) {
@@ -145,17 +152,24 @@ export class SkillCatalog {
     ];
   }
 
-  private scanDirectory(dir: string, visited: Set<string>) {
+  private scanDirectory(dir: string, visited: Set<string>, managed: boolean) {
     let dirEntries: string[];
     try {
       const canonical = realpathSync(dir);
+      if (managed && canonical !== dir) {
+        return;
+      }
       if (visited.has(canonical)) {
         return;
       }
       visited.add(canonical);
       this.dirModTimes.set(dir, statSync(dir).mtimeMs);
       const skillFile = join(dir, SKILL_FILE_NAME);
-      if (existsSync(skillFile)) {
+      if (
+        managed
+          ? lstatSync(skillFile, { throwIfNoEntry: false })?.isFile()
+          : existsSync(skillFile)
+      ) {
         this.loadSkill(skillFile, dir);
         return;
       }
@@ -174,9 +188,9 @@ export class SkillCatalog {
         continue;
       }
       try {
-        const stat = statSync(fullPath);
+        const stat = managed ? lstatSync(fullPath) : statSync(fullPath);
         if (stat.isDirectory()) {
-          this.scanDirectory(fullPath, visited);
+          this.scanDirectory(fullPath, visited, managed);
         }
       } catch (err) {
         // A broken symlink or a concurrently removed entry must not hide other skills.

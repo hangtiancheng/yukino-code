@@ -30,8 +30,10 @@ import type {
   ProjectDiscovery,
   ProjectManifestEntry,
 } from "@/project/types.js";
+import { SKILL_FILE_NAME } from "@/skills/constants.js";
 import {
   canonicalPath,
+  isPathWithin,
   projectAncestorDirs,
   relativePathWithin,
 } from "@/utils/paths.js";
@@ -106,6 +108,7 @@ async function collectFiles(
   path: string,
   kind: ProjectManifestEntry["kind"],
   manifest: ProjectManifestEntry[],
+  linkedSkills?: string[],
 ): Promise<void> {
   projectResourcePath(cwd, cwd, path);
   const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -118,7 +121,28 @@ async function collectFiles(
       throw new ConfigError(PROJECT_ERRORS.tooManyFiles);
     }
     for (const name of entries.sort()) {
-      await collectFiles(cwd, join(path, name), kind, manifest);
+      const child = join(path, name);
+      if (
+        linkedSkills &&
+        lstatSync(child, { throwIfNoEntry: false })?.isSymbolicLink()
+      ) {
+        // pnpm installs skills as directory links. Pin their targets for trust and loading.
+        const target = await realpath(child).catch(() => undefined);
+        if (
+          !target ||
+          !isPathWithin(cwd, target) ||
+          !lstatSync(target, { throwIfNoEntry: false })?.isDirectory() ||
+          !lstatSync(join(target, SKILL_FILE_NAME), {
+            throwIfNoEntry: false,
+          })?.isFile()
+        ) {
+          continue;
+        }
+        linkedSkills.push(target);
+        await collectFiles(cwd, target, kind, manifest);
+        continue;
+      }
+      await collectFiles(cwd, child, kind, manifest);
     }
   } else {
     const data = await readResource(cwd, path);
@@ -215,11 +239,10 @@ export async function discoverProject(
     manifest.push({ kind: "mcp", path: mcpPath, digest: digest(mcpData) });
   }
   validateMcpServers({ mcp_servers: mcpServers });
-  const resources = {
+  const ancestors = projectAncestorDirs(canonicalCwd);
+  const resources: ProjectDiscovery["resources"] = {
     prompts: [join(base, PROJECT_PROMPTS_DIR)],
-    skills: projectAncestorDirs(canonicalCwd).map((dir) =>
-      join(dir, PROJECT_SKILLS_DIR),
-    ),
+    skills: [],
     workflow: [join(base, PROJECT_WORKFLOWS_DIR)],
   };
   for (const kind of RESOURCE_KINDS) {
@@ -234,13 +257,22 @@ export async function discoverProject(
         projectResourcePath(canonicalCwd, base, path),
       );
     }
+    if (kind === "skills") {
+      for (const dir of ancestors) {
+        const path = join(dir, PROJECT_SKILLS_DIR);
+        resources.skills.push(path);
+        await collectFiles(
+          ancestors[0],
+          path,
+          kind,
+          manifest,
+          resources.skills,
+        );
+      }
+      continue;
+    }
     for (const path of resources[kind]) {
-      await collectFiles(
-        kind === "skills" ? projectAncestorDirs(canonicalCwd)[0] : canonicalCwd,
-        path,
-        kind,
-        manifest,
-      );
+      await collectFiles(canonicalCwd, path, kind, manifest);
     }
   }
   const extensions: { name: string; path: string }[] = [];
