@@ -9,12 +9,28 @@ and a `github_tool` that runs GitHub CLI commands, plus PostgreSQL, MySQL, Redis
 [![npm](https://img.shields.io/npm/v/@yukino.js/mcp?label=npm&color=F05138)](https://www.npmjs.com/package/@yukino.js/mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f5a623.svg)](../../LICENSE)
 
+## Getting started
+
+Use **Node.js 24.6 or newer**. To connect from Yukino, install the server and add an entry to the existing `mcp_servers` list in `~/.yukino/config.yaml`.
+
+```sh
+npm install -g @yukino.js/mcp
+```
+
+```yaml
+mcp_servers:
+  - name: yukino
+    command: yukino-mcp
+    enabled: true
+```
+
+Run `/mcp reload` in Yukino after saving. The client starts the server over stdio. For a checkout, build the package and use `command: node` with `args: ["/absolute/path/to/packages/mcp/dist/main.js"]` to launch the built entry directly.
+
+The server loads environment variables and reads `.env` from its working directory. Use a trusted directory and grant only the credentials needed for your tools. GitHub and database tools can make changes with those credentials. For document search, configure [the embedding provider](#configuration) before starting the server.
+
 ## Tools
 
-All public tool names are explicitly maintained in `src/tools/names.ts`.
-Names use snake_case with at least two words. Existing compound names such as
-`create_app` and `docs_sync` remain unchanged; single-word names use `_tool`,
-including `docs_tool` and `github_tool`.
+[Public tool names](./src/tools/names.ts) and [registered modules](./src/tools/index.ts) define the server catalog.
 
 ### `docs_tool`
 
@@ -22,7 +38,9 @@ Semantic (embedding-based) RAG search over the local Yukino knowledge base,
 built from the Markdown/text documents in `YUKINO_DOCS_DIR` (default
 `~/.yukino/docs`). Embeddings are stored in a local SQLite index
 (`YUKINO_INDEX_DB`, default `~/.yukino/yukino.db`) and retrieved with cosine
-similarity scoring — no external service is required.
+similarity scoring. Indexing sends document chunks to the configured embedding
+endpoint, and search sends the query. Set `EMBEDDING_MODEL`, `EMBEDDING_BASE_URL`
+and `EMBEDDING_API_KEY` or `OPENAI_API_KEY`. Other tools can run without these settings.
 
 - **Input** — `query` (natural language), `top_k` (1–10, default 3).
 - **Output** — the most relevant document chunks with source file, section title,
@@ -45,8 +63,7 @@ support fall back to a text note.
 ### `github_tool`
 
 Run any GitHub CLI (`gh`) command through one tool: repositories, issues, PRs,
-reviews/merges, Actions, releases/assets, projects, REST and GraphQL. The former
-`github_*` wrappers are replaced by this single entry point.
+reviews/merges, Actions, releases/assets, projects, REST and GraphQL.
 
 - **Input** — `args` (argument array without the leading `gh`), optional `cwd`,
   `stdin`, `timeout_ms` (default `60000`) and `response_format` (`text` or `base64`).
@@ -414,32 +431,29 @@ Legacy librdkafka configuration keys are rejected.
 | `HOST`                    | HTTP transport bind address                                        | `127.0.0.1`              |
 | `PORT`                    | HTTP transport port                                                | `3300`                   |
 
-Both **stdio** (default) and **HTTP** transports are supported: `--http` (or
-`MCP_TRANSPORT=http`) starts `startHttpServer`, which serves the same tools over
-streamable HTTP (`POST /mcp`).
+Run `yukino-mcp --http` or set `MCP_TRANSPORT=http` to switch from stdio to Streamable HTTP. Clients send `POST` requests to `http://127.0.0.1:3300/mcp` by default. A browser GET returns HTTP 405.
 The HTTP endpoints are **unauthenticated**; keep `HOST` bound to localhost (the
 default) and only enable HTTP on a trusted machine.
 
-## Getting started
-
-Requires **Node.js 24 or newer**: the docs index is built on the built-in
-`node:sqlite` module, which does not exist on older runtimes.
+## Development
 
 Run from the repository root:
 
 ```sh
-pnpm install
-cp packages/mcp/.env.example packages/mcp/.env   # configure the embedding provider
+pnpm install --frozen-lockfile
+cp -n packages/mcp/.env.example packages/mcp/.env  # edit before using document search
 pnpm --filter @yukino.js/mcp dev         # build UI + run over stdio
 ```
 
-| Command                                  | Description                        |
-| ---------------------------------------- | ---------------------------------- |
-| `pnpm --filter @yukino.js/mcp dev`       | Build UI + run over stdio          |
-| `pnpm --filter @yukino.js/mcp build`     | Bundle (tsup) + build UI           |
-| `pnpm --filter @yukino.js/mcp test`      | Build UI + vitest                  |
-| `pnpm --filter @yukino.js/mcp happy:fix` | Typecheck, format, build and tests |
-| `pnpm build` (root)                      | Build every workspace app          |
+| Command                                  | Description                              |
+| ---------------------------------------- | ---------------------------------------- |
+| `pnpm --filter @yukino.js/mcp dev`       | Build UI + run over stdio                |
+| `pnpm --filter @yukino.js/mcp build`     | Bundle (tsup) + build UI                 |
+| `pnpm --filter @yukino.js/mcp test`      | Build UI + vitest                        |
+| `pnpm --filter @yukino.js/mcp happy:fix` | Typecheck, lint, format, build and tests |
+| `pnpm build` (root)                      | Build every workspace app                |
+
+The Kafka integration test runs only when `KAFKA_TEST_BROKERS` is set. Use a disposable cluster because the test creates and deletes a topic.
 
 ## Layout
 

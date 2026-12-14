@@ -25,7 +25,7 @@ export const INSTALL_METHODS: InstallMethod[] = [
     id: "powershell",
     label: "PowerShell",
     command:
-      "irm https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/install.ps1 | iex",
+      "& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/install.ps1)))",
   },
   { id: "npm", label: "npm", command: "npm i -g @yukino.js/yukino" },
   { id: "pnpm", label: "pnpm", command: "pnpm add -g @yukino.js/yukino" },
@@ -168,7 +168,7 @@ export const observabilityList: ObsBadge[] = [
   { id: "sentry", name: "Sentry" },
 ];
 
-export type RunModeId = "tui" | "print" | "remote" | "rpc" | "a2a";
+export type RunModeId = "tui" | "print" | "remote" | "rpc" | "acp" | "a2a";
 
 export interface RunMode {
   id: RunModeId;
@@ -190,6 +190,7 @@ export const runModes: RunMode[] = [
     icon: icons.braces,
     command: "yukino --rpc",
   },
+  { id: "acp", icon: icons.plug, command: "yukino --acp" },
   { id: "a2a", icon: icons.network, command: "yukino --a2a" },
 ];
 

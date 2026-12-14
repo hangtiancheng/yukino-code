@@ -1,4 +1,14 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 import yaml from "js-yaml";
@@ -23,37 +33,25 @@ const starter = {
 const installers = [
   {
     file: "install.sh",
-    pattern: /^\tcat >"\$CONFIG_FILE" <<'EOF'\n([\s\S]*?)\nEOF$/gm,
-    prefix: [
-      'CONFIG_DIR="$HOME/.yukino"',
-      'CONFIG_FILE="$CONFIG_DIR/config.yaml"',
-      'if [ -f "$CONFIG_FILE" ]; then',
-      '\tinfo "Config already exists at $CONFIG_FILE."',
-      "else",
-      '\tmkdir -p "$CONFIG_DIR"',
-      "\tcat >\"$CONFIG_FILE\" <<'EOF'",
-    ].join("\n"),
-    suffix: 'EOF\n\tok "Wrote default config to $CONFIG_FILE"\nfi',
+    pattern: /^\s*cat >"\$CONFIG_FILE" <<'EOF'\n([\s\S]*?)\nEOF$/gm,
+    shell: "bash",
+    version: ["--version=v1.2.3-rc.1"],
+    tag: ["--tag=preview"],
+    shortcut: ["--dev"],
+    uninstall: ["--uninstall"],
+    invalid: ["--tag=../local"],
+    help: ["--help"],
   },
   {
     file: "install.ps1",
-    pattern: /^\t\$DefaultConfig = @'\n([\s\S]*?)\n'@$/gm,
-    prefix: [
-      '$ConfigDir = Join-Path $HOME ".yukino"',
-      '$ConfigFile = Join-Path $ConfigDir "config.yaml"',
-      "if (Test-Path -LiteralPath $ConfigFile) {",
-      '\tWrite-Info "Config already exists at $ConfigFile."',
-      "}",
-      "else {",
-      "\tNew-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null",
-      "\t$DefaultConfig = @'",
-    ].join("\n"),
-    suffix: [
-      "'@",
-      "\t[System.IO.File]::WriteAllText($ConfigFile, $DefaultConfig, [System.Text.UTF8Encoding]::new($false))",
-      '\tWrite-Ok "Wrote default config to $ConfigFile"',
-      "}",
-    ].join("\n"),
+    pattern: /^\s*\$DefaultConfig = @'\n([\s\S]*?)\n'@$/gm,
+    shell: "pwsh",
+    version: ["-Version", "v1.2.3-rc.1"],
+    tag: ["-Tag", "preview"],
+    shortcut: ["-Dev"],
+    uninstall: ["-Uninstall"],
+    invalid: ["-Tag", "../local"],
+    help: ["-Help"],
   },
 ];
 
@@ -69,10 +67,10 @@ function readTemplate(installer: (typeof installers)[number]) {
     throw new Error(`Missing literal config template in ${installer.file}`);
   }
   const data: unknown = yaml.load(template);
-  return { source, template, data, config: AppConfigSchema.parse(data) };
+  return { template, data, config: AppConfigSchema.parse(data) };
 }
 
-describe("installer config templates (read-only data extraction)", () => {
+describe("installer config templates", () => {
   it.each(installers)(
     "provides safe minimal defaults in $file",
     (installer) => {
@@ -95,15 +93,85 @@ describe("installer config templates (read-only data extraction)", () => {
     expect(shell?.config).toEqual(powershell?.config);
   });
 
-  it.each(installers)(
-    "preserves the existing-file guard in $file",
-    (installer) => {
-      const { source, template } = readTemplate(installer);
-      expect(source).toContain(
-        `${installer.prefix}\n${template}\n${installer.suffix}`,
-      );
-    },
-  );
+  for (const installer of installers) {
+    const { shell, file, version, tag, shortcut, uninstall, invalid, help } =
+      installer;
+    const available =
+      process.platform !== "win32" &&
+      !spawnSync(shell, shell === "bash" ? ["--version"] : ["-Version"]).error;
+    it.skipIf(!available)(
+      `checks installation, failure and uninstall in ${file}`,
+      () => {
+        const home = mkdtempSync(resolve(tmpdir(), "yukino-install-"));
+        const config = resolve(home, ".yukino/config.yaml");
+        const log = resolve(home, "npm.log");
+        const run = (args: string[], failure = false) => {
+          const result = spawnSync(
+            shell,
+            [
+              ...(shell === "pwsh" ? ["-NoProfile", "-File"] : []),
+              resolve(root, file),
+              ...args,
+            ],
+            {
+              cwd: home,
+              env: {
+                HOME: home,
+                PATH: `${home}:${process.env.PATH}`,
+                FAIL: failure ? "1" : "0",
+              },
+              encoding: "utf8",
+            },
+          );
+          expect(result.error).toBeUndefined();
+          return result.status;
+        };
+        try {
+          writeFileSync(
+            resolve(home, "npm"),
+            '#!/bin/sh\necho "$@" >> "$HOME/npm.log"\nexit "$FAIL"\n',
+            { mode: 0o755 },
+          );
+          expect(run(help)).toBe(0);
+          expect(run(invalid)).not.toBe(0);
+          expect(run([...version, ...tag])).not.toBe(0);
+          expect(existsSync(log)).toBe(false);
+          const node = resolve(home, "node");
+          writeFileSync(node, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+          expect(run([])).not.toBe(0);
+          expect(existsSync(log)).toBe(false);
+          expect(existsSync(config)).toBe(false);
+          rmSync(node);
+          expect(run([], true)).not.toBe(0);
+          expect(existsSync(config)).toBe(false);
+          expect(run([])).toBe(0);
+          expect(yaml.load(readFileSync(config, "utf8"))).toEqual(starter);
+          expect(statSync(config).mode & 0o777).toBe(0o600);
+          expect(statSync(resolve(home, ".yukino")).mode & 0o777).toBe(0o700);
+          writeFileSync(config, "existing");
+          for (const args of [version, tag, shortcut, uninstall]) {
+            expect(run(args)).toBe(0);
+          }
+          expect(readFileSync(config, "utf8")).toBe("existing");
+          expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+            ...["latest", "latest", "1.2.3-rc.1", "preview", "dev"].map(
+              (target) =>
+                `install -g @yukino.js/yukino@${target} --registry=https://registry.npmjs.org/`,
+            ),
+            "uninstall -g @yukino.js/yukino",
+          ]);
+          rmSync(config);
+          const target = resolve(home, "unrelated");
+          symlinkSync(target, config);
+          expect(run([])).not.toBe(0);
+          expect(existsSync(target)).toBe(false);
+        } finally {
+          rmSync(home, { recursive: true, force: true });
+        }
+      },
+      30000,
+    );
+  }
 
   it.each(installers)(
     "retains full AppConfigSchema refinements for $file",

@@ -4,7 +4,7 @@ Yukino is a terminal-based AI coding agent. It provides an interactive UI (termi
 
 ## Overview
 
-Yukino runs as a single CLI binary that connects to configurable LLM providers (Anthropic, OpenAI, or any OpenAI-compatible endpoint). It renders a rich terminal interface using React and Ink, giving you streaming responses, tool execution feedback, permission prompts, and slash commands in a single pane.
+Yukino runs as a Node.js CLI that connects to configurable LLM providers (Anthropic, OpenAI, or any OpenAI-compatible endpoint). It renders a rich terminal interface using React and Ink, giving you streaming responses, tool execution feedback, permission prompts, and slash commands in a single pane.
 
 Yukino runs in the terminal, in non-interactive print mode, in a browser over WebSocket, over stdio RPC or ACP, or as an A2A 1.0 server. ACP clients can also connect over WebSocket. The Node SDK embeds the same agent in another application. Teams run as parallel in-process teammates, and workflows coordinate agents through replayable scripts.
 
@@ -47,7 +47,7 @@ Yukino runs in the terminal, in non-interactive print mode, in a browser over We
 - Session-local persistent goals with automatic continuation, explicit pause/resume, token budgets, and completion/blocker audits
 - Automatic context compaction when conversations approach the model's context window
 - Long-term memory extraction and recall across sessions (disable with `enable_memory: false` in `~/.yukino/config.yaml`)
-- Instructions files for persistent guidance: user-global `~/.yukino/AGENTS.md`, plus `AGENTS.md` in every directory from the git root down to the working directory; instruction files are read literally
+- [Instruction files](#live-resources-settings-and-shell-preferences) load from the user directory and from the Git root down to the working directory
 
 ### Skills and Commands
 
@@ -63,7 +63,7 @@ Command templates support quoted positional arguments (`$1`, `$2`, ...), `$@`, d
 ### Agent Orchestration
 
 - Subagent spawning with built-in agent types: `general-purpose`, `plan` (read-only architect), `explore` (read-only code explorer), and `review` (pull request review)
-- Team coordination with file-based mailboxes and leader/member communication
+- Team coordination with SQLite-backed mailboxes and leader/member communication
 - Coordinator mode for managing multi-agent workflows
 - Git worktree isolation for parallel agent tasks
 
@@ -81,8 +81,12 @@ Command templates support quoted positional arguments (`$1`, `$2`, ...), `$@`, d
 
 ## Installation
 
+Use Node.js 22.19+ on the 22.x line or Node.js 24+. Run the CLI in your project directory and configure a provider with `/login`.
+
 ```bash
 npm install -g @yukino.js/yukino
+yukino --version
+yukino
 ```
 
 Or use the one-line installers ([macOS / Linux](../../install.sh), [Windows](../../install.ps1)):
@@ -94,10 +98,10 @@ curl -fsSL https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/inst
 
 ```powershell
 # Windows (PowerShell)
-irm https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/install.ps1 | iex
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/install.ps1)))
 ```
 
-Both installers write a default `~/.yukino/config.yaml` if none exists, verify Node.js 22.19+ on the 22.x line or 24+, and support uninstall / pinned-version / dist-tag options (see their `--help` / `-h` output).
+The scripts check Node.js and npm before installation and create the [starter configuration](#configuration) only after npm succeeds. See [installer options](../../README.md#installer-scripts) or run `bash install.sh --help` or `./install.ps1 -Help` from a checkout. Uninstall with `npm uninstall -g @yukino.js/yukino` to keep local data intact.
 
 Update a global npm, yarn, or pnpm installation with:
 
@@ -111,7 +115,7 @@ The command checks npm's `latest` dist-tag by default. Use `--tag=canary` (or `-
 
 The TUI always checks npm's `latest` dist-tag for a newer release asynchronously and shows a `yukino update` hint on entry when one is available. The hint disappears after the first input submission or when a session is resumed; late check results stay hidden during the conversation. Available updates are shown again on the last line of the exit summary. Network errors do not interrupt the UI. Explicit `yukino update` also checks for updates.
 
-Or run directly from the monorepo root:
+After [workspace setup](../../README.md#development), run from the monorepo root.
 
 ```bash
 pnpm --filter @yukino.js/yukino dev
@@ -143,11 +147,15 @@ yukino -p "Describe this diagram" --attachment ./diagram.png --no-persist
 yukino --rpc --cwd ./project
 ```
 
-### Composer and editor integration
+### Agent Client Protocol
 
 For an ACP v1 editor such as Zed, configure the agent command as `yukino` with arguments `["--acp"]`. Yukino uses its regular provider configuration. The editor supplies each session's working directory, receives updates for responses, tool calls, and context-window usage, and presents permission requests. It can list and reopen saved Yukino sessions and pass MCP servers over stdio or Streamable HTTP. `--trust-project` applies to the launch directory, or the directory explicitly named by `--cwd`. [ACP v1 overview](https://agentclientprotocol.com/protocol/v1/overview)
 
 Clients with WebSocket transport support can connect to the token-bearing `ws://` URL printed to stderr by `yukino --acp-ws`. The default listener is `127.0.0.1:18889` and only accepts loopback bindings. Pass a port or `host:port` to choose the address, or use `yukino --acp-ws 0` to let the OS assign a port. After reconnecting, a client can load a saved session by its ID.
+
+Use the full URL including the token and keep it private. Let the client manage sessions. ACP cannot be combined with `--resume`, `--session` or `--continue`.
+
+### Composer and editor integration
 
 In the terminal or Remote UI, type `@` for file completion. References can include line ranges and expand when the prompt is submitted. Supported images become image content blocks. Other files are read as text subject to size limits. The composer keeps a persistent prompt history and a separate queue for steering and follow-ups. Steering reaches the agent after the current tool batch. Follow-ups are delivered after the current run. Each queue can deliver all entries or one at a time. Interrupting a run and clearing queued input are separate actions.
 
@@ -199,7 +207,7 @@ SQLite uses write-ahead logging. It manages `yukino.db-wal` and the shared-memor
 ├── crash.log                              # Timestamped process starts/exits, terminal disconnections and crash stack traces for post-mortem diagnosis.
 ├── teams/                                 # Persistent team coordination state, isolated by project and team identity.
 │   └── <project-key>/                     # Teams belonging to one canonical cwd; prevents unrelated projects from sharing rosters, tasks or mailboxes.
-│       └── <team>/                        # Files used by teammate subprocesses.
+│       └── <team>/                        # Directory identifying a team within this project.
 └── worktrees/                             # Git worktrees used to isolate agent changes from the original checkout.
     └── <repository-key>/                  # Repository namespace keyed by the canonical Git repository root; shared across its subdirectories.
         └── <slug>/                        # Named worktree location for an EnterWorktree invocation or a worktree-enabled agent.
@@ -234,7 +242,7 @@ For example, starting Yukino in `/workspace/repo/app` and in `/workspace/other` 
 
 Sessions and branch-referenced artifacts are not deleted automatically by an inactivity deadline. Archive and clean up sessions deliberately; reads do not refresh their user activity timestamps. Logs older than 30 days are cleaned separately. Shell output falls back to an operating-system temporary file if session storage is unavailable.
 
-The database scopes rosters, shared task boards and mailboxes by team. Subprocess files live under `teams/<project-key>/<team>/`.
+The database scopes rosters, shared task boards and mailboxes by team. In-process teammates use `teams/<project-key>/<team>/` as the team identity.
 
 Both task boards store `{ nextId, tasks }`. `nextId` is the positive integer allocated to the next new task; task IDs are positive decimal strings such as `"1"`. Deleting tasks preserves the counter, so later tasks do not reuse deleted IDs. TodoWrite reads and edits the complete task model, including structured `metadata`. Metadata edits merge top-level keys, with `null` deleting a key and nested values replaced as a whole; omitted fields retain their values.
 
@@ -273,7 +281,7 @@ sandbox:
   network_enabled: true
 ```
 
-With no provider, the TUI opens the provider login form. Print, RPC, remote and A2A modes require an explicitly configured provider. All modes start with `default_provider`, falling back to the first entry when that index is out of range. Print has no implicit permission bypass: non-interactive operations requiring approval fail without explicit preauthorization. The disabled OS sandbox is not isolation; `network_enabled: true` does not itself initiate network access.
+With no provider, the TUI opens the login form. Remote mode also supports provider setup from the browser. Configure a provider before running prompts through print, RPC, ACP or A2A. Unless overridden, Yukino selects `default_provider` and falls back to the first entry if the index is out of range. Print has no implicit permission bypass: non-interactive operations requiring approval fail without explicit preauthorization. The disabled OS sandbox is not isolation; `network_enabled: true` does not itself initiate network access.
 
 The following is an opt-in configuration reference, not the installer template. Configure a provider through `/login` or put your own API key in your private configuration. The empty `api_key` fields below are deliberately not usable credentials and must be filled privately before making authenticated requests; omit the field instead if you explicitly want the matching host environment fallback. Do not commit credentials.
 
@@ -284,7 +292,7 @@ The following is an opt-in configuration reference, not the installer template. 
 # Invalid values fail validation. Shift+Tab cycles default, acceptEdits, bypassPermissions.
 permission_mode: default
 
-# Explicit provider examples. The starter has providers: []; non-TUI modes need a provider.
+# Explicit provider examples. The starter has providers: []; configure a provider before headless use.
 providers:
   - name: ds-anthropic # Display name
     # Wire protocol. Enum: anthropic | openai | openai-compat. Also selects the API key
@@ -773,7 +781,7 @@ File locks retain the in-house ticket-based implementation with process-liveness
 
 ### Persistent goals
 
-`/goal <objective>` sets a goal and starts work. `/goal` or `/goal status` reports its state. The goal is stored in the session JSONL, survives compaction and `/resume`, and follows conversation checkpoint rewind. `/clear` starts a separate session. Merely reopening a session does not start unattended work.
+`/goal <objective>` sets a goal and starts work. `/goal` or `/goal status` reports its state. The goal is stored with the session in SQLite, survives compaction and `/resume`, and follows conversation checkpoint rewind. `/clear` starts a separate session. Merely reopening a session does not start unattended work.
 
 ```text
 /goal --budget 100000 Implement the feature and verify every acceptance criterion
@@ -1106,10 +1114,18 @@ A prompt acknowledgement is not its completed run. Observe typed session events 
 
 ## Library Build
 
-Besides the `yukino` CLI, the package ships a library entry for embedding Yukino in another host process. Use the SDK entry to create and own a session:
+Besides the `yukino` CLI, the package ships a library entry for embedding Yukino in another host process. To run this example, set `OPENAI_API_KEY` in the host environment and replace `your-model-id` with an available model.
 
 ```ts
+import { ProviderConfigSchema } from "@yukino.js/yukino";
 import { createAgentSession } from "@yukino.js/yukino/sdk";
+
+const provider = ProviderConfigSchema.parse({
+  name: "openai",
+  protocol: "openai",
+  base_url: "https://api.openai.com/v1",
+  model: "your-model-id",
+});
 
 const { session, sessionManager } = await createAgentSession({
   cwd: process.cwd(),
@@ -1140,12 +1156,16 @@ The session API also provides tree navigation and labels, metadata/naming, compa
 
 The telemetry APIs `parseExporterTypes` and `createTelemetryRuntime` are also available from the root entry. Creating a telemetry runtime loads the optional provider dependencies on demand and rejects if they are unavailable. `initializeTelemetry` manages the shared runtime and falls back to a no-op runtime when initialization fails.
 
-Import types, classes, and functions by name rather than through module namespaces. Constants with conflicting names carry a domain prefix, such as `COMPACT_CHARS_PER_TOKEN` and `MCP_CHARS_PER_TOKEN`.
+The [package manifest](./package.json) defines the public imports. The [build configuration](./tsup.config.ts) produces these entry points and the chunks they depend on.
 
-| Entry          | Output                                                                 | Contents                                                                                                                                                                                 |
-| -------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CLI (`yukino`) | `dist/main.js`, `dist/image-worker.js`                                 | Minified ESM bundles with a separate image worker; Node built-ins, ink's `react-devtools-core` peer, WASM codec packages, sandbox runtime, ripgrep, and write-file-atomic stay external. |
-| Library        | `dist/lib/index.js`, `dist/lib/index.d.ts`, `dist/lib/image-worker.js` | The `src/index.ts` barrel and image worker; runtime dependencies resolve from the consumer's `node_modules`.                                                                             |
+| Entry                   | Output              | Purpose                                   |
+| ----------------------- | ------------------- | ----------------------------------------- |
+| `yukino`                | `dist/main.js`      | CLI with the Remote UI in `dist/browser/` |
+| `@yukino.js/yukino`     | `dist/lib/index.js` | Terminal-independent library              |
+| `@yukino.js/yukino/sdk` | `dist/lib/sdk.js`   | Session API                               |
+| `@yukino.js/yukino/rpc` | `dist/lib/rpc.js`   | RPC types, schemas and constants          |
+
+The library entries include TypeScript declarations. Both `dist/` and `dist/lib/` contain `image-worker.js`, `code-mode-worker.js` and `sandbox-worker.js`. Keep the complete output tree when packaging Yukino.
 
 Image decoding, compression, and screenshot transforms run in a cancellable worker thread. Jimp handles resizing and encoding; `@jsquash/jpeg` and `@jsquash/webp` decode JPEG and WebP with WASM binaries from their installed packages. Image jobs run one at a time to bound concurrent decode memory.
 

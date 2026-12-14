@@ -10,6 +10,7 @@ const modeDetails: Record<RunModeId, string> = {
   tui: "#ref-interactive-ui-mode",
   print: "#ref-print-mode-non-interactive",
   remote: "#ref-remote-mode-browser-ui",
+  acp: "#ref-agent-client-protocol",
   rpc: "#ref-stdio-rpc",
   a2a: "#ref-a2a-mode-agent2agent-server",
 };

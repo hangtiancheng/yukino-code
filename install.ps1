@@ -1,9 +1,9 @@
 #Requires -Version 5.1
 
-
+[CmdletBinding(PositionalBinding = $false)]
 param(
-	[string]$Version = "",
-	[string]$Tag = "",
+	[ValidateNotNullOrEmpty()][string]$Version = "",
+	[ValidateNotNullOrEmpty()][string]$Tag = "",
 	[switch]$Uninstall,
 	[switch]$Alpha,
 	[switch]$Beta,
@@ -29,54 +29,69 @@ function Stop-Installer([string]$Message) {
 	throw $Message
 }
 
-if ($Alpha) { $Tag = "alpha" }
-elseif ($Beta) { $Tag = "beta" }
-elseif ($Rc) { $Tag = "rc" }
-elseif ($Canary) { $Tag = "canary" }
-elseif ($Nightly) { $Tag = "nightly" }
-elseif ($Dev) { $Tag = "dev" }
+$Options = @("Version", "Tag", "Uninstall", "Alpha", "Beta", "Rc", "Canary", "Nightly", "Dev", "Help")
+$Selected = @(foreach ($Option in $Options) {
+	if ($PSBoundParameters[$Option]) { $Option }
+})
+if ($Selected.Count -gt 1) { Stop-Installer "Choose only one option. See -Help." }
 
 if ($Help) {
 	Write-Host @"
-Usage: install.ps1 [OPTIONS]
+Usage: .\install.ps1 [-Version X.Y.Z | -Tag NAME | -Uninstall]
 
-  (default)     Install the latest stable yukino from npm
-  -Uninstall    Uninstall yukino
-  -Version      Install a specific version (e.g. -Version 0.1.0)
-  -Alpha        Install from the 'alpha' dist-tag
-  -Beta         Install from the 'beta' dist-tag
-  -Rc           Install from the 'rc' dist-tag
-  -Canary       Install from the 'canary' dist-tag
-  -Nightly      Install from the 'nightly' dist-tag
-  -Dev          Install from the 'dev' dist-tag
-  -Tag NAME     Install from a custom npm dist-tag
-
-Examples:
-  irm <url> | iex                                                # latest stable
-  & ([scriptblock]::Create((irm <url>))) -Canary                 # canary build
-  powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.1.0
+  No options    Install $Package@latest globally with npm
+  -Version      Pin a release, optionally prefixed with v
+  -Tag          Select a published npm dist-tag
+  -Alpha, -Beta, -Rc, -Canary, -Nightly, -Dev
+                Shortcuts for the corresponding dist-tags
+  -Uninstall    Remove the npm package and keep user data
+  -Help         Show this help
 
 Requires Node.js $NodeRequirement and npm.
 "@
 	return
 }
 
+$Target = "latest"
+if ($Version) {
+	$Target = $Version -creplace '^v', ''
+	if ($Target -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z') {
+		Stop-Installer "Expected -Version X.Y.Z with optional prerelease and build metadata."
+	}
+}
+elseif ($Tag) {
+	if ($Tag -cnotmatch '^[a-zA-Z_][a-zA-Z0-9._-]*\z') { Stop-Installer "Invalid npm dist-tag. See -Help." }
+	$Target = $Tag
+}
+elseif ($Selected.Count -eq 1 -and !$Uninstall) {
+	$Target = $Selected[0].ToLowerInvariant()
+}
+
+$Npm = if ($env:OS -eq "Windows_NT") { "npm.cmd" } else { "npm" }
+if (!(Get-Command $Npm -ErrorAction SilentlyContinue)) {
+	Stop-Installer "npm not found. Install Node.js with npm from https://nodejs.org/"
+}
+
 if ($Uninstall) {
-	Write-Info "Uninstalling $Package..."
-	& npm uninstall -g $Package
+	& $Npm uninstall -g $Package
 	if ($LASTEXITCODE -ne 0) { Stop-Installer "npm uninstall failed with exit code $LASTEXITCODE" }
-	Write-Ok "yukino uninstalled"
+	Write-Ok "Yukino uninstalled. User data retained."
 	return
 }
 
+if (!(Get-Command node -ErrorAction SilentlyContinue)) {
+	Stop-Installer "Node.js not found. Install Node.js $NodeRequirement from https://nodejs.org/"
+}
+& node -e "const [major,minor]=process.versions.node.split('.').map(Number); if (!(major >= 24 || (major === 22 && minor >= 19)) || typeof require('node:module').registerHooks !== 'function') process.exit(1)"
+if ($LASTEXITCODE -ne 0) { Stop-Installer "Yukino requires Node.js $NodeRequirement." }
+
+Write-Info "Installing $Package@$Target globally..."
+& $Npm install -g "$Package@$Target" --registry=https://registry.npmjs.org/
+if ($LASTEXITCODE -ne 0) { Stop-Installer "npm install failed with exit code $LASTEXITCODE" }
+
 $ConfigDir = Join-Path $HOME ".yukino"
 $ConfigFile = Join-Path $ConfigDir "config.yaml"
-if (Test-Path -LiteralPath $ConfigFile) {
-	Write-Info "Config already exists at $ConfigFile."
-}
-else {
-	New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
-	$DefaultConfig = @'
+$DefaultConfig = @'
 permission_mode: default
 providers: []
 default_provider: 0
@@ -92,53 +107,25 @@ sandbox:
   auto_allow: false
   network_enabled: true
 '@
-	[System.IO.File]::WriteAllText($ConfigFile, $DefaultConfig, [System.Text.UTF8Encoding]::new($false))
-	Write-Ok "Wrote default config to $ConfigFile"
+$DefaultConfig | & node -e "
+const fs = require('node:fs');
+const [dir, file] = process.argv.slice(1);
+fs.mkdirSync(dir, {recursive: true, mode: 0o700});
+if (!fs.lstatSync(dir).isDirectory()) throw Error('Expected a real directory: ' + dir);
+const existing = fs.lstatSync(file, {throwIfNoEntry: false});
+if (existing) {
+  if (!existing.isFile()) throw Error('Expected a regular file: ' + file);
+  console.log('Keeping existing config at ' + file);
+} else {
+  fs.writeFileSync(file, fs.readFileSync(0), {flag: 'wx', mode: 0o600});
+  console.log('Wrote default config to ' + file);
 }
-
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-	Stop-Installer "Node.js not found. Install Node.js $NodeRequirement first: https://nodejs.org/"
-}
-
-$NodeVersion = & node -p "process.versions.node"
-$SupportsRuntime = & node -p '(() => { const [major,minor]=process.versions.node.split(".").map(Number); return (major >= 24 || (major === 22 && minor >= 19)) && typeof require("node:module").registerHooks === "function"; })()'
-if ($SupportsRuntime -ne "true") {
-	Stop-Installer "Node.js $NodeVersion detected, need $NodeRequirement. Please upgrade."
-}
-
-if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-	Stop-Installer "npm not found. It ships with Node.js - reinstall Node.js from https://nodejs.org/"
-}
-
-if ($Version) {
-	$Version = $Version.TrimStart("v")
-	$PkgVersion = "$Package@$Version"
-}
-elseif ($Tag) {
-	$PkgVersion = "$Package@$Tag"
-}
-else {
-	$PkgVersion = "$Package@latest"
-}
-
-Write-Info "Installing $PkgVersion globally..."
-& npm install -g $PkgVersion --registry=https://registry.npmjs.org/
-if ($LASTEXITCODE -ne 0) {
-	Stop-Installer "npm install failed with exit code $LASTEXITCODE"
-}
+" $ConfigDir $ConfigFile
+if ($LASTEXITCODE -ne 0) { Stop-Installer "Installed Yukino but could not initialize $ConfigFile." }
 
 if (Get-Command yukino -ErrorAction SilentlyContinue) {
-	Write-Ok "Yukino installed successfully"
-	$lsOutput = & npm ls -g $Package --depth=0 2>$null
-	$versionMatch = $lsOutput | Select-String -Pattern ("$([regex]::Escape($Package))@\S+") | Select-Object -First 1
-	if ($versionMatch) { Write-Info "Installed: $($versionMatch.Matches[0].Value)" }
+	Write-Ok "Run 'yukino' to start. Use /login to configure a provider."
 }
 else {
-	$NpmPrefix = & npm config get prefix 2>$null
-	Write-WarnMsg "Installation completed but 'yukino' is not on your PATH."
-	Write-WarnMsg "Add npm's global directory to PATH (npm prefix: $NpmPrefix), e.g.:"
-	Write-WarnMsg "  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$NpmPrefix', 'User')"
-	Write-WarnMsg "Then open a new terminal."
+	Write-WarnMsg "Installed Yukino. Check 'npm prefix -g' and add the global executable directory to PATH."
 }
-
-Write-Ok "Download Claude Code VSCode plugin and enjoy yukino!!!"

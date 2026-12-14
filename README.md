@@ -14,7 +14,7 @@
 
 ## Highlights
 
-- **Five run modes**. Use the interactive terminal, print, Remote browser, bidirectional stdio RPC, or loopback A2A 1.0 server. Embed the same runtime through the Node SDK.
+- **Run modes**. Work in the terminal or browser, print a single result, connect an editor over ACP, drive a session over stdio RPC, or serve A2A 1.0 on loopback. Embed the same runtime through the Node SDK.
 - **Configurable models and tools**. Connect Anthropic Messages, OpenAI Responses, or OpenAI-compatible Chat Completions. Read and patch files, run shells, compose tools in CodeMode, and extend the registry through MCP.
 - **Sessions and goals**. Resume, branch, export or rewind a session, compact its context, recall saved memories, and continue toward a persistent goal with a token budget.
 - **Parallel work**. Use foreground or background subagents, in-process teams, shared tasks, isolated Git worktrees, and replayable JavaScript workflows.
@@ -23,43 +23,49 @@
 
 Read the [documentation website](https://hangtiancheng.github.io/yukino-code/#reference) or use the [CLI and SDK reference](./packages/yukino/README.md) in this repository.
 
-## Quick Start
+## Installation
 
-The shell installers and npm installation require **Node.js 22.19+ on the 22.x line or 24+**.
+The CLI needs **Node.js 22.19 or later on the 22.x line, or Node.js 24+**. For the MCP server or a full workspace checkout, use **Node.js 24.6+**.
 
-### One-line installer
+```sh
+npm install -g @yukino.js/yukino
+yukino --version
+yukino
+```
 
-**macOS / Linux**
+Start in the directory you want to work on. On first launch, enter your provider, endpoint, API key and model in the login form. Use `/login` to add another provider and `/help` to explore commands. See [Configuration](#configuration) to set up a provider manually.
+
+### Installer scripts
+
+The scripts install the CLI globally through npm. After a successful install they create [a starter configuration](./packages/yukino/README.md#configuration) if missing. It disables automatic memory and contains no providers, hooks or MCP servers. Existing files are preserved. Review the [Bash](./install.sh) or [PowerShell](./install.ps1) script before running it.
+
+**macOS and Linux**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/install.sh | bash
 ```
 
-The installer supports `--uninstall`, `--version=X.Y.Z`, `--alpha`, `--beta`, `--rc`, `--canary`, `--nightly` and `--tag=NAME`:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/install.sh | bash -s -- --alpha
-```
-
-**Windows (PowerShell)**
+**Windows PowerShell 5.1 or PowerShell 7**
 
 ```powershell
-irm https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/install.ps1 | iex
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/install.ps1)))
 ```
 
-The installer supports `-Uninstall`, `-Version X.Y.Z`, `-Alpha`, `-Beta`, `-Rc`, `-Canary`, `-Nightly` and `-Tag NAME`. Options are passed by invoking the downloaded script as a script block:
+Choose at most one option. For example, from a checkout run `bash install.sh --tag=canary` or `& .\install.ps1 -Tag canary`. Use `npm view @yukino.js/yukino dist-tags` to see which tags are published.
 
-```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/hangtiancheng/yukino-code/main/install.ps1))) -Alpha
-```
+| Action                 | Bash                                                          | PowerShell                                              |
+| ---------------------- | ------------------------------------------------------------- | ------------------------------------------------------- |
+| Pin a version          | `--version=X.Y.Z`                                             | `-Version X.Y.Z`                                        |
+| Select a tag           | `--tag=NAME`                                                  | `-Tag NAME`                                             |
+| Tag shortcuts          | `--alpha`, `--beta`, `--rc`, `--canary`, `--nightly`, `--dev` | `-Alpha`, `-Beta`, `-Rc`, `-Canary`, `-Nightly`, `-Dev` |
+| Remove the npm package | `--uninstall`                                                 | `-Uninstall`                                            |
+| Show help              | `--help`                                                      | `-Help`                                                 |
 
-If you downloaded the script locally, run it with `powershell -ExecutionPolicy Bypass -File install.ps1 [OPTIONS]`.
+### Update and uninstall
 
-### Via npm
+Use `yukino update` to install a newer release from `latest`, or `yukino update --tag=canary` to track that tag for one update. Remove an npm installation with `npm uninstall -g @yukino.js/yukino`. User settings, credentials and session data remain under `~/.yukino/`.
 
-```bash
-npm install -g @yukino.js/yukino
-```
+If your shell cannot find `yukino`, check `npm prefix -g`. Add that directory on Windows or its `bin` subdirectory on macOS and Linux to your PATH, then open a new terminal.
 
 ### Via Nix
 
@@ -70,21 +76,23 @@ nix run . -- --version
 nix profile add .#yukino
 ```
 
-Use `nix build --no-link .` to build without creating a `result` symlink. The [Nix Docker guide](#validate-yukino-with-nix-in-docker) covers Compose setup, CLI-only dependency installation and tests, and how to refresh the package hashes.
+Use `nix build --no-link .` to build without creating a `result` symlink. The [Nix Docker guide](./nix/README.md) covers Compose setup, CLI-only dependency installation and tests, and how to refresh the package hashes.
 
-### Run it
+## Quick Start
 
 ```bash
 yukino                              # interactive TUI
 yukino -p "explain this codebase"   # print mode (non-interactive, CI-friendly)
-yukino --remote                    # open the browser invitation URL printed at startup
-yukino --rpc                       # bidirectional JSONL for a local host
-yukino --a2a                       # loopback A2A server on port 18890
+yukino --remote                     # open the browser invitation URL printed at startup
+yukino --rpc                        # bidirectional JSONL for a local host
+yukino --acp                        # ACP v1 over stdio for editors
+yukino --acp-ws 0                   # print a private ACP WebSocket URL on a free port
+yukino --a2a                        # loopback A2A server on port 18890
 ```
 
 ### Configuration
 
-Run `yukino` and use `/login` to configure a model provider. The TUI opens this form automatically for an empty configuration. The other run modes require a configured provider.
+Configure a provider before using headless modes. Keep Remote and ACP invitation URLs private. Print mode cannot prompt for approval, so commands that require interaction need prior authorization.
 
 The default user config is `~/.yukino/config.yaml`. The minimal YAML below uses an OpenAI Responses endpoint and reads the credential from `OPENAI_API_KEY` in your host environment. Replace the model ID with one available to your account.
 
@@ -104,28 +112,31 @@ See the [configuration reference](./packages/yukino/README.md#configuration) for
 
 This is a pnpm monorepo (workspace `packages/*`):
 
-| Package                                  | Description                                                      |
-| ---------------------------------------- | ---------------------------------------------------------------- |
-| [`@yukino.js/yukino`](./packages/yukino) | The terminal AI coding agent (Node.js)                           |
-| [`@yukino.js/mcp`](./packages/mcp)       | Official Yukino MCP tools collection — semantic doc search (RAG) |
-| [`@yukino.js/app`](./packages/app)       | The Electron desktop workspace built on `@yukino.js/yukino`      |
-| [`docs`](./packages/docs)                | The Backbone documentation website                               |
+| Package                                  | Description                                                           |
+| ---------------------------------------- | --------------------------------------------------------------------- |
+| [`@yukino.js/yukino`](./packages/yukino) | The terminal AI coding agent (Node.js)                                |
+| [`@yukino.js/mcp`](./packages/mcp)       | Document search, MCP Apps, GitHub, databases and infrastructure tools |
+| [`@yukino.js/app`](./packages/app)       | The Electron desktop workspace built on `@yukino.js/yukino`           |
+| [`docs`](./packages/docs)                | The Backbone documentation website                                    |
 
 ## Development
 
-The site builds its reference from [the CLI README](./packages/yukino/README.md).
+Use the pnpm version pinned in [package.json](./package.json). Run these commands from the repository root. The [documentation site](./packages/docs/README.md) builds its reference from [the CLI README](./packages/yukino/README.md).
 
 ```bash
-pnpm install                          # use the pnpm version in package.json
+pnpm install --frozen-lockfile
 
 pnpm --filter @yukino.js/yukino dev   # launch the TUI from source
+pnpm --filter @yukino.js/mcp dev      # run the MCP server over stdio
 pnpm --filter @yukino.js/app dev      # launch the desktop app from source
-pnpm --filter docs dev               # run the documentation site
+pnpm --filter docs dev                # run the documentation site
 ```
+
+Run `pnpm lint:fix` for ESLint fixes and `pnpm happy:fix` for full validation. The latter formats files, builds all packages and runs the package checks. See [desktop tests](./packages/app/README.md#testing) for the separate Playwright and Electron suites.
 
 ### Optional Bun development and builds
 
-Run `pnpm install` once to install the workspace dependencies from the shared lockfile. Keep Node.js installed for Electron Forge and the standard validation pipeline. With Bun on your PATH (tested with 1.4.5), run these commands from the repository root.
+Run `pnpm install` once to install the workspace dependencies from the shared lockfile. Keep Node.js installed for Electron Forge and the standard validation pipeline. With Bun on your PATH, run these commands from the repository root.
 
 ```bash
 bun run dev:bun          # run the CLI from TypeScript, e.g. bun run dev:bun --help
@@ -138,96 +149,6 @@ bun run build:bun        # build all four packages
 For a single package, use `bun run --cwd packages/yukino --bun build` with the desired package directory. Build Yukino before building the desktop app. Bun runs the same tsup and Vite configurations as the pnpm workflow, so both workflows write to the same directories and produce Node-compatible packages. Run one build at a time.
 
 The CLI Vitest suite also checks extension reloading under Bun when the executable is available.
-
-### Validate Yukino with Nix in Docker
-
-The flake packages `@yukino.js/yukino` with Node.js 24 and the pnpm version pinned in the root `package.json`. The [package recipe](./nix/package.nix) takes the CLI sources and workspace lockfile, fetches the CLI dependency graph, and installs the CLI's production dependencies into the Nix output. The desktop app, MCP server, and documentation site are outside this build.
-
-#### Start the Compose service
-
-Use Docker with the Compose plugin. The `nix` service in `~/github/hangtiancheng/docker-compose.yml` uses the `nixos/nix` image, enables flakes, and mounts its own workspace at `/workspace`. For a standalone setup, save this service in a separate `docker-compose.yml`.
-
-```yaml
-services:
-  nix:
-    image: nixos/nix:2.36.0@sha256:746280551ddc1c72177d1a597c05eacac86dfaa18d5d649bf86411278bcd5470
-    profiles: [tools]
-    stdin_open: true
-    tty: true
-    working_dir: /workspace
-    environment:
-      NIX_CONFIG: |
-        extra-experimental-features = nix-command flakes
-    volumes:
-      - ./volumes/nix/workspace:/workspace
-```
-
-Set `compose_file` to your Compose file and run these commands from the Yukino checkout on the host. Targeting `nix` explicitly activates its profile. The first build can download the locked nixpkgs input, toolchain, and npm packages. Subsequent runs in the same container can reuse its Nix store.
-
-```bash
-compose_file="$HOME/github/hangtiancheng/docker-compose.yml"
-docker compose -f "$compose_file" up -d --no-deps nix
-docker compose -f "$compose_file" exec -T nix nix --version
-docker compose -f "$compose_file" exec -T nix uname -m
-```
-
-#### Copy the checkout into the container
-
-The workspace bind mount is relative to the Compose file. Stream a committed revision into a fresh directory to keep the validation independent of the host checkout and its `node_modules`. Replace `HEAD` with the revision you want to test if needed.
-
-```bash
-checkout_dir=$(docker compose -f "$compose_file" exec -T nix mktemp -d /tmp/yukino-nix.XXXXXX)
-git archive --format=tar HEAD |
-  docker compose -f "$compose_file" exec -T nix tar -xf - -C "$checkout_dir"
-```
-
-#### Check the flake and the packaged CLI
-
-The Nix build runs an installation check that compares `yukino --version` with the CLI package manifest and runs `yukino --help`. The commands below also exercise the flake app and installation into a temporary profile. They run without provider credentials.
-
-```bash
-docker compose -f "$compose_file" exec -T -w "$checkout_dir" nix sh -ec '
-  nix flake check --no-write-lock-file
-  nix build --no-link --no-write-lock-file .
-  nix run --no-write-lock-file . -- --version
-  nix run --no-write-lock-file . -- --help
-
-  profile_dir=$(mktemp -d /tmp/yukino-profile.XXXXXX)
-  trap '\''rm -rf "$profile_dir"'\'' EXIT
-  nix profile add --profile "$profile_dir/profile" --no-write-lock-file .#yukino
-  "$profile_dir/profile/bin/yukino" --version
-
-  nix flake check --all-systems --no-build --no-write-lock-file
-'
-```
-
-The build and CLI runs cover the container's architecture. The last command evaluates the package and app outputs for `aarch64-linux`, `x86_64-linux`, and `aarch64-darwin`. To rebuild and compare against the existing store output on the current architecture, run `nix build --rebuild --no-link .` inside the copied checkout.
-
-#### Run the CLI workspace checks
-
-Use `nix develop` to put Node.js and pnpm on `PATH`. The build environment sets pnpm to offline mode, so unset `pnpm_config_offline` to allow the source install to populate its cache. Run this on the freshly copied workspace. The filter selects the CLI and its workspace dependencies, along with shared root tooling. The desktop app's Electron install step is outside this command.
-
-```bash
-docker compose -f "$compose_file" exec -T -w "$checkout_dir" nix \
-  nix develop --no-write-lock-file . --command bash -ec '
-    unset pnpm_config_offline
-    export HUSKY=0
-    pnpm --filter "@yukino.js/yukino..." install --frozen-lockfile
-    NODE_OPTIONS=--max-old-space-size=4096 pnpm --filter @yukino.js/yukino happy:fix
-  '
-```
-
-The frozen lockfile is shared with the workspace. The CLI pipeline runs type checking, formatting, ESLint fixes, the CLI and remote browser builds, and unit tests. Give Docker enough memory for the 4 GiB Node heap and the rest of the build. Formatting and lint fixes write to the container copy. When finished, remove that copy and leave the service available for the next validation.
-
-```bash
-docker compose -f "$compose_file" exec -T nix rm -rf -- "$checkout_dir"
-```
-
-#### Refresh package hashes
-
-- If a dependency change causes a fixed-output hash mismatch, set `pnpmDeps.hash` in [the package recipe](./nix/package.nix) to `lib.fakeHash` and run `nix build --no-link .`. Replace `lib.fakeHash` with the `got:` hash from the error, then rerun the build and installation checks.
-- When bumping pnpm, refresh the platform tarball hashes in [the pnpm recipe](./nix/pnpm.nix) for the three supported systems. Rebuild to check whether the dependency hash also needs updating.
-- To see build output when the service has `keep-build-log = false`, run `nix build --no-link --option keep-build-log true -L .`.
 
 ## License
 

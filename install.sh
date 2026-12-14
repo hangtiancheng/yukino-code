@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-
 set -euo pipefail
 
 PACKAGE="@yukino.js/yukino"
@@ -11,65 +10,97 @@ warn() { printf '\033[33m[warn]\033[0m  %s\n' "$*"; }
 err() { printf '\033[31m[err]\033[0m  %s\n' "$*" >&2; }
 ok() { printf '\033[32m[ok]\033[0m  %s\n' "$*"; }
 
-ACTION="install"
-VERSION=""
-TAG=""
-for arg in "$@"; do
-	case "$arg" in
-	--uninstall) ACTION="uninstall" ;;
-	--version=*) VERSION="${arg#--version=}" ;;
-	--alpha) TAG="alpha" ;;
-	--beta) TAG="beta" ;;
-	--rc) TAG="rc" ;;
-	--canary) TAG="canary" ;;
-	--nightly) TAG="nightly" ;;
-	--dev) TAG="dev" ;;
-	--tag=*) TAG="${arg#--tag=}" ;;
-	--help | -h)
-		cat <<EOF
-Usage: install.sh [OPTIONS]
+usage() {
+	cat <<EOF
+Usage: bash install.sh [--version=X.Y.Z | --tag=NAME | --uninstall]
 
-  (default)    Install the latest stable yukino from npm
-  --uninstall  Uninstall yukino
-  --version=   Install a specific version (e.g. --version=0.1.0)
-  --alpha      Install from the 'alpha' dist-tag
-  --beta       Install from the 'beta' dist-tag
-  --rc         Install from the 'rc' dist-tag
-  --canary     Install from the 'canary' dist-tag
-  --nightly    Install from the 'nightly' dist-tag
-  --dev        Install from the 'dev' dist-tag
-  --tag=NAME   Install from a custom npm dist-tag
-
-Examples:
-  curl -fsSL <url> | bash                           # latest stable
-  curl -fsSL <url> | bash -s -- --canary            # canary build
-  curl -fsSL <url> | bash -s -- --version=0.1.0     # specific version
+  No options    Install $PACKAGE@latest globally with npm
+  --version=    Pin a release, optionally prefixed with v
+  --tag=        Select a published npm dist-tag
+  --alpha, --beta, --rc, --canary, --nightly, --dev
+                Shortcuts for the corresponding dist-tags
+  --uninstall   Remove the npm package and keep user data
+  --help, -h    Show this help
 
 Requires Node.js $NODE_REQUIREMENT and npm.
 EOF
-		exit 0
-		;;
-	*)
-		err "Unknown option: $arg"
-		exit 1
-		;;
-	esac
-done
+}
 
-if [ "$ACTION" = "uninstall" ]; then
-	info "Uninstalling $PACKAGE..."
+if (( $# > 1 )); then
+	err "Choose only one option. See --help."
+	exit 1
+fi
+
+target=latest
+case "${1-}" in
+--help | -h) usage; exit 0 ;;
+--uninstall) target="" ;;
+--version=*)
+	target="${1#--version=}"
+	target="${target#v}"
+	if [[ ! $target =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+		err "Expected --version=X.Y.Z with optional prerelease and build metadata."
+		exit 1
+	fi
+	;;
+--alpha | --beta | --rc | --canary | --nightly | --dev) target="${1#--}" ;;
+--tag=*)
+	target="${1#--tag=}"
+	if [[ ! $target =~ ^[a-zA-Z_][a-zA-Z0-9._-]*$ ]]; then
+		err "Invalid npm dist-tag. See --help."
+		exit 1
+	fi
+	;;
+*)
+	if (( $# )); then
+		err "Unknown option: $1. See --help."
+		exit 1
+	fi
+	;;
+esac
+
+if ! command -v npm >/dev/null 2>&1; then
+	err "npm not found. Install Node.js with npm from https://nodejs.org/"
+	exit 1
+fi
+
+if [[ -z $target ]]; then
 	npm uninstall -g "$PACKAGE"
-	ok "yukino uninstalled"
+	ok "Yukino uninstalled. User data retained."
 	exit 0
 fi
 
+if ! command -v node >/dev/null 2>&1; then
+	err "Node.js not found. Install Node.js $NODE_REQUIREMENT first:"
+	err "  https://nodejs.org/  or  brew install node@24"
+	exit 1
+fi
+NODE_VERSION="$(node -p 'process.versions.node')"
+if ! node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if (!(major >= 24 || (major === 22 && minor >= 19)) || typeof require("node:module").registerHooks !== "function") process.exit(1)'; then
+	err "Node.js $NODE_VERSION detected, need $NODE_REQUIREMENT. Please upgrade."
+	exit 1
+fi
+
+: "${HOME:?Set HOME to your home directory before installing}"
+info "Installing $PACKAGE@$target globally..."
+npm install -g "$PACKAGE@$target" --registry=https://registry.npmjs.org/
+
 CONFIG_DIR="$HOME/.yukino"
 CONFIG_FILE="$CONFIG_DIR/config.yaml"
-if [ -f "$CONFIG_FILE" ]; then
-	info "Config already exists at $CONFIG_FILE."
+if [[ -L $CONFIG_DIR || -L $CONFIG_FILE ]]; then
+	err "Yukino requires a real config directory and file. Check $CONFIG_FILE."
+	exit 1
+elif [[ -f $CONFIG_FILE ]]; then
+	info "Keeping existing config at $CONFIG_FILE."
+elif [[ -e $CONFIG_FILE ]]; then
+	err "Cannot create config at $CONFIG_FILE. Check the existing path."
+	exit 1
 else
-	mkdir -p "$CONFIG_DIR"
-	cat >"$CONFIG_FILE" <<'EOF'
+	(
+		umask 077
+		set -C
+		mkdir -p "$CONFIG_DIR"
+		cat >"$CONFIG_FILE" <<'EOF'
 permission_mode: default
 providers: []
 default_provider: 0
@@ -85,46 +116,12 @@ sandbox:
   auto_allow: false
   network_enabled: true
 EOF
+	)
 	ok "Wrote default config to $CONFIG_FILE"
 fi
 
-if ! command -v node >/dev/null 2>&1; then
-	err "Node.js not found. Install Node.js $NODE_REQUIREMENT first:"
-	err "  https://nodejs.org/  or  brew install node@24"
-	exit 1
-fi
-NODE_VERSION="$(node -p 'process.versions.node')"
-if ! node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if (!(major >= 24 || (major === 22 && minor >= 19)) || typeof require("node:module").registerHooks !== "function") process.exit(1)'; then
-	err "Node.js $NODE_VERSION detected, need $NODE_REQUIREMENT. Please upgrade."
-	exit 1
-fi
-
-if ! command -v npm >/dev/null 2>&1; then
-	err "npm not found. It ships with Node.js — reinstall Node.js from https://nodejs.org/"
-	exit 1
-fi
-
-if [ -n "$VERSION" ]; then
-	VERSION="${VERSION#v}"
-	PKG_VERSION="$PACKAGE@$VERSION"
-elif [ -n "$TAG" ]; then
-	PKG_VERSION="$PACKAGE@$TAG"
-else
-	PKG_VERSION="$PACKAGE@latest"
-fi
-
-info "Installing $PKG_VERSION globally..."
-npm install -g "$PKG_VERSION" --registry=https://registry.npmjs.org/
-
-NPM_BIN="$(npm config get prefix 2>/dev/null)/bin"
 if command -v yukino >/dev/null 2>&1; then
-	ok "Yukino installed successfully"
-	YUKINO_VERSION="$(npm ls -g "$PACKAGE" --depth=0 2>/dev/null | grep -o "$PACKAGE@[^ ]*" | head -n1 || true)"
-	[ -n "$YUKINO_VERSION" ] && info "Installed: $YUKINO_VERSION"
+	ok "Run 'yukino' to start. Use /login to configure a provider."
 else
-	warn "Installation completed but 'yukino' is not on your PATH."
-	warn "Add npm's global bin to your shell profile (~/.bashrc / ~/.zshrc):"
-	warn "  export PATH=\"$NPM_BIN:\$PATH\""
+	warn "Installed Yukino. Add the bin directory under 'npm prefix -g' to PATH, then run yukino."
 fi
-
-ok 'Download Claude Code VSCode plugin and enjoy yukino!!!'

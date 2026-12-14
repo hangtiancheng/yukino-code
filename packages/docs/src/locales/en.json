@@ -127,7 +127,7 @@
       },
       "sessions": {
         "title": "Sessions & compaction",
-        "description": "Resume saved JSONL sessions, navigate and label branches, fork or clone a conversation, and export it to JSONL or HTML. Automatic compaction keeps long sessions within their model context limit."
+        "description": "Resume sessions saved in SQLite, navigate and label branches, fork or clone a conversation, and export it to JSONL or HTML. Automatic compaction keeps long sessions within their model context limit."
       },
       "skills": {
         "title": "Skills & slash commands",
@@ -135,7 +135,7 @@
       },
       "multiAgent": {
         "title": "Multi-agent workflows",
-        "description": "Spawn subagents, coordinate teams over file mailboxes, and isolate parallel work in git worktrees."
+        "description": "Spawn subagents, coordinate teams over SQLite-backed mailboxes, and isolate parallel work in git worktrees."
       },
       "mcp": {
         "title": "MCP tools and resources",
@@ -198,8 +198,8 @@
   "modes": {
     "eyebrow": "Run modes",
     "titleA": "One engine,",
-    "titleHighlight": "five ways to run it",
-    "description": "Run Yukino in the terminal, as a one-shot script, in a browser, over stdio JSONL, or as a loopback A2A 1.0 server.",
+    "titleHighlight": "six ways to run it",
+    "description": "Run Yukino in the terminal, as a one-shot script, in a browser, through RPC or ACP, or as a loopback A2A 1.0 server.",
     "defaultChip": "default",
     "items": {
       "tui": {
@@ -217,6 +217,10 @@
       "a2a": {
         "tagline": "A2A mode",
         "description": "yukino --a2a serves Yukino as an Agent2Agent server — agent card, streaming status updates and permission hand-offs — so other agents and orchestrators can delegate work to it. Loopback only."
+      },
+      "acp": {
+        "tagline": "Agent Client Protocol",
+        "description": "Connect an ACP v1 editor over stdio to browse sessions, follow tool calls and approve requests. Use --acp-ws for a private loopback WebSocket."
       },
       "rpc": {
         "tagline": "Stdio RPC",
@@ -377,7 +381,7 @@
     "eyebrow": "Multi-agent",
     "titleA": "One lead,",
     "titleHighlight": "a whole team",
-    "description": "Fork your own context, fire off background subagents, or coordinate a full team over file mailboxes — with risky work isolated in its own git worktree.",
+    "description": "Fork your own context, fire off background subagents, or coordinate a full team over SQLite-backed mailboxes — with risky work isolated in its own git worktree.",
     "cards": {
       "generalPurpose": {
         "role": "Executor",
@@ -487,7 +491,7 @@
       },
       "headless": {
         "question": "Can it run without a terminal?",
-        "answer": "Yes. Use -p for a one-shot prompt, --rpc for local stdio JSONL, --remote for browser control, or --a2a for a loopback Agent2Agent server."
+        "answer": "Yes. Use -p for a one-shot prompt, --rpc for local stdio JSONL, --remote for browser control, --acp or --acp-ws for editor integration, or --a2a for a loopback Agent2Agent server."
       },
       "ide": {
         "question": "Does Yukino work inside my IDE?",
@@ -503,7 +507,7 @@
       },
       "teammates": {
         "question": "What are teammate agents?",
-        "answer": "Teammates run in-process, keep their context between assignments, and exchange messages through file mailboxes and a shared task board. They can work in isolated Git worktrees."
+        "answer": "Teammates run in-process, keep their context between assignments, and exchange messages through SQLite-backed mailboxes and a shared task board. They can work in isolated Git worktrees."
       },
       "delegation": {
         "question": "Forks, subagents, teammates — what's the difference?",
