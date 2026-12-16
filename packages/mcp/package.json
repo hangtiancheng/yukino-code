@@ -3,9 +3,9 @@
   "version": "0.0.1",
   "description": "Yukino official MCP tools collection",
   "keywords": [
-    "MCP",
-    "RAG",
-    "Yukino",
+    "mcp",
+    "rag",
+    "yukino",
     "embedding"
   ],
   "license": "MIT",
