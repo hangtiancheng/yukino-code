@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="React-blue italic H">
-  <path fill="#61DAFB" d="
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="hangtiancheng">
+  <path fill="#61DAFB"
+    d="
     M 87 72
     C 96 65 112 59 123 56
     Q 127 55 125 59
@@ -31,5 +32,5 @@
     Q 47 140 53 137
     L 70 130
     C 75 109 81 91 87 72
-    Z"/>
+    Z" />
 </svg>
