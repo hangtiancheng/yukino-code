@@ -54,7 +54,7 @@ export class Install extends View {
       );
     }
     this.active.value = id;
-    await this.owner.whenReady();
+    await this.frame.whenReady();
     if (this.signal.aborted) return;
     const next = this.element.querySelector<HTMLElement>(
       "[data-command-panel]",

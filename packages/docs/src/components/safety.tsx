@@ -168,7 +168,7 @@ export class Safety extends View {
       );
     }
     this.active.value = mode;
-    await this.owner.whenReady();
+    await this.frame.whenReady();
     if (this.signal.aborted) return;
     const next = this.element.querySelector<HTMLElement>("[data-dialog-panel]");
     if (next) {

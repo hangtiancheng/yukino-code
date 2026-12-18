@@ -273,7 +273,7 @@ export class TerminalShowcase extends View {
         ...this.visible.value,
         { ...step, live: step.kind === "tool" },
       ];
-      await this.owner.whenReady();
+      await this.frame.whenReady();
       if (this.signal.aborted) return;
       if (generation !== this.generation) return;
       this.animateLastRow();
@@ -326,7 +326,7 @@ export class TerminalShowcase extends View {
       );
     }
     this.tab.value = id;
-    await this.owner.whenReady();
+    await this.frame.whenReady();
     if (this.signal.aborted) return;
     this.positionPill(true);
     const next = this.element.querySelector<HTMLElement>("[data-tab-panel]");

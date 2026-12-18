@@ -42,7 +42,7 @@ export class ScrollProgress extends View {
 
   private async showButton() {
     this.button.value = "entering";
-    await this.owner.whenReady();
+    await this.frame.whenReady();
     if (this.signal.aborted) return;
     const el = this.element.querySelector<HTMLElement>("[data-back-top]");
     if (el) {

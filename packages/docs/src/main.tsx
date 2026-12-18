@@ -6,7 +6,7 @@ import "./index.css";
 syncThemeIcon("yukino-theme");
 
 const root = new ViewFrame(document.getElementById("root")!);
-await root.mountView(App, {});
+await root.mount(App, {});
 await root.whenReady();
 document
   .getElementById(window.location.hash.slice(1))

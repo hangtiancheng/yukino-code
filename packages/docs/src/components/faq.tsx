@@ -72,7 +72,7 @@ export class Faq extends View {
     }
 
     this.openIndex.value = index;
-    await this.owner.whenReady();
+    await this.frame.whenReady();
     if (this.signal.aborted) return;
     if (generation !== this.generation) return;
     const el = this.element.querySelector<HTMLElement>(

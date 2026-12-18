@@ -78,7 +78,7 @@ export class Navbar extends View<{ repoUrl: string }> {
     if (this.signal.aborted) return;
     this.theme.value = this.theme.value === "dark" ? "light" : "dark";
     applyTheme(this.theme.value);
-    await this.owner.whenReady();
+    await this.frame.whenReady();
     if (this.signal.aborted) return;
     const next = this.element.querySelector<HTMLElement>("[data-theme-icon]");
     if (next) {
@@ -95,7 +95,7 @@ export class Navbar extends View<{ repoUrl: string }> {
 
     this.menu.value = "opening";
     document.body.style.overflow = "hidden";
-    await this.owner.whenReady();
+    await this.frame.whenReady();
     if (this.signal.aborted || this.menu.value !== "opening") return;
 
     const panel = this.element.querySelector<HTMLElement>("[data-mobile-menu]");
