@@ -1,23 +1,24 @@
 import { join } from "path";
 
-import {
-  createApplicationMenu,
-  registerApplicationMenu,
-} from "@main/application-menu";
 import { createAppLogger, redactLogText } from "@main/logger";
+import { installWindows } from "@main/windows";
 import type { YukinoBridge } from "@main/yukino-bridge";
 import { getApplicationShortcut } from "@shared/application-actions";
 import type { WindowMode, WindowUnloadAction } from "@shared/ipc-types";
+import { monitorArgument } from "@shared/monitor";
 import {
   app,
-  ipcMain,
+  type Rectangle,
   shell,
   BrowserWindow,
-  Menu,
   nativeTheme,
 } from "electron";
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
+
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+}
 
 const isDevelopment = !app.isPackaged;
 const resourcesDirectory = app.isPackaged
@@ -195,36 +196,51 @@ function registerWindowUnloadConfirmation(window: BrowserWindow): void {
   );
 }
 
-function createWindow(menu: Electron.Menu): void {
-  // Create the browser window.
+function createWindow(monitor?: Rectangle): BrowserWindow {
   const mainWindow = new BrowserWindow({
-    width: 1480,
-    height: 920,
-    minWidth: 880,
-    minHeight: 540,
+    ...(monitor
+      ? {
+          ...monitor,
+          alwaysOnTop: true,
+          resizable: false,
+          fullscreenable: false,
+          maximizable: false,
+        }
+      : { width: 1480, height: 920, minWidth: 880, minHeight: 540 }),
     show: false,
     autoHideMenuBar: true,
-    // 无边框
     frame: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e1e2e" : "#eff1f5",
     icon: appIcon,
     webPreferences: {
+      ...(monitor
+        ? {
+            additionalArguments: [monitorArgument],
+            partition: "yukino-monitor",
+          }
+        : {}),
       preload: join(__dirname, "../preload/index.cjs"),
       contextIsolation: true,
       sandbox: true,
     },
   });
 
-  registerWindowControls(mainWindow);
-  registerWindowUnloadConfirmation(mainWindow);
-  registerApplicationMenu(mainWindow, menu);
+  if (!monitor) {
+    registerWindowControls(mainWindow);
+    registerWindowUnloadConfirmation(mainWindow);
+  }
   const { webContents } = mainWindow;
   webContents.on("before-input-event", (event, input) => {
     // Let the renderer route workspace shortcuts according to focus and modal state.
     webContents.setIgnoreMenuShortcuts(
-      Boolean(
-        getApplicationShortcut(input.key, input, process.platform === "darwin"),
-      ),
+      !monitor &&
+        Boolean(
+          getApplicationShortcut(
+            input.key,
+            input,
+            process.platform === "darwin",
+          ),
+        ),
     );
     if (input.type !== "keyDown") {
       return;
@@ -250,6 +266,7 @@ function createWindow(menu: Electron.Menu): void {
   const rendererLog = logging.logger.child({
     component: "renderer",
     windowId: mainWindow.id,
+    role: monitor ? "monitor" : "workspace",
   });
   mainWindow.webContents.on("console-message", (details) => {
     if (details.level === "error" || details.level === "warning") {
@@ -298,24 +315,26 @@ function createWindow(menu: Electron.Menu): void {
     return { action: "deny" };
   });
 
-  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    void mainWindow
-      .loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL)
-      .catch((err: unknown) => {
-        rendererLog.error({ err }, "Could not load the development renderer");
-      });
-  } else {
-    void mainWindow
-      .loadFile(join(__dirname, "../renderer/index.html"))
-      .catch((err: unknown) => {
-        rendererLog.error({ err }, "Could not load the renderer");
-      });
-  }
+  const load = MAIN_WINDOW_VITE_DEV_SERVER_URL
+    ? mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL)
+    : mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
+  void load.catch((err: unknown) => {
+    if (!mainWindow.isDestroyed()) {
+      rendererLog.error({ err }, "Could not load the renderer");
+      mainWindow.destroy();
+    }
+  });
+  return mainWindow;
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
+let showWorkspace: (() => void) | undefined;
+const activate = (): void => {
+  if (!shuttingDown) {
+    showWorkspace?.();
+  }
+};
+app.on("second-instance", activate);
+app.on("activate", activate);
 void app
   .whenReady()
   .then(() => {
@@ -327,26 +346,19 @@ void app
       );
     }
 
-    ipcMain.handle("yukino:ready", async () => {
-      await bridge;
-    });
-    const menu = createApplicationMenu(isDevelopment, openExternal);
-    Menu.setApplicationMenu(menu);
-    createWindow(menu);
     bridge = import("@main/yukino-bridge").then(({ YukinoBridge }) => {
       const instance = new YukinoBridge(logging.logger);
       instance.applyTheme();
-      instance.registerIpc();
       return instance;
     });
 
-    app.on("activate", function () {
-      // On macOS it's common to re-create a window in the app when the
-      // dock icon is clicked and there are no other windows open.
-      if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
-        createWindow(menu);
-      }
-    });
+    showWorkspace = installWindows(
+      createWindow,
+      bridge,
+      isDevelopment,
+      openExternal,
+    );
+    showWorkspace();
     return bridge;
   })
   .catch((err: unknown) => {
@@ -355,9 +367,6 @@ void app
     app.exit(1);
   });
 
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
     app.quit();

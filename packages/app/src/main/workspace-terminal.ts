@@ -6,7 +6,7 @@ import {
 
 import { terminalCommand } from "@main/terminal-command";
 import type { TerminalEvent, TerminalSize } from "@shared/ipc-types";
-import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
+import type { WebContents, IpcMainEvent, IpcMainInvokeEvent } from "electron";
 
 const mac = process.platform === "darwin";
 const terminalDevice = /^\/dev\/(?:ttys[\da-z]+|pts\/\d+)$/u;
@@ -106,8 +106,8 @@ export class WorkspaceTerminal {
     );
   }
 
-  register(getCwd: () => string | undefined): void {
-    ipcMain.handle(
+  register(ipc: WebContents["ipc"], getCwd: () => string | undefined): void {
+    ipc.handle(
       "terminal:open",
       (event, id: unknown, cwd: unknown, dimensions: unknown) => {
         const size = readSize(dimensions);
@@ -223,17 +223,17 @@ export class WorkspaceTerminal {
       },
     );
 
-    ipcMain.on("terminal:close", (event, id: unknown) => {
+    ipc.on("terminal:close", (event, id: unknown) => {
       if (this.matches(event, id)) {
         this.stop();
       }
     });
-    ipcMain.on("terminal:ack", (event, id: unknown) => {
+    ipc.on("terminal:ack", (event, id: unknown) => {
       const terminal = this.matches(event, id);
       terminal?.process.stdout.resume();
       terminal?.process.stderr.resume();
     });
-    ipcMain.on("terminal:input", (event, id: unknown, data: unknown) => {
+    ipc.on("terminal:input", (event, id: unknown, data: unknown) => {
       const terminal = this.matches(event, id);
       if (
         terminal &&
@@ -245,7 +245,7 @@ export class WorkspaceTerminal {
         terminal.process.stdin.write(data);
       }
     });
-    ipcMain.on("terminal:resize", (event, id: unknown, dimensions: unknown) => {
+    ipc.on("terminal:resize", (event, id: unknown, dimensions: unknown) => {
       const terminal = this.matches(event, id);
       const size = readSize(dimensions);
       if (terminal && size) {

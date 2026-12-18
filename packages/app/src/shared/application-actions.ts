@@ -5,6 +5,7 @@ export const applicationActions = {
   commandCenter: { label: "Command center", key: "K" },
   toggleSidebar: { label: "Toggle session sidebar", key: "B" },
   toggleWorkspace: { label: "Toggle workspace", key: "J" },
+  openMonitor: { label: "Mini monitor", key: "U" },
   openWorkbench: { label: "Agent workbench", key: null },
   settings: { label: "Settings…", key: "," },
 } as const;

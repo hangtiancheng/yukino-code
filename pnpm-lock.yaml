@@ -391,8 +391,8 @@ importers:
   packages/docs:
     dependencies:
       '@yukino.js/backbone':
-        specifier: file:../../../yukino.js/packages/backbone
-        version: file:../yukino.js/packages/backbone
+        specifier: latest
+        version: 0.0.2
       lucide-static:
         specifier: ^1.91.0
         version: 1.91.0
@@ -3349,8 +3349,8 @@ packages:
   '@xterm/xterm@6.0.0':
     resolution: {integrity: sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==}
 
-  '@yukino.js/backbone@file:../yukino.js/packages/backbone':
-    resolution: {directory: ../yukino.js/packages/backbone, type: directory}
+  '@yukino.js/backbone@0.0.2':
+    resolution: {integrity: sha512-dwFFWi16V7qO5qO0bfYGngxYXF+Xxy4/DojHjPa5avW4c7ZGAaKVC5TKVXL73GD4Qxmm17DHLhathMu+uA1H2w==}
 
   abbrev@4.0.0:
     resolution: {integrity: sha512-a1wflyaL0tHtJSmLSOVybYhy22vRih4eduhhrkcjgrWGnRfrZtovJ2FRjxuTtkkj47O/baf0R86QU5OuYpz8fA==}
@@ -10259,7 +10259,7 @@ snapshots:
 
   '@xterm/xterm@6.0.0': {}
 
-  '@yukino.js/backbone@file:../yukino.js/packages/backbone':
+  '@yukino.js/backbone@0.0.2':
     dependencies:
       '@preact/signals-core': 1.15.0
       html-tag-names: 2.1.0

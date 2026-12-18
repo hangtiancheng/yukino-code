@@ -53,7 +53,7 @@
     "eyebrow": "See it work",
     "titleA": "One agent,",
     "titleHighlight": "every surface",
-    "description": "The same engine drives the terminal UI, a browser session over WebSocket, and a scriptable print mode for CI.",
+    "description": "Run Yukino in the terminal, in a browser over WebSocket, or in print mode for CI. Yukino Desktop adds an editor and an always-on-top mini monitor for agent status and queue counts.",
     "tabTerminal": "Terminal",
     "tabBrowser": "Browser UI",
     "tabPrint": "Print mode",

@@ -33,6 +33,7 @@ import {
   PreferencesContext,
   DEFAULT_PREFERENCES,
 } from "@renderer/lib/preferences";
+import { folderName } from "@renderer/lib/utils";
 import {
   getApplicationShortcut,
   type ApplicationAction,
@@ -234,6 +235,27 @@ function App(): React.JSX.Element {
     commandsOpen ||
     fullEditor;
   const pending = state.approvals;
+  const sessionStatus =
+    pending.length || plan
+      ? "awaiting"
+      : state.streaming
+        ? "working"
+        : state.initializing
+          ? "opening"
+          : failed
+            ? "disconnected"
+            : "ready";
+  const model = init?.ok ? init.model : "";
+  useEffect(() => {
+    window.electronApi.publishMonitor({
+      project: cwd ? folderName(cwd) : "Yukino",
+      model,
+      status: sessionStatus,
+      queued: state.queue.length,
+      dark: chat.isDark,
+    });
+  }, [cwd, model, sessionStatus, state.queue.length, chat.isDark]);
+  useEffect(() => window.electronApi.onMonitorStop(chat.abort), [chat.abort]);
   const approvalOpen = approvalObscured && pending.length > 0;
   const guard = useCallback(
     (action: () => void): void => {
@@ -315,6 +337,7 @@ function App(): React.JSX.Element {
       saveFile: !modalOpen && canSave,
       toggleSidebar: !modalOpen,
       toggleWorkspace: !modalOpen && workspaceMode !== null,
+      openMonitor: true,
       openWorkbench: !modalOpen && connected,
       settings: !modalOpen,
     }),
@@ -335,6 +358,9 @@ function App(): React.JSX.Element {
       saveFile: () => editor.current?.save(),
       toggleSidebar,
       toggleWorkspace: openWorkspace,
+      openMonitor: () => {
+        window.electronApi.openMonitor();
+      },
       openWorkbench: openRuntime,
       settings: openSettings,
     };
@@ -528,17 +554,7 @@ function App(): React.JSX.Element {
                 onOpenRuntime={openRuntime}
                 onOpenCommands={openCommands}
                 sessionTitle={sessionTitle}
-                sessionStatus={
-                  pending.length
-                    ? "awaiting"
-                    : state.streaming
-                      ? "working"
-                      : state.initializing
-                        ? "opening"
-                        : failed
-                          ? "disconnected"
-                          : "ready"
-                }
+                sessionStatus={sessionStatus}
               />
               <Group
                 groupRef={group}

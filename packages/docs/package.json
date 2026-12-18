@@ -12,7 +12,7 @@
     "happy:fix": "pnpm format && pnpm build"
   },
   "dependencies": {
-    "@yukino.js/backbone": "file:../../../yukino.js/packages/backbone",
+    "@yukino.js/backbone": "latest",
     "lucide-static": "^1.91.0",
     "motion": "^13.5.1"
   },

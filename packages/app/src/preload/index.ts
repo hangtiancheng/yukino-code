@@ -17,6 +17,7 @@ import type {
   WindowUnloadAction,
   YukinoApi,
 } from "@shared/ipc-types";
+import { monitorArgument } from "@shared/monitor";
 import type {
   FileEntry,
   FileSnapshot,
@@ -27,8 +28,12 @@ import type {
 } from "@shared/workspace-types";
 import { contextBridge, ipcRenderer } from "electron";
 
-const ready = ipcRenderer.invoke("yukino:ready");
-void ready.catch(() => undefined);
+import { listenForMonitor, monitorApi, workspaceMonitorApi } from "./monitor";
+
+const isMonitor = process.argv.includes(monitorArgument);
+listenForMonitor(isMonitor);
+const ready = isMonitor ? undefined : ipcRenderer.invoke("yukino:ready");
+void ready?.catch(() => undefined);
 
 const invoke = async <T>(channel: string, ...args: unknown[]): Promise<T> => {
   await ready;
@@ -41,6 +46,7 @@ const invoke = async <T>(channel: string, ...args: unknown[]): Promise<T> => {
  * renderer never touches Node or Electron internals directly.
  */
 const electronApi = {
+  ...workspaceMonitorApi,
   openApplicationMenu: (x, y) => {
     ipcRenderer.send("application:menu", x, y);
   },
@@ -195,4 +201,8 @@ const electronApi = {
   },
 } satisfies YukinoApi;
 
-contextBridge.exposeInMainWorld("electronApi", electronApi);
+if (isMonitor) {
+  contextBridge.exposeInMainWorld("monitorApi", monitorApi);
+} else {
+  contextBridge.exposeInMainWorld("electronApi", electronApi);
+}

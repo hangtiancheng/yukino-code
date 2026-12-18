@@ -7,6 +7,7 @@ import type {
   ApplicationAction,
   ApplicationActionAvailability,
 } from "@shared/application-actions";
+import type { MonitorSnapshot } from "@shared/monitor";
 import type {
   FileEntry,
   FileSnapshot,
@@ -269,6 +270,9 @@ export type TerminalEvent =
 
 /** The API surface exposed to the renderer as `window.electronApi`. */
 export interface YukinoApi {
+  openMonitor(): void;
+  publishMonitor(snapshot: MonitorSnapshot): void;
+  onMonitorStop(callback: () => void): () => void;
   openApplicationMenu(cssX: number, cssY: number): void;
   setApplicationActionAvailability(
     availability: ApplicationActionAvailability,

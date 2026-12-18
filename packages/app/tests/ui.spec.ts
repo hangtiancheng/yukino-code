@@ -116,6 +116,9 @@ async function bootstrap(
     };
 
     window.electronApi = {
+      openMonitor: () => undefined,
+      publishMonitor: () => undefined,
+      onMonitorStop: () => () => undefined,
       openApplicationMenu: () => undefined,
       setApplicationActionAvailability: () => undefined,
       onApplicationAction: () => () => undefined,

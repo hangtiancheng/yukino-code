@@ -15,6 +15,7 @@ Yukino runs in the terminal, in non-interactive print mode, in a browser over We
 ### Core Capabilities
 
 - Multi-provider LLM support with Anthropic (Anthropic Messages), OpenAI (OpenAI Responses), and OpenAI-compatible (OpenAI Chat Completions) protocols
+- [Yukino Desktop](../app/README.md#mini-monitor) combines an editor and terminal with an always-on-top mini monitor for agent status and queue counts
 - Interactive terminal UI with streaming text, thinking indicators, and tool execution display
 - [Built-in tools](#built-in-tool-reference) for files and patches, shells, search, web fetch, desktop actions, planning, goals, worktrees, skills, teams, MCP tools and resources, CodeMode, and scripted workflows
 - MCP (Model Context Protocol) server integration for extending the tool set with external services

@@ -33,6 +33,7 @@ import {
   FilesIcon,
   FolderOpenIcon,
   PanelLeftIcon,
+  PictureInPicture2Icon,
   PlusIcon,
   SaveIcon,
   Settings2Icon,
@@ -78,6 +79,7 @@ export function CommandPalette({
       icon: workspaceMode === "files" ? FilesIcon : Code2Icon,
       label: workspaceMode === "files" ? "View files" : "Toggle code workspace",
     },
+    { id: "openMonitor", icon: PictureInPicture2Icon },
     { id: "openWorkbench", icon: BoxesIcon },
     { id: "settings", icon: Settings2Icon },
   ];

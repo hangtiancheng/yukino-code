@@ -83,9 +83,22 @@ async function run(): Promise<void> {
         ),
       )
       .toBe(true);
-    await desktop.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0].restore();
-    });
+    const executable = desktop.process().spawnfile;
+    execFileSync(
+      executable,
+      [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), launcher],
+      {
+        env: { ...process.env, HOME: fixture, USERPROFILE: fixture },
+        timeout: 10000,
+      },
+    );
+    await expect
+      .poll(() =>
+        desktop?.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().map((window) => window.isMinimized()),
+        ),
+      )
+      .toEqual([false]);
     await page.waitForFunction(() =>
       document.documentElement.classList.contains("mocha"),
     );

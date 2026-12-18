@@ -39,6 +39,14 @@ The header provides project selection, the command center, the Agent workbench, 
 
 Drafts survive editor closure; unsaved content is handled before switching projects, closing files, or quitting. Text files are limited to 2 MB, and binary files or files outside the project are never edited. Change comparisons use the content before the current edit or Git HEAD as the baseline.
 
+## Mini monitor
+
+Open **View → Mini monitor**, use the picture-in-picture button in the header, or press **⌘ U** on macOS or **Ctrl+U** on Windows and Linux. Minimize the workspace to keep the always-on-top monitor in view. It shows the project name, model, run status and queue count. **Stop** cancels the active run. **Review** returns to the workspace for approvals and questions.
+
+Launching Yukino again restores the same workspace. Closing the monitor leaves the session running. Closing the workspace also closes its monitor after any draft confirmation.
+
+The [window manager](src/main/windows.ts) transfers a fresh pair of message ports after either renderer loads. The [isolated preloads](src/preload/monitor.ts) exchange summaries and stop requests directly. Only the workspace has access to agent events, project files and terminal IPC.
+
 ## Testing
 
 Build the workspace SDK first, especially after SDK changes. The UI and Electron suites run separately from unit tests.

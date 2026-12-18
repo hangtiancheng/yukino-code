@@ -3,6 +3,7 @@ import {
   shortcutKeys,
   shortcutLabel,
 } from "@renderer/lib/application-shortcuts";
+import { sessionStatuses } from "@renderer/lib/session-status";
 import { folderName } from "@renderer/lib/utils";
 import type { InitState } from "@shared/ipc-types";
 import {
@@ -12,19 +13,12 @@ import {
   FilesIcon,
   FolderOpenIcon,
   PanelLeftIcon,
+  PictureInPicture2Icon,
   Settings2Icon,
   SearchIcon,
   ChevronRightIcon,
 } from "lucide-react";
 import { memo } from "react";
-
-const sessionStatuses = {
-  ready: { label: "Ready", dot: "bg-success" },
-  opening: { label: "Opening…", dot: "animate-status-pulse bg-primary" },
-  working: { label: "Working…", dot: "animate-status-pulse bg-primary" },
-  awaiting: { label: "Awaiting your response", dot: "bg-warning" },
-  disconnected: { label: "Not connected", dot: "bg-warning" },
-};
 
 export const Header = memo(function Header({
   init,
@@ -125,6 +119,18 @@ export const Header = memo(function Header({
           title="Tasks and capabilities"
         >
           <BoxesIcon />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => {
+            window.electronApi.openMonitor();
+          }}
+          aria-label="Mini monitor"
+          aria-keyshortcuts={shortcutKeys("openMonitor")}
+          title={`Mini monitor · ${shortcutLabel("openMonitor")}`}
+        >
+          <PictureInPicture2Icon />
         </Button>
         <Button
           variant="ghost"

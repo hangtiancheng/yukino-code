@@ -3,11 +3,16 @@ import {
   applicationActions,
   type ApplicationAction,
 } from "@shared/application-actions";
-import { BrowserWindow, Menu, type MenuItemConstructorOptions } from "electron";
+import {
+  type BrowserWindow,
+  Menu,
+  type MenuItemConstructorOptions,
+} from "electron";
 
 export function createApplicationMenu(
   development: boolean,
   openExternal: (url: string) => void,
+  getWorkspace: () => BrowserWindow | undefined,
 ): Electron.Menu {
   const mac = process.platform === "darwin";
   const actionItem = (
@@ -19,8 +24,19 @@ export function createApplicationMenu(
       label,
       accelerator: key ? `CommandOrControl+${key}` : undefined,
       enabled: false,
-      click: (_item, window) => {
-        if (window instanceof BrowserWindow) {
+      click: () => {
+        const window = getWorkspace();
+        if (
+          window &&
+          !window.isDestroyed() &&
+          !window.webContents.isLoadingMainFrame()
+        ) {
+          if (action !== "openMonitor") {
+            if (window.isMinimized()) {
+              window.restore();
+            }
+            window.show();
+          }
           window.webContents.send("application:action", action);
         }
       },
@@ -70,6 +86,7 @@ export function createApplicationMenu(
         actionItem("toggleSidebar"),
         actionItem("toggleWorkspace"),
         actionItem("openWorkbench"),
+        actionItem("openMonitor"),
         { type: "separator" },
         { role: "resetZoom" },
         { role: "zoomIn" },

@@ -115,6 +115,9 @@ async function run(): Promise<void> {
         event("message_stop", {});
         response.end();
       };
+      if (input.includes("Stop from monitor")) {
+        return;
+      }
       if (requestNumber === 3) {
         void thirdResponse.then(finish);
       } else {
@@ -148,6 +151,8 @@ async function run(): Promise<void> {
       exact: true,
     });
     await expect(approval).toBeVisible({ timeout: 20000 });
+    await page.reload();
+    await expect(approval).toBeVisible();
     await expect(approval.getByText(/Custom answer/)).toHaveCount(0);
     await approval.getByRole("button", { name: /^once/ }).click();
     await approval.getByRole("button", { name: "Submit answer" }).click();
@@ -349,6 +354,42 @@ async function run(): Promise<void> {
       2,
       "Cross-project restore must not execute recorded work",
     );
+    const opened = desktop.waitForEvent("window");
+    await page.getByRole("button", { name: "Mini monitor" }).click();
+    const monitor = await opened;
+    await expect(monitor.getByRole("status")).toHaveText("Ready");
+    await expect(monitor.getByText("project", { exact: true })).toBeVisible();
+    assert.equal(await monitor.evaluate(() => "electronApi" in window), false);
+    await page.evaluate(() => {
+      window.electronApi.openMonitor();
+    });
+    assert.equal(
+      await desktop.evaluate(({ BrowserWindow, app }) => {
+        if (!app.hasSingleInstanceLock()) {
+          throw new Error("Missing single-instance lock");
+        }
+        return BrowserWindow.getAllWindows().length;
+      }),
+      2,
+    );
+    await page.evaluate(() => {
+      window.electronApi.controlWindow("minimize");
+    });
+    await expect
+      .poll(() =>
+        desktop?.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().some((w) => w.isMinimized()),
+        ),
+      )
+      .toBe(true);
+    await monitor.getByLabel("Show workspace").click();
+    await expect
+      .poll(() =>
+        desktop?.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().some((w) => w.isMinimized()),
+        ),
+      )
+      .toBe(false);
     const foreground = page.evaluate(() =>
       window.electronApi.send("Pause at the fixture response"),
     );
@@ -390,6 +431,12 @@ async function run(): Promise<void> {
     await expect(
       transcript.getByText(followUpPrompt, { exact: true }),
     ).toHaveCount(0);
+    await expect(monitor.getByText("3 queued")).toBeVisible();
+    await monitor.reload();
+    await expect(monitor.getByText("3 queued")).toBeVisible();
+    await expect(monitor.getByRole("status")).toHaveText("Working…");
+    await expect(monitor.locator("body")).not.toContainText(pathPrompt);
+    await monitor.screenshot({ path: "test-results/electron-monitor.png" });
     releaseThirdResponse(undefined);
     await foreground;
     await expect.poll(() => requests).toBe(5);
@@ -463,10 +510,36 @@ async function run(): Promise<void> {
     await expect(
       page.getByRole("log", { name: "Conversation messages" }),
     ).toBeVisible();
+    await expect(monitor.getByRole("status")).toHaveText("Ready");
+    await page.evaluate(() => {
+      window.electronApi.controlWindow("minimize");
+    });
+    const stopped = page
+      .evaluate(() => window.electronApi.send("Stop from monitor"))
+      .catch(() => undefined);
+    await monitor
+      .getByRole("button", { name: "Stop" })
+      .click({ timeout: 5000 });
+    await expect(monitor.getByRole("status")).toHaveText("Ready");
+    await stopped;
+    await monitor.getByLabel("Show workspace").click();
+    await monitor.getByLabel("Close monitor").click();
+    await expect.poll(() => monitor.isClosed()).toBe(true);
+    assert.equal(page.isClosed(), false);
     await page.screenshot({
       path: "test-results/electron-native-agent.png",
       animations: "disabled",
     });
+    const reopened = desktop.waitForEvent("window");
+    await page.keyboard.press("ControlOrMeta+u");
+    const secondMonitor = await reopened;
+    await expect(secondMonitor.getByRole("status")).toHaveText("Ready");
+    await page.evaluate(() => window.electronApi.setTheme("dark"));
+    await expect(secondMonitor.locator("html")).toHaveClass(/mocha/);
+    await page.evaluate(() => {
+      window.electronApi.controlWindow("close");
+    });
+    await expect.poll(() => secondMonitor.isClosed()).toBe(true);
     await desktop.close();
     desktop = undefined;
     desktop = await _electron.launch({

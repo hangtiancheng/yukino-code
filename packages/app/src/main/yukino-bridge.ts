@@ -108,7 +108,6 @@ import type {
 import {
   BrowserWindow,
   dialog,
-  ipcMain,
   clipboard,
   nativeTheme,
   nativeImage,
@@ -124,11 +123,11 @@ const DEFAULT_THINKING = DEFAULT_THINKING_LEVEL;
 export const EVENT_CHANNEL = "yukino:event";
 export const THEME_CHANNEL = "yukino:theme";
 
-function broadcast(event: BridgeEvent): void {
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send(EVENT_CHANNEL, event);
-    }
+let workspaceRenderer: WebContents | undefined;
+
+function sendToWorkspace(event: BridgeEvent): void {
+  if (workspaceRenderer && !workspaceRenderer.isDestroyed()) {
+    workspaceRenderer.send(EVENT_CHANNEL, event);
   }
 }
 
@@ -146,7 +145,7 @@ function flushStream(): void {
   if (pendingStream) {
     const event = pendingStream;
     pendingStream = undefined;
-    broadcast(event);
+    sendToWorkspace(event);
   }
 }
 
@@ -180,7 +179,7 @@ function emit(event: BridgeEvent): void {
       break;
     default:
       flushStream();
-      broadcast(event);
+      sendToWorkspace(event);
       return;
   }
   if (pendingStream) {
@@ -307,13 +306,18 @@ export class YukinoBridge {
 
   private readonly pendingPermissions = new Map<
     string,
-    (response: PermissionResponse) => void
+    {
+      payload: PermissionRequestPayload;
+      resolve: (response: PermissionResponse) => void;
+    }
   >();
   private readonly pendingAsks = new Map<
     string,
-    (answers: Record<string, string>) => void
+    {
+      payload: AskRequestPayload;
+      resolve: (answers: Record<string, string>) => void;
+    }
   >();
-  /** Messages sent while a run is busy but steering was unavailable. */
 
   private readonly subagents = new Map<string, SubagentSnapshot>();
 
@@ -391,18 +395,28 @@ export class YukinoBridge {
     };
     sender.on("did-start-navigation", onNavigation);
 
+    const send = (event: BridgeEvent): void => {
+      sender.send(EVENT_CHANNEL, event);
+    };
     const handle = this.initPromise ? null : this.handle;
-    if (handle) {
-      const send = (event: BridgeEvent): void => {
-        sender.send(EVENT_CHANNEL, event);
-      };
-      send({ type: "preferences", data: this.session!.getSettings() });
+    if (handle && this.session) {
+      send({ type: "preferences", data: this.session.getSettings() });
       send({ type: "init_state", data: this.buildInitState(handle) });
       send({ type: "history", data: this.readHistory() });
       send({ type: "run_state", data: { streaming: this.streaming } });
-      if (this.pendingPlan) {
-        send({ type: "plan_approval", data: this.pendingPlan });
-      }
+      send({
+        type: "queue_changed",
+        data: projectQueue(this.session.getQueue(), this.originalQueueText),
+      });
+    }
+    for (const { payload } of this.pendingPermissions.values()) {
+      send({ type: "permission_request", data: payload });
+    }
+    for (const { payload } of this.pendingAsks.values()) {
+      send({ type: "ask_request", data: payload });
+    }
+    if (this.pendingPlan) {
+      send({ type: "plan_approval", data: this.pendingPlan });
     }
   }
 
@@ -731,10 +745,13 @@ export class YukinoBridge {
             resolve({});
           }
         };
-        this.pendingAsks.set(id, (answers) => {
-          signal?.removeEventListener("abort", cancel);
-          emit({ type: "ask_resolved", data: { id } });
-          resolve(answers);
+        this.pendingAsks.set(id, {
+          payload,
+          resolve: (answers) => {
+            signal?.removeEventListener("abort", cancel);
+            emit({ type: "ask_resolved", data: { id } });
+            resolve(answers);
+          },
         });
         signal?.addEventListener("abort", cancel, { once: true });
         if (signal?.aborted) {
@@ -777,10 +794,13 @@ export class YukinoBridge {
             resolve("deny");
           }
         };
-        this.pendingPermissions.set(id, (response) => {
-          signal?.removeEventListener("abort", cancel);
-          emit({ type: "permission_resolved", data: { id, response } });
-          resolve(response);
+        this.pendingPermissions.set(id, {
+          payload,
+          resolve: (response) => {
+            signal?.removeEventListener("abort", cancel);
+            emit({ type: "permission_resolved", data: { id, response } });
+            resolve(response);
+          },
         });
         signal?.addEventListener("abort", cancel, { once: true });
         if (signal?.aborted) {
@@ -791,15 +811,15 @@ export class YukinoBridge {
   }
 
   respondPermission(id: string, response: PermissionResponse): void {
-    const resolve = this.pendingPermissions.get(id);
+    const pending = this.pendingPermissions.get(id);
     this.pendingPermissions.delete(id);
-    resolve?.(response);
+    pending?.resolve(response);
   }
 
   respondAsk(id: string, answers: Record<string, string>): void {
-    const resolve = this.pendingAsks.get(id);
+    const pending = this.pendingAsks.get(id);
     this.pendingAsks.delete(id);
-    resolve?.(answers);
+    pending?.resolve(answers);
   }
 
   // ---------- run loop ----------
@@ -2370,13 +2390,20 @@ export class YukinoBridge {
 
   // ---------- ipc ----------
 
-  registerIpc(): void {
-    this.terminal.register(() => this.workspace?.cwd);
+  registerIpc(renderer: WebContents): void {
+    workspaceRenderer = renderer;
+    renderer.once("destroyed", () => {
+      if (workspaceRenderer === renderer) {
+        workspaceRenderer = undefined;
+      }
+    });
+    const { ipc } = renderer;
+    this.terminal.register(ipc, () => this.workspace?.cwd);
     const handle = (
       channel: string,
-      listener: Parameters<typeof ipcMain.handle>[1],
+      listener: Parameters<typeof ipc.handle>[1],
     ): void => {
-      ipcMain.handle(
+      ipc.handle(
         channel,
         withIpcLogging(
           this.log,
