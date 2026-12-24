@@ -42,3 +42,4 @@ example
 /ios
 /android
 /modules/yukino-harness/android/build/
+/dist-e2e

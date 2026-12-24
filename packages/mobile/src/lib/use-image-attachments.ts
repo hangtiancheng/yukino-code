@@ -32,7 +32,9 @@ export function useImageAttachments(chat: ChatApi, send: Send) {
   }, [imageResults, consumeImageResult]);
 
   useEffect(() => {
-    if (!next) return;
+    // Returning from the system picker can land mid-reconnect. Wait for the
+    // socket instead of failing the draft, which would need a manual retry.
+    if (!next || connection !== "connected") return;
     const { clientId, uri, name, base64 } = next;
     let active = true;
     function fail(message: string) {
@@ -40,10 +42,6 @@ export function useImageAttachments(chat: ChatApi, send: Send) {
         setImages((current) => finishUpload(current, clientId, { message }));
     }
     async function upload() {
-      if (connection !== "connected") {
-        fail(i18n.t("images.disconnected"));
-        return;
-      }
       const file = base64 ? undefined : new File(uri);
       if (file && file.size > MAX_CLIPBOARD_IMAGE_BYTES) {
         fail(i18n.t("images.tooLarge"));
