@@ -1,0 +1,158 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HUSKY: "0"
+  NODE_OPTIONS: --max-old-space-size=8192
+
+jobs:
+  repository:
+    name: Repository and commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm check:repo
+      - name: Check new commit messages
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git log -1 --format=%B "$HEAD_SHA" | pnpm exec commitlint
+          else
+            pnpm commitlint --from "$BASE" --to "$HEAD_SHA" --verbose
+          fi
+
+  packages:
+    name: Package (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          [
+            "@yukino.js/yukino",
+            "@yukino.js/mcp",
+            "@yukino.js/app",
+            "@yukino.js/mobile",
+            docs,
+          ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Check package formatting
+        run: pnpm --filter '${{ matrix.package }}' exec prettier --check . --experimental-cli
+      - name: Build workspace dependencies
+        run: pnpm --filter '${{ matrix.package }}^...' --if-present build
+      - name: Check package
+        run: pnpm --filter '${{ matrix.package }}' check
+        env:
+          DOCS_BASE: /${{ github.event.repository.name }}/
+      - name: Test desktop dialogs and native session lifecycle
+        if: matrix.package == '@yukino.js/app'
+        run: |
+          pnpm --filter @yukino.js/app exec playwright install --with-deps chromium
+          pnpm --filter @yukino.js/app test:ui
+          sudo apt-get install -y --no-install-recommends openbox
+          electron_dir=$(dirname "$(pnpm --filter @yukino.js/app exec node -p "require('electron')")")
+          sudo chown root:root "$electron_dir/chrome-sandbox"
+          sudo chmod 4755 "$electron_dir/chrome-sandbox"
+          xvfb-run -a sh -c 'openbox & pnpm --filter @yukino.js/app test:electron'
+      - name: Upload browser bundle
+        if: matrix.package == '@yukino.js/yukino'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-bundle
+          path: packages/yukino/src/remote/browser/dist
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload docs build
+        if: matrix.package == 'docs' && github.event_name == 'push'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: packages/docs/dist
+
+  go:
+    name: Go and TypeScript parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.work
+          cache-dependency-path: |
+            go.work.sum
+            apps/*/go.sum
+      - uses: ./.github/actions/setup
+      - name: Prepare embedded browser
+        run: |
+          pnpm --filter @yukino.js/yukino build:browser
+          make -C apps/yukino sync-browser-dist
+      - name: Check Go MCP formatting
+        run: |
+          unformatted=$(gofmt -l apps/mcp)
+          if [[ -n "$unformatted" ]]; then
+            echo "$unformatted"
+            exit 1
+          fi
+      - run: pnpm check:go
+      - name: Build without cgo
+        run: go build -o "$RUNNER_TEMP/" ./apps/yukino/cmd/yukino ./apps/mcp/cmd/yukino-mcp
+        env:
+          CGO_ENABLED: "0"
+
+  ci:
+    name: Test & Build
+    if: always()
+    needs: [repository, packages, go]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        env:
+          RESULTS: ${{ join(needs.*.result, ',') }}
+        run: test "$RESULTS" = success,success,success
+
+  deploy-docs:
+    name: Deploy Docs to GitHub Pages
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

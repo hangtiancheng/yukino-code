@@ -1,0 +1,26 @@
+packages:
+  - packages/*
+
+allowBuilds:
+  "@mongodb-js/zstd": true
+  "@parcel/watcher": true
+  "@swc/core": true
+  esbuild: true
+  node-liblzma: true
+  protobufjs: true
+
+minimumReleaseAge: 0
+
+nodeLinker: hoisted
+
+permissions:
+  "@yukino.js/backbone":
+    skills: true
+  ai:
+    skills: true
+  dotenv:
+    skills: [dotenv, dotenvx]
+
+skills:
+  dirs:
+    - .agents/skills

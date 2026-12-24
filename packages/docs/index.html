@@ -1,0 +1,109 @@
+<!doctype html>
+
+<html lang="en" class="scroll-pt-24 scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: light)"
+      content="#ffffff"
+    />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: dark)"
+      content="#131314"
+    />
+    <title>Yukino — The AI coding agent that lives in your terminal</title>
+    <meta
+      name="description"
+      content="Yukino is a terminal-based AI coding agent. Connect configurable model providers, edit and run code, set persistent goals, and coordinate agents through the CLI or Node SDK."
+    />
+    <link rel="canonical" href="https://hangtiancheng.github.io/yukino-code/" />
+    <meta
+      property="og:title"
+      content="Yukino — The AI coding agent that lives in your terminal"
+    />
+    <meta
+      property="og:description"
+      content="Streaming terminal and browser sessions, stdio RPC, ACP, A2A, persistent goals, CodeMode, MCP and replayable workflows."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:url"
+      content="https://hangtiancheng.github.io/yukino-code/"
+    />
+    <meta property="og:site_name" content="Yukino" />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Yukino — The AI coding agent that lives in your terminal"
+    />
+    <meta
+      name="twitter:description"
+      content="Streaming terminal and browser sessions, stdio RPC, ACP, A2A, persistent goals, CodeMode, MCP and replayable workflows."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Yukino",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": ["macOS", "Linux", "Windows"],
+        "url": "https://github.com/hangtiancheng/yukino-code",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "Yukino is a terminal-based AI coding agent. Connect configurable model providers, edit and run code, set persistent goals, and coordinate agents through the CLI or Node SDK."
+      }
+    </script>
+    <script>
+      (() => {
+        try {
+          const stored = localStorage.getItem("yukino-theme");
+          const dark = stored
+            ? stored === "dark"
+            : window.matchMedia("(prefers-color-scheme: dark)").matches;
+          if (dark) document.documentElement.classList.add("dark");
+          document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        } catch {}
+      })();
+    </script>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/h-mark.svg"
+      media="(prefers-color-scheme: light)"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/h-icon.svg"
+      media="(prefers-color-scheme: dark)"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="1024x1024"
+      href="/h-mark.png"
+      media="(prefers-color-scheme: light)"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="1024x1024"
+      href="/h-icon.png"
+      media="(prefers-color-scheme: dark)"
+    />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="/apple-touch-icon-180x180.png"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

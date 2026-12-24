@@ -1,0 +1,51 @@
+# Contributing to Yukino
+
+Read the [code of conduct](CODE_OF_CONDUCT.md) and the [workspace instructions](AGENTS.md). For sensitive issues, follow the [private reporting process](SECURITY.md). For other bugs, include the affected client, version, operating system, minimal reproduction, expected result and actual result. Remove credentials and private data from all examples.
+
+## Set up a checkout
+
+Use Git, Node.js 24.6 or newer and the exact pnpm release in the root [package.json](package.json). The two Go modules use Go 1.27.3 or newer and Make. Race tests require a working Go race detector toolchain. On macOS and Linux, install Bash and PowerShell (`pwsh`) for both installer tests.
+
+Run commands from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @yukino.js/yukino dev
+```
+
+The install runs Husky's `prepare` script. Run `pnpm prepare` to reinstall the hooks after moving a checkout. CI disables local hooks with `HUSKY=0` and runs the checks explicitly.
+
+## Choose the checks for your change
+
+| Area                                                   | Commands and notes                                                                                                                                                              |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [TypeScript agent and SDK](packages/yukino/AGENTS.md)  | `pnpm --filter @yukino.js/yukino exec vitest run tests/project.test.ts tests/mcp-startup.test.ts`                                                                               |
+| [Go agent and SDK](apps/yukino/AGENTS.md)              | Build the shared browser as shown below, then run `make -C apps/yukino check`. Use `make -C apps/yukino check-terminal` for terminal changes.                                   |
+| [Desktop](packages/app/README.md#testing)              | Run `pnpm --filter @yukino.js/app build:workspace` before standalone checks, then `pnpm --filter @yukino.js/app check`. Run the UI and Electron suites for interaction changes. |
+| [Mobile](packages/mobile/README.md#develop-and-verify) | Run `pnpm --filter @yukino.js/mobile check`. Check native changes on the affected platform.                                                                                     |
+| MCP servers                                            | Run `pnpm --filter @yukino.js/mcp check` and `go test -race ./apps/mcp/...`. Use local fixtures and mock backends.                                                              |
+| [Documentation](packages/docs/README.md)               | Update the CLI README and homepage together, then run `pnpm --filter docs check`.                                                                                               |
+| [Nix packages](nix/README.md)                          | Check the fixed-output hashes after changing the lockfile, pnpm or Go dependencies.                                                                                             |
+
+Every harness change must include both implementations and regression coverage. Check defaults, permissions, tool schemas, trust, Remote messages and persisted data together. Keep the Go version file aligned with the CLI package. Keep terminal UI imports out of the SDK.
+
+```sh
+pnpm --filter @yukino.js/yukino build:browser
+make -C apps/yukino sync-browser-dist
+pnpm check:go
+pnpm lint:fix
+pnpm check:fix
+git diff --check
+```
+
+`pnpm check:go` checks both Go modules, including race tests and cross-runtime fixtures. `pnpm check` runs repository and package checks without automatic fixes. `pnpm check:fix` formats files, applies ESLint fixes and runs package checks, builds and tests. Review the resulting diff. If Node exhausts its heap, set `NODE_OPTIONS=--max-old-space-size=8192` for the command.
+
+## Submit a change
+
+1. Create a topic branch. Keep edits focused, write English UI text and documentation, and add tests that reproduce the behavior.
+2. Check direct, transitive and optional dependencies before adding or updating packages. Exclude dependencies that provide or require C++ native capabilities, including prebuilt addons and `sharp`. Commit lockfile changes with the corresponding manifest changes. Explain each necessary pnpm override beside it and state when it can be removed.
+3. Stage the intended files. The pre-commit hook runs ESLint where configured, Prettier and gofmt on matching staged files. Use `pnpm lint-staged` to repeat it and `git diff --cached` to review the result.
+4. Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a short imperative subject. For example, `fix(mcp): skip malformed project server entries`. Use a blank line before the body. Explain incompatible changes and migration steps in a `BREAKING CHANGE:` footer. The commit-msg hook uses [commitlint](commitlint.config.mjs). Preview a message with `echo "docs: clarify project trust" | pnpm exec commitlint`.
+5. Open a pull request against `main`. Explain the user impact, link related issues, list checks and include redacted screenshots for UI changes. Flag any untested platforms or release steps. Address review feedback and keep CI green.
+
+The [maintainers](MAINTAINERS) review contributions and coordinate releases. Contributions are distributed under the repository's [MIT license](LICENSE).

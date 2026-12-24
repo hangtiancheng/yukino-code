@@ -1,0 +1,20 @@
+# Yukino CLI and Node SDK
+
+Follow the [workspace instructions](../../AGENTS.md). Run package commands from the repository root.
+
+- Check CLI arguments in `src/cli.ts`, configuration in `src/config/` and SDK exports in `src/index.ts`. Update the [reference](README.md) and relevant tests when these contracts change.
+- Keep the SDK independent of the terminal UI. The build checks library imports and export collisions. Build the Remote browser with `pnpm --filter @yukino.js/yukino build:browser` or run the full package build.
+- Run focused tests with `pnpm --filter @yukino.js/yukino exec vitest run tests/<file>.test.ts`. For installer changes, run `tests/install-config-template.test.ts` with Bash and PowerShell (`pwsh`) on PATH on macOS or Linux.
+
+## Module constants and prompts (src/<module>/)
+
+Every module under `src/` centralizes its module-level constants in `constants.ts` and its model-facing prompt text in `prompts.ts` (create `prompts.ts` only when the module has prompt text; skip `constants.ts` when there is nothing to centralize).
+
+- `prompts.ts` holds text sent to the LLM: system prompts, instructions, reminders, tool `description` strings, guidance rules, agent-card descriptions, and pure text-assembly functions (e.g. `buildSummaryPrompt`, `buildTeammatePrompt`).
+- `constants.ts` holds everything else: numeric limits, timeouts, ratios, protocol string keys, markers, filenames, ports, sets/maps, validation regexes, config data (e.g. `THINKING_LEVELS`), and human-facing error/status messages.
+- Keep in their original files: zod schemas (with their `z.infer` types), types, classes, executable payloads such as clipboard scripts, function-local literals, and file-local implementation constants that serve one file's internals (e.g. per-dialog `FIELD_KEYS`/`FIELD_LABELS`).
+- `constants.ts` and `prompts.ts` are leaf modules: import sibling types with `import type` and never create runtime import cycles.
+- Move symbols unchanged (name, value, JSDoc travels with the symbol); extract previously unnamed literals into new SCREAMING_CASE names.
+- Never add compatibility re-exports. When a symbol moves, update every importer — including `tests/` — to the new path.
+- Follow the flat module barrel pattern. Export shared constants and prompts by name via `export * from "@/module/constants.js";` and `export * from "@/module/prompts.js";` where applicable. Check for name collisions in the library entry.
+- The [Remote browser tsconfig](src/remote/browser/tsconfig.json) maps `#/` to browser-local sources and `@/` to the CLI source tree. Import shared theme data from `@/theme/constants.js`. Keep shared code usable in the browser.

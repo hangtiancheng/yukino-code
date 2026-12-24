@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a reproducible problem in Yukino
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For suspected vulnerabilities, use the [security policy](https://github.com/hangtiancheng/yukino-code/blob/main/SECURITY.md).
+        Remove credentials, Remote links, personal data and private project content from all examples.
+  - type: input
+    id: environment
+    attributes:
+      label: Component, version and environment
+      description: Include the client or SDK, TypeScript or Go harness, OS and relevant runtime versions.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal example with synthetic data and any relevant project trust settings.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed behavior
+      description: Include redacted diagnostics or screenshots if useful.
+    validations:
+      required: true

@@ -1,0 +1,10 @@
+{
+  "extends": "../../packages/yukino/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "incremental": false,
+    "noEmit": true,
+    "noUnusedParameters": true
+  },
+  "include": ["scripts/**/*.ts", "tests/**/*.ts", "eslint.config.mts"]
+}

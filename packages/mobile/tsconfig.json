@@ -1,0 +1,20 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "types": ["expo/types", "node", "nativewind/types"],
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "~/*": ["./src/*"],
+      "@/*": ["../yukino/src/*"],
+      "#/*": ["../yukino/src/remote/browser/src/*"]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "vitest.config.mts",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ]
+}

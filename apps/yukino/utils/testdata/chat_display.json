@@ -1,0 +1,108 @@
+[
+  {
+    "name": "whitespace and invisible separators",
+    "text": " \t\r\n\u00a0\u200b\u200c\u200d\u2060\ufeff",
+    "visible": ""
+  },
+  { "name": "emoji joiners", "text": "👩‍💻  ", "visible": "👩‍💻" },
+  {
+    "name": "tag attributes and case",
+    "text": "A<SYSTEM-REMINDER source=\"tool\">private\ntext</system-reminder>B",
+    "visible": "AB"
+  },
+  {
+    "name": "nested private context",
+    "text": "<system-reminder>one<project_context>two</project_context><system-reminder>three</system-reminder>four</system-reminder>Continue",
+    "visible": "Continue"
+  },
+  {
+    "name": "several wrappers",
+    "text": "<project_context>hidden</project_context>Show<file-operations>operations</file-operations> me<branch-summary-data>hidden</branch-summary-data>",
+    "visible": "Show me"
+  },
+  {
+    "name": "truncated branch label",
+    "text": "Question\n  <system-reminder>private",
+    "visible": "Question"
+  },
+  {
+    "name": "literal inline mention",
+    "text": "Explain <system-reminder> in XML",
+    "visible": "Explain <system-reminder> in XML"
+  },
+  {
+    "name": "code then hidden context",
+    "text": "Show `<system-reminder>` then <system-reminder>private</system-reminder>answer",
+    "visible": "Show `<system-reminder>` then answer"
+  },
+  {
+    "name": "fenced markup",
+    "text": "```xml\n<system-reminder>example</system-reminder>\n```\n<system-reminder>private</system-reminder>",
+    "visible": "```xml\n<system-reminder>example</system-reminder>\n```"
+  },
+  {
+    "name": "unrelated elements",
+    "text": "<div><system-reminder-extra>keep</system-reminder-extra></div>",
+    "visible": "<div><system-reminder-extra>keep</system-reminder-extra></div>"
+  },
+  {
+    "name": "plain email before sample XML",
+    "text": "a@b.com\n\n<file path=\"a.ts\">\nexample\n</file>",
+    "visible": "a@b.com\n\n<file path=\"a.ts\">\nexample\n</file>"
+  },
+  {
+    "name": "unrelated reference",
+    "text": "@a.ts\n\n<file path=\"b.ts\">\nexample\n</file>",
+    "visible": "@a.ts\n\n<file path=\"b.ts\">\nexample\n</file>"
+  },
+  {
+    "name": "escaped file and range",
+    "text": "Read @a&b.ts#L2-4\n\n<file path=\"a&amp;b.ts\" lines=\"2-4\">\nsource\n</file>",
+    "visible": "Read @a&b.ts#L2-4"
+  },
+  {
+    "name": "Go Windows appendix",
+    "text": "@\"C:\\my work\\file.go\"\n\n<file path=\"C:\\\\my work\\\\file.go\">\nprivate\n</file>",
+    "visible": "@\"C:\\my work\\file.go\""
+  },
+  {
+    "name": "Android upload path",
+    "text": "@/data/file-history/upload-70573355-e673-4ed3-8c67-5b63e9c7bf8d-image.jpg",
+    "visible": "[Image]"
+  },
+  {
+    "name": "paired quotes and multiple paths",
+    "text": "Look '@/work space/file-history/abcd1234abcd1234.png' @\"C:\\file-history\\0123456789abcdef.png\"",
+    "visible": "Look [Image] [Image]"
+  },
+  {
+    "name": "clipboard apostrophe",
+    "text": "\"@/User's Photos/file-history/0123456789abcdef.png\"",
+    "visible": "[Image]"
+  },
+  {
+    "name": "desktop image and generated metadata",
+    "text": "Look\n@\"/work/green tree.PNG\"\n\n<image type=\"base64\" media_type=\"image/png\" path=\"/work/green tree.PNG\" />\n[Image: image/png]",
+    "visible": "Look\n[Image: green tree.PNG]"
+  },
+  {
+    "name": "image in prose",
+    "text": "Open @\"/work/green tree.PNG\" next",
+    "visible": "Open @\"/work/green tree.PNG\" next"
+  },
+  {
+    "name": "unpaired quotes",
+    "text": "@\"/work/file-history/0123456789abcdef.png'",
+    "visible": "@\"/work/file-history/0123456789abcdef.png'"
+  },
+  {
+    "name": "malformed UUID",
+    "text": "@/data/file-history/upload--------------------------------------example.jpg",
+    "visible": "@/data/file-history/upload--------------------------------------example.jpg"
+  },
+  {
+    "name": "ordinary image path",
+    "text": "@/work/image.png",
+    "visible": "@/work/image.png"
+  }
+]

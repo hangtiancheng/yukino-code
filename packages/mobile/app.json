@@ -1,0 +1,71 @@
+{
+  "expo": {
+    "name": "Yukino",
+    "slug": "yukino",
+    "version": "0.0.1",
+    "platforms": ["ios", "android"],
+    "icon": "./assets/h-mark.png",
+    "scheme": "yukino",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": {
+        "light": "./assets/h-mark.png",
+        "dark": "./assets/h-icon.png"
+      },
+      "bundleIdentifier": "js.yukino.mobile",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Connect to Yukino workspaces on your local network.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
+        "CFBundleAllowMixedLocalizations": true
+      }
+    },
+    "android": {
+      "package": "js.yukino.mobile",
+      "permissions": ["android.permission.ACCESS_LOCAL_NETWORK"],
+      "adaptiveIcon": {
+        "backgroundColor": "#F3F6FA",
+        "foregroundImage": "./assets/h-mark.png"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F3F6FA",
+          "image": "./assets/h-mark.png",
+          "imageWidth": 88,
+          "dark": {
+            "backgroundColor": "#0B1220",
+            "image": "./assets/h-icon.png"
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": false,
+          "photosPermission": "Choose images to share with the connected Yukino workspace."
+        }
+      ],
+      "expo-secure-store",
+      "./modules/yukino-harness/app.plugin.js",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": ["en"]
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "locales": {
+      "en": "./src/locales/native-en.json"
+    }
+  }
+}
