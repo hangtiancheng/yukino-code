@@ -25,6 +25,23 @@ BUILD_GOOS := $(shell $(GO) env GOOS)
 BINARY_SUFFIX := $(if $(filter windows,$(BUILD_GOOS)),.exe,)
 CROSS_TARGETS := win32-arm64 linux-arm64 darwin-arm64 win32-x64 linux-x64 darwin-x64
 
+AIR := $(GO) run github.com/air-verse/air@v1.68.0 -c .air.toml
+
+remote/browser/dist/index.html:
+	pnpm --filter @yukino.js/yukino build:browser
+	$(MAKE) sync-browser-dist
+
+.PHONY: dev dev-android
+dev dev-android: export CGO_ENABLED = 0
+dev dev-android: remote/browser/dist/index.html
+dev:
+	$(AIR)
+
+dev-android:
+	$(AIR) --tmp_dir=tmp/air-android \
+		--build.cmd="pnpm --dir ../../packages/mobile android --variant debug --no-bundler" \
+		--build.full_bin="echo Android build installed. Select Start on this device."
+
 .PHONY: build cross-compile $(CROSS_TARGETS)
 build:
 	@mkdir -p "$(BUILD_DIR)"

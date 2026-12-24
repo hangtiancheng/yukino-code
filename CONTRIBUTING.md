@@ -15,6 +15,14 @@ pnpm --filter @yukino.js/yukino dev
 
 The install runs Husky's `prepare` script. Run `pnpm prepare` to reinstall the hooks after moving a checkout. CI disables local hooks with `HUSKY=0` and runs the checks explicitly.
 
+## Reload the Go Remote server
+
+Run `make -C apps/yukino dev` from the repository root. Make prepares the embedded browser if it is missing and runs a pinned version of [Air](https://github.com/air-verse/air) with Go. The first run needs network access to download the tool. The server runs in `apps/yukino` and listens on `127.0.0.1:18888`. For a USB-connected Android device, run `adb reverse tcp:18888 tcp:18888` to reach it from the phone.
+
+Air rebuilds on Go source, module, version and embedded asset changes. Test files and build outputs are ignored. A failed build stops the server until the next successful build. Each restart interrupts active work and prints a new invitation. Reconnect using that link and resume a saved session if needed. Press Ctrl+C to stop watching.
+
+See [Android development builds](packages/mobile/README.md#android-development-builds) to test the executable on the device itself.
+
 ## Choose the checks for your change
 
 | Area                                                   | Commands and notes                                                                                                                                                              |
@@ -44,7 +52,7 @@ git diff --check
 
 1. Create a topic branch. Keep edits focused, write English UI text and documentation, and add tests that reproduce the behavior.
 2. Check direct, transitive and optional dependencies before adding or updating packages. Exclude dependencies that provide or require C++ native capabilities, including prebuilt addons and `sharp`. Commit lockfile changes with the corresponding manifest changes. Explain each necessary pnpm override beside it and state when it can be removed.
-3. Stage the intended files. The pre-commit hook runs ESLint where configured, Prettier and gofmt on matching staged files. Use `pnpm lint-staged` to repeat it and `git diff --cached` to review the result.
+3. Stage the intended files. The pre-commit hook runs ESLint where configured, Prettier and gofmt on matching staged files. It then copies the staged version from `packages/yukino/package.json` into `apps/yukino/LATEST` and stages that file. Change the version in the package manifest only. Use `pnpm lint-staged` to repeat it and `git diff --cached` to review the result.
 4. Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a short imperative subject. For example, `fix(mcp): skip malformed project server entries`. Use a blank line before the body. Explain incompatible changes and migration steps in a `BREAKING CHANGE:` footer. The commit-msg hook uses [commitlint](commitlint.config.mjs). Preview a message with `echo "docs: clarify project trust" | pnpm exec commitlint`.
 5. Open a pull request against `main`. Explain the user impact, link related issues, list checks and include redacted screenshots for UI changes. Flag any untested platforms or release steps. Address review feedback and keep CI green.
 

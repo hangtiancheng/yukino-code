@@ -10,17 +10,20 @@ version = "0.1.0"
 
 extensions.configure<LibraryExtension> {
   namespace = "expo.modules.yukino"
-  // AGP 9 requires a static directory here. preBuild orders the generator.
-  sourceSets["main"].jniLibs.directories += "build/generated/jniLibs"
-}
+  packaging.jniLibs.keepDebugSymbols += "**/libyukino.so"
 
-val buildHarness = tasks.register<Exec>("buildYukinoHarness") {
-  workingDir("../../..")
-  commandLine("node", "scripts/build-harness.mjs")
-}
-
-tasks.named("preBuild") {
-  dependsOn(buildHarness)
+  for (variant in listOf("debug", "release")) {
+    // AGP 9 requires static JNI directories. Generate only the requested variant.
+    sourceSets[variant].jniLibs.directories += "build/generated/jniLibs/$variant"
+    val suffix = variant.replaceFirstChar { it.uppercase() }
+    val buildHarness = tasks.register<Exec>("buildYukino${suffix}Harness") {
+      workingDir("../../..")
+      commandLine("node", "scripts/build-harness.mjs", variant)
+    }
+    tasks.matching { it.name == "pre${suffix}Build" }.configureEach {
+      dependsOn(buildHarness)
+    }
+  }
 }
 
 dependencies {

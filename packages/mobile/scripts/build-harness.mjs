@@ -7,30 +7,38 @@ const output = resolve(
   import.meta.dirname,
   "../modules/yukino-harness/android/build/generated/jniLibs",
 );
-const run = (command, args, env = {}) =>
-  execFileSync(command, args, {
-    cwd: root,
-    stdio: "inherit",
-    env: { ...process.env, ...env },
-  });
 
-if (!existsSync(resolve(root, "apps/yukino/remote/browser/dist/index.html"))) {
-  run("pnpm", ["--filter", "@yukino.js/yukino", "build:browser"]);
-  run("make", ["-C", "apps/yukino", "sync-browser-dist"]);
-}
-run(
-  "go",
-  [
+export function harnessBuildArgs(variant = "release") {
+  if (variant !== "debug" && variant !== "release") {
+    throw new Error("Expected a debug or release harness build");
+  }
+  return [
     "build",
     "-trimpath",
-    "-ldflags=-s -w",
+    variant === "debug"
+      ? "-gcflags=github.com/hangtiancheng/yukino-code/apps/yukino/...=-N -l"
+      : "-ldflags=-s -w",
     "-o",
-    resolve(output, "arm64-v8a/libyukino.so"),
+    resolve(output, variant, "arm64-v8a/libyukino.so"),
     "./apps/yukino/cmd/yukino",
-  ],
-  {
-    GOOS: "android",
-    GOARCH: "arm64",
-    CGO_ENABLED: "0",
-  },
-);
+  ];
+}
+
+if (import.meta.main) {
+  const args = harnessBuildArgs(process.argv[2]);
+  const options = { cwd: root, stdio: "inherit" };
+  if (
+    !existsSync(resolve(root, "apps/yukino/remote/browser/dist/index.html"))
+  ) {
+    execFileSync(
+      "pnpm",
+      ["--filter", "@yukino.js/yukino", "build:browser"],
+      options,
+    );
+    execFileSync("make", ["-C", "apps/yukino", "sync-browser-dist"], options);
+  }
+  execFileSync("go", args, {
+    ...options,
+    env: { ...process.env, GOOS: "android", GOARCH: "arm64", CGO_ENABLED: "0" },
+  });
+}
