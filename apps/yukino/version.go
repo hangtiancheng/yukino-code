@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-//go:embed VERSION.md
+//go:embed LATEST
 var version string
 
 // Version returns the Yukino release embedded at build time.

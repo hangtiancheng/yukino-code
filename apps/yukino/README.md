@@ -15,7 +15,7 @@ make -C apps/yukino sync-browser-dist build
 ./apps/yukino/dist/yukino
 ```
 
-The build embeds the browser client and [release version](VERSION.md) and uses `CGO_ENABLED=0`. Once the browser bundle is present, rebuild the CLI with `make -C apps/yukino build`. Check the embedded version with `./apps/yukino/dist/yukino --version`. Run `make -C apps/yukino cross-compile` for Linux, macOS and Windows on amd64 and arm64. The npm package and one-line installers distribute the TypeScript CLI.
+The build embeds the browser client and [release version](LATEST) and uses `CGO_ENABLED=0`. Once the browser bundle is present, rebuild the CLI with `make -C apps/yukino build`. Check the embedded version with `./apps/yukino/dist/yukino --version`. Run `make -C apps/yukino cross-compile` for Linux, macOS and Windows on amd64 and arm64. The npm package and one-line installers distribute the TypeScript CLI.
 
 With Nix flakes enabled, run `nix build .#yukino-go` or `nix run .#yukino-go -- --help` from the repository root. The [Nix build](../../nix/README.md) embeds the shared browser client automatically.
 

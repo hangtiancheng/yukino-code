@@ -6,7 +6,7 @@
 }:
 let
   src = srcRoot + "/apps/yukino";
-  version = lib.strings.trim (builtins.readFile (src + "/VERSION.md"));
+  version = lib.strings.trim (builtins.readFile (src + "/LATEST"));
   browser = "${yukino}/lib/yukino/packages/yukino/dist/browser/dist";
 in
 buildGoModule {

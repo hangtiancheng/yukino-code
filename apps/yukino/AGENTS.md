@@ -6,7 +6,7 @@ Run commands from the repository root. The root workspace instructions also appl
 
 - Compare behavior with the corresponding implementation and tests under `packages/yukino`. Preserve user-visible defaults, command names, wire formats, tool schemas, trust decisions and stored data. Use idiomatic Go. ACP and its WebSocket transport are outside the Go port.
 - Keep the CLI in `cmd/yukino` and terminal code in `internal/ui`. Public packages must be usable by an embedded host without terminal initialization or process exit handlers. Reuse the shared runtime and tool registry across hosts.
-- Keep [VERSION.md](VERSION.md) to one unprefixed semantic version matching [the TypeScript package](../../packages/yukino/package.json). Go embeds this file in the module root and Nix reads it for package metadata. Use `yukino.Version()` in Go.
+- Keep [LATEST](LATEST) to one unprefixed semantic version matching [the TypeScript package](../../packages/yukino/package.json). Go embeds this file in the module root and Nix reads it for package metadata. Use `yukino.Version()` in Go.
 - Prefer existing libraries and actively maintained Go dependencies. Inspect the full dependency tree for C++ requirements before changing dependencies. Keep the CLI buildable with `CGO_ENABLED=0`.
 - Bound concurrency, honor context cancellation and join workers on shutdown. Preserve event ordering where it affects transcripts and tool results. Use the race detector and benchmark the affected operations with `-benchmem`.
 - Remove obsolete code, compatibility branches, shims and outdated tests when behavior changes. Comment only where the intent is difficult to infer.

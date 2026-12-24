@@ -2,7 +2,7 @@
 
 The default flake output packages `@yukino.js/yukino` with Node.js 24 and the pnpm version pinned in the root `package.json`. The [TypeScript recipe](./yukino.nix) takes the CLI sources from `packages/yukino` and the workspace lockfile, fetches the CLI dependency graph, and installs the CLI's production dependencies into the Nix output. The desktop app, MCP server, and documentation site are outside this build.
 
-The [Go recipe](./yukino-go.nix) builds `apps/yukino/cmd/yukino` with the pinned nixpkgs Go toolchain and `CGO_ENABLED=0`. It embeds the browser bundle produced by the TypeScript package. The Go binary and the Nix package read the release version from [VERSION.md](../apps/yukino/VERSION.md). A clean Git archive contains all inputs needed for both builds.
+The [Go recipe](./yukino-go.nix) builds `apps/yukino/cmd/yukino` with the pinned nixpkgs Go toolchain and `CGO_ENABLED=0`. It embeds the browser bundle produced by the TypeScript package. The Go binary and the Nix package read the release version from [LATEST](../apps/yukino/LATEST). A clean Git archive contains all inputs needed for both builds.
 
 On a machine with Nix and flakes enabled, use `nix build .#yukino-go` or `nix run .#yukino-go -- --help`. The Docker instructions below exercise both implementations.
 
