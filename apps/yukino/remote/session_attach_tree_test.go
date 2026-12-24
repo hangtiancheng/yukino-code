@@ -76,6 +76,9 @@ func TestResumeCrossProjectCopy(t *testing.T) {
 	}()
 	ask := readType(t, client, "ask_user")
 	payload := ask["data"].(map[string]any)
+	if payload["purpose"] != "question" {
+		t.Fatal(payload)
+	}
 	id := payload["id"].(string)
 	questions := payload["questions"].([]any)
 	question := questions[0].(map[string]any)["question"].(string)

@@ -79,7 +79,7 @@ export const STATUS_META: Record<
   ok: {
     label: "✓",
     pill: "bg-success-bg text-success",
-    panel: "border-success/30 bg-tool-success",
+    panel: "border-border/75 bg-tool-success",
   },
   err: {
     label: "✗",
@@ -97,7 +97,6 @@ export const STATUS_PILL: Record<string, string> = {
   idle: "bg-surface text-muted",
 };
 
-export const MAX_TEXTAREA_HEIGHT = 200;
 export const FILE_COMPLETE_DEBOUNCE_MS = 150;
 
 export const MAX_PENDING_MESSAGES = 100;
@@ -119,12 +118,6 @@ export const MAX_CHAT_ITEMS = 1000;
 
 export const STORAGE_KEY = "yukino-theme";
 
-export const DIALOG_WIDTHS = {
-  "max-w-lg": "32rem",
-  "max-w-sm": "24rem",
-  "max-w-2xl": "42rem",
-};
-
 export const REMOTE_AUTH_REQUIRED =
   "Open or paste the full invitation URL from yukino --remote, including #token=.";
 
@@ -133,3 +126,5 @@ export const REMOTE_INVITE_INVALID =
   "Paste an invitation URL for this server with a #token= fragment.";
 export const REMOTE_INVITE_REJECTED =
   "The server rejected this invitation. Use the latest link from the terminal.";
+
+export const IMAGE_UPLOAD_TIMEOUT_MS = 45_000;

@@ -1,3 +1,15 @@
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  BrainIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CircleGaugeIcon,
+  CpuIcon,
+  DatabaseIcon,
+  ShieldCheckIcon,
+  ShieldIcon,
+} from "lucide-react";
 import { memo } from "react";
 
 import { Button } from "#/components/ui/button.js";
@@ -6,32 +18,20 @@ import {
   CollapsibleTrigger,
   CollapsibleContent,
 } from "#/components/ui/collapsible.js";
-import { REMOTE_AUTH_REQUIRED, REMOTE_AUTH_STATUS } from "#/constants.js";
 import type { ConnectionStatus, RuntimeStatus, UsagePayload } from "#/types.js";
 import { formatRuntimeStatus } from "@/runtime/status.js";
 import { contextStatus, permissionModeStatus } from "@/theme/status.js";
 import { formatTokens } from "@/utils/format.js";
 
-interface StatusBarProps {
+interface ModelControlsProps {
   connection: ConnectionStatus;
-  usage: UsagePayload | null;
-  runtimeStatus: RuntimeStatus | null;
-  onWarmingControl: (action: "stop" | "resume") => void;
-  cwd: string;
-  session: string;
   model: string;
   provider: string;
   permissionMode: string;
   thinkingLevel: string;
-  sandboxEnabled: boolean;
-  sandboxAutoAllow: boolean;
-  theme: "dark" | "light";
-  agentCount: number;
-  onToggleTheme: () => void;
   onCycleMode: () => void;
   onOpenModelPicker: () => void;
   onOpenThinkingPicker: () => void;
-  onOpenActivity: () => void;
 }
 
 const toneClass = {
@@ -41,148 +41,153 @@ const toneClass = {
   dim: "text-muted",
 };
 
-export const StatusBar = memo(function StatusBar(props: StatusBarProps) {
-  const { usage, connection } = props;
+export function ModelControls(props: ModelControlsProps) {
+  const mode = permissionModeStatus(props.permissionMode);
+  const offline = props.connection !== "connected";
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-0.5 text-muted sm:gap-1">
+      {props.model && (
+        <Button
+          variant="ghost"
+          size="lg"
+          onClick={props.onOpenModelPicker}
+          disabled={offline}
+          title={`${props.provider}/${props.model} — switch model`}
+          className="min-w-0 shrink px-1 text-[13px] text-foreground sm:px-2"
+        >
+          <CpuIcon className="hidden text-muted sm:block" />
+          <span className="truncate">{props.model}</span>
+          <ChevronDownIcon className="size-3.5 text-muted" />
+        </Button>
+      )}
+      {props.thinkingLevel && (
+        <Button
+          variant="ghost"
+          size="lg"
+          disabled={offline}
+          onClick={props.onOpenThinkingPicker}
+          className="gap-1 px-1 text-xs capitalize sm:px-2"
+          aria-label={`Thinking level ${props.thinkingLevel}`}
+          title={`Change thinking level (${props.thinkingLevel})`}
+        >
+          <BrainIcon />
+          <span className="max-xs:sr-only">{props.thinkingLevel}</span>
+        </Button>
+      )}
+      {props.permissionMode && (
+        <Button
+          variant="ghost"
+          size="lg"
+          onClick={props.onCycleMode}
+          disabled={offline}
+          aria-label={`Permission mode ${mode.label}`}
+          title="Cycle permission mode"
+          className={`ml-auto gap-1 px-1 text-xs sm:px-2 ${toneClass[mode.tone]}`}
+        >
+          <ShieldIcon className="max-xs:hidden" />
+          {mode.label}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+interface StatusBarProps {
+  usage: UsagePayload | null;
+  runtimeStatus: RuntimeStatus | null;
+  onWarmingControl: (action: "stop" | "resume") => void;
+  sandboxEnabled: boolean;
+  sandboxAutoAllow: boolean;
+}
+
+export const StatusBar = memo(function StatusBar({
+  usage,
+  runtimeStatus,
+  sandboxEnabled,
+  sandboxAutoAllow,
+  onWarmingControl,
+}: StatusBarProps) {
   const context = contextStatus(
     usage?.contextTokens ?? 0,
     usage?.contextWindow ?? 0,
   );
-  const mode = permissionModeStatus(props.permissionMode);
-  const connectionColor =
-    connection === "connected"
-      ? "text-success"
-      : connection === "connecting"
-        ? "text-warning"
-        : "text-error";
+  const paused = runtimeStatus?.cache.warming.state === "paused";
   return (
-    <footer className="status-bar mx-auto w-full max-w-5xl shrink-0 px-3 pt-1 pb-2 font-mono text-xs text-muted sm:px-8 sm:pb-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="min-w-0 flex-1 truncate" title={props.cwd}>
-          {props.cwd || "Yukino"}
-          {props.session && (
-            <span className="text-dim"> · {props.session}</span>
-          )}
-        </span>
-        <span
-          className={connectionColor}
-          role="status"
-          title={
-            connection === "unauthorized" ? REMOTE_AUTH_REQUIRED : connection
-          }
-        >
-          <span aria-hidden="true">
-            {connection === "connected" ? "●" : "◌"}
-          </span>
-          <span className="ml-1">
-            {connection === "unauthorized" ? REMOTE_AUTH_STATUS : connection}
-          </span>
-        </span>
-        <Button
-          type="button"
-          onClick={props.onToggleTheme}
-          className="cursor-pointer text-dim hover:text-accent"
-          aria-label={`Switch to ${props.theme === "dark" ? "light" : "dark"} theme`}
-        >
-          {props.theme}
-        </Button>
-      </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
-        {usage && (
-          <span>
-            ↑{formatTokens(usage.inputTokens)} ↓
-            {formatTokens(usage.outputTokens)}
-          </span>
-        )}
-        {context.label && (
-          <span className={toneClass[context.tone]}>{context.label}</span>
-        )}
-        <div className="min-w-0 flex-1" />
-        {props.model && (
-          <Button
-            type="button"
-            onClick={props.onOpenModelPicker}
-            title={`${props.provider}/${props.model} — switch model`}
-            className="max-w-full min-w-0 cursor-pointer hover:text-accent"
-          >
-            {props.provider && props.provider !== props.model && (
-              <span className="hidden lg:inline">{props.provider} / </span>
-            )}
-            <span className="truncate">{props.model}</span>
-          </Button>
-        )}
-        {props.thinkingLevel && (
-          <Button
-            type="button"
-            onClick={props.onOpenThinkingPicker}
-            className="cursor-pointer hover:text-accent"
-            title="Change thinking level"
-          >
-            {props.thinkingLevel}
-          </Button>
-        )}
-        <Button
-          type="button"
-          onClick={props.onCycleMode}
-          disabled={connection !== "connected"}
-          aria-label={`Permission mode ${mode.label}`}
-          title="Cycle permission mode"
-          className={`cursor-pointer hover:underline ${toneClass[mode.tone]}`}
-        >
-          {mode.label}
-        </Button>
-        {props.sandboxEnabled && (
-          <span
-            className="text-success"
-            title={`Sandbox: ${props.sandboxAutoAllow ? "auto-allow" : "manual permissions"}`}
-          >
-            sandbox
-          </span>
-        )}
-        {props.agentCount > 0 && (
-          <Button
-            type="button"
-            onClick={props.onOpenActivity}
-            className="cursor-pointer text-accent hover:underline"
-          >
-            {String(props.agentCount)} agents
-          </Button>
-        )}
-      </div>
-      {props.runtimeStatus && (
-        <div className="mt-1 flex items-start gap-3">
-          <Collapsible className="min-w-0 flex-1">
-            <CollapsibleTrigger className="cursor-pointer hover:text-accent">
-              Cache warming: {props.runtimeStatus.cache.warming.state}
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <pre
-                tabIndex={0}
-                className="mt-2 max-h-[25dvh] overflow-auto rounded border border-border p-2 whitespace-pre-wrap"
-              >
-                {formatRuntimeStatus(props.runtimeStatus)}
-              </pre>
-            </CollapsibleContent>
-          </Collapsible>
-          {props.runtimeStatus.cache.warmingMode !== "off" && (
-            <Button
-              type="button"
-              className="cursor-pointer hover:text-accent"
-              onClick={() => {
-                props.onWarmingControl(
-                  props.runtimeStatus?.cache.warming.state === "paused"
-                    ? "resume"
-                    : "stop",
-                );
-              }}
-              title="Controls cache warming only; does not interrupt the foreground run"
+    <footer className="chat-width shrink-0 pt-1.5 pb-2 text-xs text-muted tabular-nums sm:pt-2 sm:pb-4">
+      <Collapsible>
+        <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 px-1 sm:px-3">
+          {usage && (
+            <div
+              className="flex items-center gap-1"
+              aria-label="Input and output tokens"
             >
-              {props.runtimeStatus.cache.warming.state === "paused"
-                ? "Resume warming"
-                : "Stop warming"}
-            </Button>
+              <ArrowUpIcon className="size-3" />
+              {formatTokens(usage.inputTokens)}
+              <ArrowDownIcon className="ml-1 size-3" />
+              {formatTokens(usage.outputTokens)}
+            </div>
+          )}
+          {context.label && (
+            <span
+              title="Context window usage"
+              className={`flex items-center gap-1.5 ${toneClass[context.tone]}`}
+            >
+              <CircleGaugeIcon className="size-3.5" />
+              {context.label}
+            </span>
+          )}
+          {sandboxEnabled && (
+            <span
+              className="flex items-center gap-1 text-success"
+              title={`Sandbox: ${sandboxAutoAllow ? "auto-allow" : "manual permissions"}`}
+            >
+              <ShieldCheckIcon className="size-3.5" />
+              <span className="max-sm:sr-only">Sandbox</span>
+            </span>
+          )}
+          {runtimeStatus && (
+            <CollapsibleTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="group ml-auto px-1 text-xs"
+                />
+              }
+            >
+              <DatabaseIcon />
+              <span>
+                <span className="max-sm:sr-only">Cache warming: </span>
+                {runtimeStatus.cache.warming.state}
+              </span>
+              <ChevronUpIcon className="group-aria-expanded:rotate-180" />
+            </CollapsibleTrigger>
           )}
         </div>
-      )}
+        {runtimeStatus && (
+          <CollapsibleContent className="mt-1 rounded-xl border border-border bg-panel p-3">
+            {runtimeStatus.cache.warmingMode !== "off" && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mb-2"
+                onClick={() => {
+                  onWarmingControl(paused ? "resume" : "stop");
+                }}
+                title="Controls cache warming only"
+              >
+                {paused ? "Resume warming" : "Stop warming"}
+              </Button>
+            )}
+            <pre
+              tabIndex={0}
+              className="max-h-[25dvh] overflow-auto whitespace-pre-wrap"
+            >
+              {formatRuntimeStatus(runtimeStatus)}
+            </pre>
+          </CollapsibleContent>
+        )}
+      </Collapsible>
     </footer>
   );
 });

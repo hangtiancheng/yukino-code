@@ -6,14 +6,13 @@ import {
   DialogTitle,
   DialogDescription,
 } from "#/components/ui/dialog.js";
-import { DIALOG_WIDTHS } from "#/constants.js";
 import { ModalCloseContext } from "#/lib/modal-context.js";
 
 interface ModalProps {
   label: string;
   children: ReactNode;
   onEscape?: () => void;
-  maxWidth?: keyof typeof DIALOG_WIDTHS;
+  maxWidth?: "max-w-lg" | "max-w-sm" | "max-w-2xl";
 }
 export function Modal({
   label,
@@ -26,7 +25,10 @@ export function Modal({
       open
       disablePointerDismissal
       onOpenChange={(open, details) => {
-        if (!open && details.reason === "escape-key") {
+        if (
+          !open &&
+          (details.reason === "escape-key" || details.reason === "close-press")
+        ) {
           onEscape?.();
         }
       }}
@@ -34,14 +36,13 @@ export function Modal({
       <ModalCloseContext.Provider value={() => onEscape?.()}>
         <DialogContent
           aria-label={label}
-          showCloseButton={false}
+          showCloseButton={!!onEscape}
           finalFocus={() =>
             document.querySelector<HTMLElement>(
               'textarea[aria-label="Message input"]',
             )
           }
-          style={{ maxWidth: DIALOG_WIDTHS[maxWidth] }}
-          className={`flex max-h-[85dvh] w-[calc(100%-1.5rem)] max-w-none flex-col gap-0 overflow-hidden rounded-2xl border border-rule bg-bg p-0 text-base shadow-2xl sm:max-w-none`}
+          className={`flex max-h-[88dvh] w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden rounded-2xl border border-border bg-panel p-0 text-foreground shadow-2xl ${maxWidth}`}
         >
           {children}
         </DialogContent>
@@ -57,8 +58,8 @@ export function ModalHeader({
   subtitle?: string;
 }) {
   return (
-    <div className="border-b border-border bg-surface px-5 py-5 sm:px-6">
-      <DialogTitle className="font-semibold tracking-tight text-base text-custom-label">
+    <div className="border-b border-border/70 py-5 pr-12 pl-5 sm:pl-6">
+      <DialogTitle className="text-lg font-semibold tracking-tight text-bright">
         {title}
       </DialogTitle>
       {subtitle && (

@@ -1,6 +1,4 @@
 import { i18n } from "./i18n";
-import { formatAtMention } from "@/conversation/mention";
-import { hasMessageText } from "./chat";
 
 export interface DraftImage {
   clientId: string;
@@ -28,13 +26,4 @@ export function finishUpload(
               : i18n.t("images.failed"),
           },
   );
-}
-
-export function draftContent(text: string, images: DraftImage[]) {
-  const parts = hasMessageText(text) ? [text.trim()] : [];
-  for (const image of images) {
-    if (!image.path) return "";
-    parts.push(formatAtMention(image.path));
-  }
-  return parts.join("\n");
 }

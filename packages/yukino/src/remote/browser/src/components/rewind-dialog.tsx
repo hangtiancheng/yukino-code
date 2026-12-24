@@ -5,6 +5,7 @@ import { Button } from "#/components/ui/button.js";
 import { DialogClose } from "#/components/ui/dialog.js";
 import { RESTORE_OPTIONS } from "#/constants.js";
 import type { RewindChoice, RewindSnapshot } from "#/types.js";
+import { displayMessage } from "@/utils/chat-display.js";
 
 interface RewindDialogProps {
   snapshots: RewindSnapshot[];
@@ -48,7 +49,7 @@ export function RewindDialog({
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-bright">
-                    {snap.userText || "(no prompt)"}
+                    {displayMessage(snap.userText) || "(no prompt)"}
                   </span>
                   <span className="mt-0.5 block font-mono text-[11px] text-dim">
                     {`${formatTimestamp(snap.timestamp)} · ${String(snap.fileCount)} file(s)`}
@@ -61,7 +62,8 @@ export function RewindDialog({
             <Button
               type="button"
               render={<DialogClose />}
-              className="cursor-pointer rounded-lg border border-border px-3.5 py-1.5 text-[13px] font-semibold text-base transition-colors hover:bg-selected"
+              variant="outline"
+              size="lg"
             >
               Cancel
             </Button>
@@ -71,8 +73,9 @@ export function RewindDialog({
         <>
           <ModalHeader
             subtitle={
-              snapshots.find((snap) => snap.id === selected)?.userText ||
-              "(no prompt)"
+              displayMessage(
+                snapshots.find((snap) => snap.id === selected)?.userText ?? "",
+              ) || "(no prompt)"
             }
             title="What should be restored?"
           />
@@ -96,7 +99,8 @@ export function RewindDialog({
               onClick={() => {
                 setSelected(null);
               }}
-              className="cursor-pointer rounded-lg border border-border px-3.5 py-1.5 text-[13px] font-semibold text-base transition-colors hover:bg-selected"
+              variant="outline"
+              size="lg"
             >
               Back
             </Button>

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { incomingMessages } from "@/remote/browser/src/hooks/incoming.js";
 import {
   chatReducer,
   initialState,
 } from "@/remote/browser/src/hooks/use-chat.js";
+import type { ServerMessage } from "@/remote/protocol.js";
 
 describe("browser transcript identity", () => {
   it("keeps actual runtime status separate from UI token counters and clears stale session data", () => {
@@ -86,7 +88,7 @@ describe("browser transcript identity", () => {
     ).toMatchObject({ responded: true, response: "allow" });
     const ask = {
       type: "ask_user" as const,
-      data: { id: "ask-1", questions: [] },
+      data: { purpose: "question" as const, id: "ask-1", questions: [] },
     };
     state = chatReducer(state, { kind: "message", message: ask });
     state = chatReducer(state, { kind: "message", message: ask });
@@ -120,7 +122,7 @@ describe("browser transcript identity", () => {
   it("reconciles pending requests after reconnecting without replacing the active question", () => {
     const question = {
       type: "ask_user" as const,
-      data: { id: "active", questions: [] },
+      data: { purpose: "question" as const, id: "active", questions: [] },
     };
     const beforeReconnect = chatReducer(initialState, {
       kind: "message",
@@ -134,8 +136,8 @@ describe("browser transcript identity", () => {
     const state = chatReducer(replayed, {
       kind: "message",
       message: {
-        type: "ask_user",
-        data: { id: "expired", questions: [] },
+        type: "ask_user" as const,
+        data: { purpose: "question" as const, id: "expired", questions: [] },
       },
     });
     const synced = chatReducer(state, {
@@ -258,7 +260,10 @@ it("updates only live tool output, ignoring repeated and late frames", () => {
 it("retains pending requests beyond the limit until they settle and drops evicted stream ids", () => {
   let state = chatReducer(initialState, {
     kind: "message",
-    message: { type: "ask_user", data: { id: "pending", questions: [] } },
+    message: {
+      type: "ask_user",
+      data: { purpose: "question" as const, id: "pending", questions: [] },
+    },
   });
   state = chatReducer(state, {
     kind: "message",
@@ -298,4 +303,81 @@ it("retains pending requests beyond the limit until they settle and drops evicte
   expect(closed.items).toHaveLength(1000);
   expect(closed.currentAssistantId).toBe(streamed.currentAssistantId);
   expect(closed.items.at(-1)).toBe(streamed.items.at(-1));
+});
+
+it("keeps project trust outside the conversation through replay, expiry and resolution", () => {
+  const request = {
+    type: "ask_user" as const,
+    data: { id: "trust", purpose: "project_trust" as const, questions: [] },
+  };
+  const pending = chatReducer(initialState, {
+    kind: "message",
+    message: request,
+  });
+  expect(pending.projectTrust?.id).toBe("trust");
+  expect(pending.items).toEqual([]);
+  const replay = chatReducer(pending, {
+    kind: "message",
+    message: {
+      type: "interaction_snapshot",
+      data: { pendingIds: ["trust"], planId: null },
+    },
+  });
+  expect(replay.projectTrust).toBe(pending.projectTrust);
+  for (const message of [
+    {
+      type: "interaction_snapshot" as const,
+      data: { pendingIds: [], planId: null },
+    },
+    {
+      type: "request_expired" as const,
+      data: {
+        id: "trust",
+        kind: "ask" as const,
+        answered: true,
+        selection: "once",
+      },
+    },
+    {
+      type: "request_expired" as const,
+      data: { id: "trust", kind: "ask" as const },
+    },
+    { type: "clear" as const, data: null },
+  ]) {
+    const settled = chatReducer(replay, { kind: "message", message });
+    expect(settled.projectTrust).toBeNull();
+    expect(settled.items.some((item) => item.kind === "askUser")).toBe(false);
+  }
+});
+
+it("hides internal context in replay, queued prompts and input history", () => {
+  const events: ServerMessage[] = [];
+  const incoming = incomingMessages((message) => {
+    events.push(message);
+  });
+  const privateText = "<system-reminder>internal</system-reminder>";
+  const content = "Visible" + privateText;
+  incoming.receive({
+    type: "replay_assistant",
+    data: { content: privateText },
+  });
+  incoming.receive({ type: "replay_user", data: { content } });
+  incoming.receive({ type: "system", data: { message: privateText } });
+  incoming.receive({ type: "steering_queued", data: { text: content } });
+  incoming.receive({
+    type: "followups",
+    data: { list: [content, privateText] },
+  });
+  incoming.receive({
+    type: "history",
+    data: { entries: [content, privateText] },
+  });
+  incoming.receive({ type: "input_prefill", data: { content } });
+  expect(events).toEqual([
+    { type: "replay_user", data: { content: "Visible" } },
+    { type: "steering_queued", data: { text: "Visible" } },
+    { type: "followups", data: { list: ["Visible"] } },
+    { type: "history", data: { entries: ["Visible"] } },
+    { type: "input_prefill", data: { content: "Visible" } },
+  ]);
 });

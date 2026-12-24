@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { draftContent, finishUpload, type DraftImage } from "~/lib/attachments";
+import { draftContent } from "#/lib/draft";
+import { finishUpload, type DraftImage } from "~/lib/attachments";
 import { displayMessage } from "~/lib/chat";
 
 const picked: DraftImage[] = ["a", "b"].map((clientId) => ({

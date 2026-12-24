@@ -219,7 +219,7 @@
       },
       "remote": {
         "tagline": "Remote mode",
-        "description": "Open the invitation in a browser or Yukino Mobile to stream replies, approve tools and use MCP Apps. Install Yukino Remote from a supported browser over HTTPS or on loopback. On iOS and Android, browse files, preview highlighted code and save edits from chat."
+        "description": "Open the invitation in a browser or Yukino Mobile to stream replies, approve tools and use MCP Apps. Review workspace trust separately and preview images before sending. Install Yukino Remote from a supported browser over HTTPS or on loopback. On iOS and Android, browse files, preview highlighted code and save edits from chat."
       },
       "a2a": {
         "tagline": "A2A mode",

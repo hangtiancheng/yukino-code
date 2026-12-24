@@ -202,7 +202,7 @@ function Disclosure({
   );
 }
 
-function Questions({
+export function Questions({
   item,
   send,
   online,
@@ -313,7 +313,7 @@ export const Message = memo(function Message({
         </View>
       );
     case "assistant": {
-      const content = withoutInternalBlocks(item.content);
+      const content = withoutInternalBlocks(item.content, item.streaming);
       if (!content.trim()) return null;
       if (item.streaming)
         return (
@@ -361,7 +361,9 @@ export const Message = memo(function Message({
           </Text>
         </View>
       );
-    case "thinking":
+    case "thinking": {
+      const content = withoutInternalBlocks(item.content, !item.done);
+      if (!content.trim()) return null;
       return (
         <Disclosure
           testID={`reasoning-${item.id}`}
@@ -370,10 +372,11 @@ export const Message = memo(function Message({
           }
         >
           <Text selectable className={hint}>
-            {item.content}
+            {content}
           </Text>
         </Disclosure>
       );
+    }
     case "tool":
       return (
         <>

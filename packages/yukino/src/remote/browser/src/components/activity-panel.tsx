@@ -50,7 +50,7 @@ export function ActivityPanel({
         )}
         {subagents.length > 0 && (
           <section>
-            <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-custom-label uppercase">
+            <h3 className="mb-1.5 text-xs font-semibold text-bright">
               Subagents
             </h3>
             <div className="space-y-1.5">
@@ -84,7 +84,7 @@ export function ActivityPanel({
         )}
         {backgroundTasks.length > 0 && (
           <section>
-            <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-custom-label uppercase">
+            <h3 className="mb-1.5 text-xs font-semibold text-bright">
               Background tasks
             </h3>
             <div className="space-y-1.5">
@@ -107,7 +107,7 @@ export function ActivityPanel({
         )}
         {teammates.length > 0 && (
           <section>
-            <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-custom-label uppercase">
+            <h3 className="mb-1.5 text-xs font-semibold text-bright">
               Teammates
             </h3>
             <div className="space-y-1.5">
@@ -144,7 +144,8 @@ export function ActivityPanel({
         <Button
           type="button"
           render={<DialogClose />}
-          className="cursor-pointer rounded-lg border border-border px-3.5 py-1.5 text-[13px] font-semibold text-base transition-colors hover:bg-selected"
+          variant="outline"
+          size="lg"
         >
           Close
         </Button>

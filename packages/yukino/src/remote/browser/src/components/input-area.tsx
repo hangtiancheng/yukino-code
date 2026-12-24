@@ -2,6 +2,7 @@ import { ImagePlusIcon, SquareIcon, ArrowUpIcon } from "lucide-react";
 import {
   memo,
   type CSSProperties,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -9,7 +10,10 @@ import {
   useState,
 } from "react";
 
-import { InvitationForm } from "#/components/invitation-form.js";
+import {
+  ImageAttachment,
+  type Attachment,
+} from "#/components/image-attachments.js";
 import { SlashMenu } from "#/components/slash-menu.js";
 import {
   Autocomplete,
@@ -21,7 +25,11 @@ import { Badge } from "#/components/ui/badge.js";
 import { Button } from "#/components/ui/button.js";
 import { Input } from "#/components/ui/input.js";
 import { Textarea } from "#/components/ui/textarea.js";
-import { FILE_COMPLETE_DEBOUNCE_MS, MAX_TEXTAREA_HEIGHT } from "#/constants.js";
+import {
+  FILE_COMPLETE_DEBOUNCE_MS,
+  IMAGE_UPLOAD_TIMEOUT_MS,
+} from "#/constants.js";
+import { draftContent } from "#/lib/draft.js";
 import type {
   ConnectionStatus,
   FileCompleteResponsePayload,
@@ -29,8 +37,14 @@ import type {
   SlashCommand,
 } from "#/types.js";
 import { formatAtMention } from "@/conversation/mention.js";
+import {
+  MAX_IMAGES_PER_MESSAGE,
+  MAX_CLIPBOARD_IMAGE_BYTES,
+  MEDIA_TYPE_BY_EXTENSION,
+} from "@/images/constants.js";
 
 interface InputAreaProps {
+  controls: ReactNode;
   connection: ConnectionStatus;
   awaitingSetup: boolean;
   streaming: boolean;
@@ -45,7 +59,6 @@ interface InputAreaProps {
   history: string[];
   /** Latest @-mention completion response from the server. */
   fileMatches: FileCompleteResponsePayload | null;
-  /** Settled image uploads (path inserted as an @-ref, or an error hint). */
   imageResults: ImageResultPayload[];
   onSend: (text: string) => boolean;
   onCancel: () => void;
@@ -61,21 +74,6 @@ function nextUploadId(): string {
   return `img_${Date.now().toString(36)}_${String(uploadCounter)}`;
 }
 
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      resolve(result.slice(result.indexOf(",") + 1));
-    };
-    reader.onerror = () => {
-      reject(reader.error ?? new Error("Failed to read the file."));
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-/** The `@token` immediately before the caret, or null (terminal atQuery parity). */
 function atQueryBefore(value: string, caret: number): string | null {
   if (value.startsWith("/") || value.trimStart().startsWith("!")) {
     return null;
@@ -86,6 +84,7 @@ function atQueryBefore(value: string, caret: number): string | null {
 }
 
 export const InputArea = memo(function InputArea({
+  controls,
   connection,
   awaitingSetup,
   streaming,
@@ -120,9 +119,10 @@ export const InputArea = memo(function InputArea({
   const [blockedHint, setBlockedHint] = useState("");
   const [atCursor, setAtCursor] = useState(0);
   const [atDismissed, setAtDismissed] = useState(false);
-  const [uploads, setUploads] = useState<{ clientId: string; name: string }[]>(
-    [],
-  );
+  const [uploads, setUploads] = useState<Attachment[]>([]);
+  const nextUpload = uploads.find((image) => !image.path && !image.message);
+  const failedUploads = uploads.filter((image) => image.message);
+  const content = draftContent(value, uploads);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const blockedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -206,71 +206,99 @@ export const InputArea = memo(function InputArea({
     [value],
   );
 
-  // ---- image uploads ----
-  const uploadImage = useCallback(
-    (file: File) => {
-      if (!canAttach) {
-        flashHint(
-          awaitingSetup
-            ? "Answer the pending request to attach images."
-            : "Reconnect to attach images.",
-        );
-        return;
-      }
-      const clientId = nextUploadId();
-      setUploads((prev) => [...prev, { clientId, name: file.name || "image" }]);
-      void fileToBase64(file).then(
-        (dataBase64) => {
-          onUploadImage(clientId, file.name || "image.png", dataBase64);
-        },
-        () => {
-          setUploads((prev) =>
-            prev.filter((entry) => entry.clientId !== clientId),
-          );
-          flashHint("Could not read the image file.");
-        },
-      );
-    },
-    [awaitingSetup, canAttach, onUploadImage],
-  );
-
-  function uploadImages(files: FileList, event: { preventDefault(): void }) {
+  function uploadImages(files: FileList, event?: { preventDefault(): void }) {
     const images = Array.from(files).filter((file) =>
       file.type.startsWith("image/"),
     );
-    if (images.length) {
-      event.preventDefault();
-      images.forEach(uploadImage);
+    if (!images.length) {
+      return;
     }
+    event?.preventDefault();
+    if (!canAttach) {
+      flashHint(
+        awaitingSetup
+          ? "Answer the pending request to attach images."
+          : "Reconnect to attach images.",
+      );
+      return;
+    }
+    if (images.length + uploads.length > MAX_IMAGES_PER_MESSAGE) {
+      flashHint(
+        `Attach up to ${String(MAX_IMAGES_PER_MESSAGE)} images per message.`,
+      );
+      return;
+    }
+    const picked = images.map((file) => ({
+      clientId: nextUploadId(),
+      file,
+      message:
+        file.size > MAX_CLIPBOARD_IMAGE_BYTES
+          ? "Image exceeds the upload limit."
+          : undefined,
+    }));
+    setUploads((current) => [...current, ...picked]);
+    textareaRef.current?.focus();
   }
 
   useEffect(() => {
+    if (!imageResults.length) {
+      return;
+    }
+    setUploads((current) =>
+      current.map((image) => {
+        const reply = imageResults.find(
+          (result) => result.clientId === image.clientId,
+        );
+        if (!reply || image.path || image.message) {
+          return image;
+        }
+        return reply.path
+          ? { ...image, path: reply.path }
+          : { ...image, message: reply.message || "Image upload failed." };
+      }),
+    );
     for (const result of imageResults) {
-      setUploads((prev) =>
-        prev.filter((entry) => entry.clientId !== result.clientId),
-      );
-      if (result.path) {
-        const insertion = `@'${result.path}'`;
-        setValue((current) => {
-          const pad = current.length > 0 && !/\s$/u.test(current) ? " " : "";
-          return current + pad + insertion + " ";
-        });
-      } else {
-        flashHint(result.message ?? "Image upload failed.");
-      }
       onConsumeImageResult(result.clientId);
     }
   }, [imageResults, onConsumeImageResult]);
 
-  // Auto-grow the textarea up to MAX_TEXTAREA_HEIGHT.
   useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) {
+    if (!nextUpload) {
       return;
     }
-    el.style.height = "auto";
-    el.style.height = `${String(Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT))}px`;
-  }, [value]);
+    const { clientId, file } = nextUpload;
+    function fail(message: string) {
+      setUploads((current) =>
+        current.map((image) =>
+          image === nextUpload ? { ...image, message } : image,
+        ),
+      );
+    }
+    if (!connected) {
+      fail("Connection lost. Reattach the image after reconnecting.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      onUploadImage(
+        clientId,
+        file.name || "image.png",
+        result.slice(result.indexOf(",") + 1),
+      );
+    };
+    reader.onerror = () => {
+      fail("Could not read the image file.");
+    };
+    reader.readAsDataURL(file);
+    const timer = setTimeout(() => {
+      fail("Upload timed out. Reattach the image.");
+    }, IMAGE_UPLOAD_TIMEOUT_MS);
+    return () => {
+      clearTimeout(timer);
+      reader.abort();
+    };
+  }, [nextUpload, connected, onUploadImage]);
 
   useEffect(
     () => () => {
@@ -302,14 +330,14 @@ export const InputArea = memo(function InputArea({
   };
 
   const send = () => {
-    const text = value.trim();
-    if (!canSend || !text) {
+    if (!canSend || !content) {
       return;
     }
-    if (!onSend(text)) {
+    if (!onSend(content)) {
       flashHint("Message could not be sent. Your draft is still here.");
       return;
     }
+    setUploads([]);
     setValue("");
     setSlashOpen(false);
     setAtDismissed(false);
@@ -426,10 +454,6 @@ export const InputArea = memo(function InputArea({
     }
   };
 
-  if (connection === "unauthorized") {
-    return <InvitationForm />;
-  }
-
   const trimmed = value.trimStart();
   const bashMode = trimmed.startsWith("!");
   const bashExcluded = trimmed.startsWith("!!");
@@ -472,15 +496,15 @@ export const InputArea = memo(function InputArea({
         }
       }}
     >
-      <div className="composer shrink-0 border-t border-border bg-bg">
-        <div className="relative mx-auto w-full max-w-5xl px-3 pt-2 pb-1 sm:px-8">
+      <div className="composer shrink-0">
+        <div className="chat-width relative pt-2">
           {slashOpen && (
             <SlashMenu commands={filtered} onSelect={selectSlash} />
           )}
           {atMatches.length > 0 && (
             <AutocompleteList
               aria-label="File completions"
-              className="completion-menu absolute inset-x-0 bottom-full mb-2 max-h-64"
+              className="completion-menu absolute bottom-full mb-2"
             >
               {atMatches.map((match) => (
                 <AutocompleteItem
@@ -490,7 +514,7 @@ export const InputArea = memo(function InputArea({
                     applyAtMatch(match);
                   }}
                 >
-                  <span className="truncate font-mono text-xs text-base">
+                  <span className="truncate font-mono text-xs text-foreground">
                     {match}
                   </span>
                 </AutocompleteItem>
@@ -530,132 +554,167 @@ export const InputArea = memo(function InputArea({
               {blockedHint}
             </p>
           )}
-          <div className="flex items-end gap-1.5 sm:gap-2">
+          <div
+            style={composerStyle}
+            className="composer-field rounded-[1.4rem] border bg-panel shadow-sm transition-[border-color,box-shadow]"
+            onDrop={(event) => {
+              uploadImages(event.dataTransfer.files, event);
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+            }}
+          >
             <Input
               ref={fileInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/gif,image/webp"
+              accept={[...new Set(Object.values(MEDIA_TYPE_BY_EXTENSION))].join(
+                ",",
+              )}
               multiple
               className="hidden"
-              onChange={(e) => {
-                for (const file of Array.from(e.target.files ?? [])) {
-                  uploadImage(file);
+              onChange={(event) => {
+                if (event.target.files) {
+                  uploadImages(event.target.files);
                 }
-                e.target.value = "";
+                event.target.value = "";
               }}
             />
-            <Button
-              type="button"
-              aria-label="Attach images"
-              title="Attach images (or paste/drop them)"
-              disabled={!canAttach}
-              onClick={() => {
-                fileInputRef.current?.click();
-              }}
-              className="mb-0.5 size-10 cursor-pointer border border-border text-muted transition-colors hover:bg-selected hover:text-bright"
-            >
-              <ImagePlusIcon size={15} aria-hidden="true" />
-            </Button>
-            <div
-              style={composerStyle}
-              className="composer-field min-w-0 flex-1 rounded-xl border bg-surface transition-colors"
-            >
-              {uploads.length > 0 && (
+            {uploads.length > 0 && (
+              <div
+                aria-label="Attached images"
+                role="group"
+                className="flex gap-4 overflow-x-auto px-4 pt-4 pb-1"
+              >
+                {uploads.map((image) => (
+                  <ImageAttachment
+                    key={image.clientId}
+                    image={image}
+                    remove={() => {
+                      setUploads((current) =>
+                        current.filter(
+                          (entry) => entry.clientId !== image.clientId,
+                        ),
+                      );
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+            {failedUploads.length > 0 && (
+              <div className="mx-4 mt-1 flex items-start gap-2">
                 <div
-                  className="flex flex-wrap gap-1.5 px-3 pt-3"
-                  aria-label="Uploading images"
+                  role="alert"
+                  className="max-h-16 min-w-0 flex-1 space-y-1 overflow-y-auto text-xs wrap-anywhere text-error"
                 >
-                  {uploads.map((upload) => (
-                    <Badge
-                      variant="outline"
-                      key={upload.clientId}
-                      className="flex max-w-full items-center gap-1.5 truncate rounded-full border border-border bg-surface px-2.5 py-0.5 font-mono text-[11px] text-dim"
-                      title={upload.name}
-                    >
-                      <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent" />
-                      <span className="truncate">{upload.name}</span>
-                    </Badge>
+                  {failedUploads.map((image) => (
+                    <p key={image.clientId}>
+                      {image.file.name} · {image.message}
+                    </p>
                   ))}
                 </div>
-              )}
-              <AutocompleteInput
-                render={
-                  <Textarea
-                    ref={textareaRef}
-                    rows={1}
-                    value={value}
-                    onChange={(e) => {
-                      setValue(e.target.value);
-                      setCaret(e.target.selectionStart ?? 0);
-                      setAtDismissed(false);
+                {failedUploads.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setUploads((current) =>
+                        current.filter((image) => !image.message),
+                      );
                     }}
-                    onKeyDown={onKeyDown}
-                    onKeyUp={(e) => {
-                      setCaret(e.currentTarget.selectionStart ?? 0);
-                    }}
-                    onClick={(e) => {
-                      setCaret(e.currentTarget.selectionStart ?? 0);
-                    }}
-                    onSelect={(e) => {
-                      setCaret(e.currentTarget.selectionStart ?? 0);
-                    }}
-                    onPaste={(event) => {
-                      uploadImages(event.clipboardData.files, event);
-                    }}
-                    onDrop={(event) => {
-                      uploadImages(event.dataTransfer.files, event);
-                    }}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                    }}
-                    placeholder={
-                      awaitingSetup
-                        ? "Answer the pending request to continue…"
-                        : streaming
-                          ? "Steer the current task…"
-                          : "Message Yukino…"
-                    }
-                    className="block max-h-[min(12.5rem,30dvh)] min-h-0 w-full resize-none rounded-none border-0 bg-transparent px-3 py-2.5 leading-relaxed text-base text-bright shadow-none outline-none placeholder:text-muted focus-visible:ring-0 sm:text-sm dark:bg-transparent"
-                    aria-label="Message input"
-                  />
-                }
-              />
-              {bashMode && (
-                <span className="mx-3 mb-2 inline-block rounded-lg border border-warning/40 bg-warning-bg px-2 py-0.5 font-mono text-[10px] font-semibold text-warning">
-                  {bashExcluded ? "Bash · excluded" : "Bash"}
-                </span>
-              )}
-            </div>
-            {streaming && (
+                  >
+                    Remove failed
+                  </Button>
+                )}
+              </div>
+            )}
+            <AutocompleteInput
+              render={
+                <Textarea
+                  ref={textareaRef}
+                  rows={1}
+                  value={value}
+                  onChange={(e) => {
+                    setValue(e.target.value);
+                    setCaret(e.target.selectionStart ?? 0);
+                    setAtDismissed(false);
+                  }}
+                  onKeyDown={onKeyDown}
+                  onKeyUp={(e) => {
+                    setCaret(e.currentTarget.selectionStart ?? 0);
+                  }}
+                  onClick={(e) => {
+                    setCaret(e.currentTarget.selectionStart ?? 0);
+                  }}
+                  onSelect={(e) => {
+                    setCaret(e.currentTarget.selectionStart ?? 0);
+                  }}
+                  onPaste={(event) => {
+                    uploadImages(event.clipboardData.files, event);
+                  }}
+                  placeholder={
+                    awaitingSetup
+                      ? "Answer the pending request to continue…"
+                      : streaming
+                        ? "Steer the current task…"
+                        : "Message Yukino…"
+                  }
+                  className="block max-h-[min(12.5rem,30dvh)] min-h-14 resize-none rounded-none border-0 bg-transparent px-4 py-3.5 text-base leading-relaxed text-bright shadow-none placeholder:text-muted focus-visible:ring-0 md:text-[15px] dark:bg-transparent"
+                  aria-label="Message input"
+                />
+              }
+            />
+            {bashMode && (
+              <span className="mx-3 mb-2 inline-block rounded-lg border border-warning/40 bg-warning-bg px-2 py-0.5 font-mono text-[10px] font-semibold text-warning">
+                {bashExcluded ? "Bash · excluded" : "Bash"}
+              </span>
+            )}
+            <div className="flex min-w-0 items-center gap-1 p-2 sm:gap-2 sm:p-2.5">
               <Button
                 type="button"
-                onClick={onCancel}
-                disabled={!connected}
-                aria-label="Stop the current turn"
-                title="Cancel the running turn (Esc)"
-                className="mb-0.5 size-10 cursor-pointer border border-error/40 bg-error-bg text-error transition-colors hover:border-error"
+                variant="ghost"
+                size="icon-lg"
+                aria-label="Attach images"
+                title="Attach images, paste or drop"
+                disabled={
+                  !canAttach || uploads.length >= MAX_IMAGES_PER_MESSAGE
+                }
+                onClick={() => fileInputRef.current?.click()}
               >
-                <SquareIcon
-                  className="size-2.5"
-                  fill="currentColor"
-                  aria-hidden="true"
-                />
+                <ImagePlusIcon className="size-[19px]" aria-hidden="true" />
               </Button>
-            )}
-            <Button
-              type="button"
-              onClick={send}
-              disabled={!canSend || !value.trim()}
-              className="mb-0.5 size-10 cursor-pointer bg-accent text-accent-contrast transition-opacity disabled:opacity-40"
-              aria-label={streaming ? "Send steering message" : "Send message"}
-            >
-              <ArrowUpIcon aria-hidden="true" />
-            </Button>
+              {controls}
+              {streaming && (
+                <Button
+                  type="button"
+                  onClick={onCancel}
+                  disabled={!connected}
+                  aria-label="Stop the current turn"
+                  title="Cancel the running turn (Esc)"
+                  className="size-9 rounded-full border border-error/40 bg-error-bg text-error transition-colors hover:border-error"
+                >
+                  <SquareIcon
+                    className="size-2.5"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  />
+                </Button>
+              )}
+              <Button
+                type="button"
+                onClick={send}
+                disabled={!canSend || !content}
+                variant="default"
+                size="icon-lg"
+                className="rounded-full disabled:bg-surface disabled:text-muted disabled:opacity-100"
+                aria-label={
+                  streaming ? "Send steering message" : "Send message"
+                }
+              >
+                <ArrowUpIcon className="size-5" aria-hidden="true" />
+              </Button>
+            </div>
           </div>
-          <p className="mt-1.5 hidden text-xs text-muted sm:block">
-            Enter to send · Shift+Enter for a new line
-            {streaming ? " · Esc to stop the turn" : ""}
-          </p>
         </div>
       </div>
     </Autocomplete>

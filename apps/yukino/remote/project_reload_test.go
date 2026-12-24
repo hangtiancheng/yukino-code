@@ -1,12 +1,14 @@
 package remote
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/bootstrap"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/commands"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/config"
@@ -65,7 +67,7 @@ func TestRemoteProjectTrustReload(t *testing.T) {
 	if err := client.ReadJSON(&msg); err != nil {
 		t.Fatal(err)
 	}
-	if msg.Type != "ask_user" || len(msg.Data.Questions) != 1 {
+	if msg.Type != "ask_user" || msg.Data.Purpose != "project_trust" || len(msg.Data.Questions) != 1 {
 		t.Fatal(msg)
 	}
 	question := msg.Data.Questions[0]
@@ -85,5 +87,97 @@ func TestRemoteProjectTrustReload(t *testing.T) {
 	prefs := s.ag.Preferences()
 	if s.projectTrusted.Load() || s.cmdRegistry.Has("explain") || !prefs.Display.ExpandedTools || prefs.Display.EditorPadding != 2 {
 		t.Fatal(prefs)
+	}
+}
+
+func TestRemoteStartupTrust(t *testing.T) {
+	for _, scenario := range []string{"reconnect", "shutdown"} {
+		t.Run(scenario, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Chdir(t.TempDir())
+			defer storage.CloseDatabase()
+			if err := os.Mkdir(".yukino", 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(".yukino/config.yaml", []byte("auto_retry: false\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg := &config.AppConfig{Providers: []config.ProviderConfig{{Name: "local", Protocol: "openai", BaseURL: "https://example.invalid", Model: "test", APIKey: "test"}}, EnableMemory: new(false)}
+			s := NewServer(cfg.Providers, nil, nil, "127.0.0.1:0", false, 0, nil, false)
+			s.SetProjectTrust(cfg, mustGetwd(), "", bootstrap.ProjectTrustOptions{})
+			done := make(chan error, 1)
+			go func() { done <- s.Run() }()
+			defer s.Stop()
+			var addr string
+			for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
+				s.runMu.Lock()
+				if s.httpServer != nil {
+					addr = s.httpServer.Addr
+				}
+				s.runMu.Unlock()
+				if addr != "" {
+					break
+				}
+				time.Sleep(time.Millisecond)
+			}
+			if addr == "" {
+				t.Fatal("Remote must start listening before it asks for trust")
+			}
+			connect := func() (*websocket.Conn, askUserPayload) {
+				t.Helper()
+				conn, _, err := websocket.DefaultDialer.Dial("ws://"+addr+"/ws?token="+s.accessToken, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { conn.Close() })
+				if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				var ask askUserPayload
+				for {
+					var msg struct {
+						Type string          `json:"type"`
+						Data json.RawMessage `json:"data"`
+					}
+					if err := conn.ReadJSON(&msg); err != nil {
+						t.Fatal(err)
+					}
+					if msg.Type == "ask_user" {
+						if err := json.Unmarshal(msg.Data, &ask); err != nil {
+							t.Fatal(err)
+						}
+						break
+					}
+				}
+				if ask.Purpose != "project_trust" || len(ask.Questions) != 1 {
+					t.Fatal(ask)
+				}
+				return conn, ask
+			}
+			conn, ask := connect()
+			if scenario == "reconnect" {
+				conn.Close()
+				again, replay := connect()
+				if replay.ID != ask.ID {
+					t.Fatal("expected the pending trust request on reconnect")
+				}
+				if err := again.WriteJSON(wsMessage{Type: "ask_user_response", Data: map[string]any{"id": ask.ID, "answers": map[string]string{ask.Questions[0].Text: "once"}}}); err != nil {
+					t.Fatal(err)
+				}
+				readType(t, again, "connected")
+				if !s.projectTrusted.Load() {
+					t.Fatal("trust was not applied")
+				}
+			}
+			go s.Stop()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("shutdown blocked by workspace trust")
+			}
+		})
 	}
 }

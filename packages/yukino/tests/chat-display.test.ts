@@ -29,3 +29,19 @@ it("keeps whitespace in live text and rejects an invisible draft", () => {
   expect(hasMessageText("\u200B \t\u2060")).toBe(false);
   expect(hasMessageText("👩‍💻")).toBe(true);
 });
+
+it("holds back split internal tags during streaming, including inline reminders", () => {
+  expect(withoutInternalBlocks("1 < 2", true)).toBe("1 < 2");
+  const reminder = '<system-reminder source="tool">private</system-reminder>';
+  for (let end = 1; end <= reminder.length; end++) {
+    expect(
+      withoutInternalBlocks("Answer " + reminder.slice(0, end), true),
+    ).toBe("Answer ");
+  }
+  expect(withoutInternalBlocks("Answer " + reminder + "continues", true)).toBe(
+    "Answer continues",
+  );
+  expect(withoutInternalBlocks("`<system-reminder>`", true)).toBe(
+    "`<system-reminder>`",
+  );
+});

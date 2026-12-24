@@ -38,7 +38,7 @@ export function PermissionDialog({
       <h2 id={titleId} className="request-title">
         Allow <span className="font-mono">{item.toolName}</span>?
       </h2>
-      <div className="mt-2 font-mono text-xs leading-relaxed whitespace-pre-wrap text-base">
+      <div className="mt-2 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground">
         {item.description}
       </div>
       {!!item.rememberPatterns?.length && (
@@ -49,7 +49,7 @@ export function PermissionDialog({
           {item.rememberPatterns.map((pattern) => (
             <dd
               key={pattern}
-              className="font-mono whitespace-pre-wrap text-base"
+              className="font-mono whitespace-pre-wrap text-foreground"
             >
               {pattern}
             </dd>

@@ -938,6 +938,8 @@ Tap the folder in the mobile composer to browse the workspace, preview highlight
 
 Open the complete invitation URL printed at startup, including its `#token=...` fragment. The server generates a new token per process and validates it when a WebSocket connects, along with the browser origin. The browser moves the token into session storage and removes it from the address bar. It can reconnect to the same server and restore the current transcript. Treat the invitation link as a credential. For access beyond loopback, use a trusted connection and restrict access to the server.
 
+Review project trust in a separate dialog. Your choice stays out of the conversation. In the browser, choose, paste or drop images into the composer. Select a thumbnail to preview it or remove it before sending. Images upload to the Remote host when attached. Removing a thumbnail excludes the image from the message.
+
 In a supported browser, open Remote over HTTPS or on loopback and choose **Install** or **Add to Home Screen**. If Yukino Remote asks for an invitation, paste the full URL for the same origin and select **Connect**. The token stays in session storage. The app can reopen offline after the first visit, but chatting and reviewing tool requests require a live connection.
 
 ```bash

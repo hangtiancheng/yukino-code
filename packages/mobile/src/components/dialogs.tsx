@@ -18,7 +18,7 @@ import { hint, body, errorText } from "./theme";
 import { Button, Field, Row } from "./ui";
 import { Sheet } from "./modal";
 import { useConfirmation } from "~/lib/confirmation";
-import { Markdown } from "./transcript";
+import { Markdown, Questions } from "./transcript";
 
 interface Props {
   chat: ChatApi;
@@ -277,6 +277,17 @@ export function Dialogs({
   function command(content: string, dismiss = close) {
     act({ type: "user_message", data: { content } }, dismiss);
   }
+  if (s.projectTrust && s.connection === "connected")
+    return (
+      <Sheet testID="project-trust" title={t("workspace.trust")}>
+        <Questions
+          key={s.projectTrust.id}
+          item={s.projectTrust}
+          send={send}
+          online
+        />
+      </Sheet>
+    );
   if (s.planApproval && s.connection === "connected")
     return (
       <Plan

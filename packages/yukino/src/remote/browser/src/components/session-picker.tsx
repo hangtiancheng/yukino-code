@@ -3,6 +3,7 @@ import { PickerList } from "#/components/picker-list.js";
 import { Button } from "#/components/ui/button.js";
 import { DialogClose } from "#/components/ui/dialog.js";
 import type { SessionSummary } from "#/types.js";
+import { displayMessage } from "@/utils/chat-display.js";
 
 interface SessionPickerProps {
   sessions: SessionSummary[];
@@ -49,7 +50,10 @@ export function SessionPicker({
       <PickerList
         items={sessions.map((session) => ({
           id: `${session.projectKey}:${session.id}`,
-          label: session.name || session.firstMessage || "(no messages)",
+          label:
+            displayMessage(session.name ?? "") ||
+            displayMessage(session.firstMessage) ||
+            "(no messages)",
           detail: `${session.id} · ${session.cwd}${session.tags.length ? ` · ${session.tags.map((tag) => `#${tag}`).join(" ")}` : ""}${session.archived ? " · archived" : ""}`,
           searchText: `name:${session.name ?? ""} project:${session.cwd} project:${session.projectKey} ${session.tags.map((tag) => `tag:${tag}`).join(" ")}`,
           meta: `${String(session.messageCount)} msgs · ${session.lastUserMessageTime ? relativeTime(session.lastUserMessageTime) : "no user messages"}`,
@@ -63,7 +67,8 @@ export function SessionPicker({
         <Button
           type="button"
           render={<DialogClose />}
-          className="cursor-pointer rounded-lg border border-border px-3.5 py-1.5 text-[13px] font-semibold text-base transition-colors hover:bg-selected"
+          variant="outline"
+          size="lg"
         >
           Cancel
         </Button>

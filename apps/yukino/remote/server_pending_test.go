@@ -64,7 +64,7 @@ func TestPendingAskCancelAndResponse(t *testing.T) {
 	s := newPendingServer()
 	ch := make(chan tools.QuestionResponse, 1)
 	ctx, cancel := context.WithCancel(context.Background())
-	s.requestAskUser(ctx, []tools.Question{{Text: "Continue?"}}, ch)
+	s.requestAskUser(ctx, ordinaryQuestion, []tools.Question{{Text: "Continue?"}}, ch)
 	if len(s.pendingAsks) != 1 || len(s.pendingAskPayloads) != 1 || len(s.pendingAskTimers) != 1 {
 		t.Fatal("question was not registered")
 	}
@@ -78,7 +78,7 @@ func TestPendingAskCancelAndResponse(t *testing.T) {
 		t.Fatal("canceled question did not settle")
 	}
 
-	s.requestAskUser(context.Background(), []tools.Question{{Text: "Continue?"}}, ch)
+	s.requestAskUser(context.Background(), ordinaryQuestion, []tools.Question{{Text: "Continue?"}}, ch)
 	var id string
 	for key := range s.pendingAsks {
 		id = key
@@ -97,7 +97,7 @@ func TestCancelActiveRunSettlesPendingRequests(t *testing.T) {
 	perm := make(chan agent.PermissionReply, 1)
 	ask := make(chan tools.QuestionResponse, 1)
 	s.requestPermission(context.Background(), permissionRequestPayload{ToolName: "Bash", Description: "go test"}, perm)
-	s.requestAskUser(context.Background(), []tools.Question{{Text: "Continue?"}}, ask)
+	s.requestAskUser(context.Background(), ordinaryQuestion, []tools.Question{{Text: "Continue?"}}, ask)
 	s.cancelActiveRun()
 	if reply := <-perm; reply.Response != agent.PermDeny {
 		t.Fatal(reply)

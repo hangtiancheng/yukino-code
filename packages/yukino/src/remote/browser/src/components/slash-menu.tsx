@@ -13,7 +13,7 @@ export function SlashMenu({ commands, onSelect }: SlashMenuProps) {
   return (
     <AutocompleteList
       aria-label="Slash commands"
-      className="completion-menu absolute inset-x-0 bottom-full mb-2 p-1"
+      className="completion-menu absolute bottom-full mb-2 p-1"
     >
       {commands.map((command, index) => (
         <AutocompleteItem

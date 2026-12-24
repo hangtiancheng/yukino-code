@@ -13,7 +13,7 @@ export function hasMessageText(text: string): boolean {
   return /[^\s\u200B-\u200D\u2060]/u.test(text);
 }
 
-export function withoutInternalBlocks(text: string): string {
+export function withoutInternalBlocks(text: string, streaming = false): string {
   if (!text.includes("<")) {
     return text;
   }
@@ -68,8 +68,21 @@ export function withoutInternalBlocks(text: string): string {
   }
   // Branch previews and live responses can end inside a private block.
   if (hidden) {
+    if (streaming) {
+      return visible;
+    }
     const line = text.slice(text.lastIndexOf("\n", opening) + 1, opening);
     return line.trim() ? visible + text.slice(opening) : visible;
+  }
+  if (streaming && !code) {
+    // Hold an unfinished tag until the next chunk identifies it.
+    const start = text.lastIndexOf("<");
+    if (
+      start >= cursor &&
+      /^<(?:[a-z][\w-]*(?:[ \t][^<>\r\n]*)?)?$/iu.test(text.slice(start))
+    ) {
+      return visible + text.slice(cursor, start);
+    }
   }
   return visible + text.slice(cursor);
 }

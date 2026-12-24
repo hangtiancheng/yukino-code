@@ -1,44 +1,45 @@
-import { REMOTE_AUTH_REQUIRED } from "#/constants.js";
+import { AtSignIcon, SquareSlashIcon, TerminalIcon } from "lucide-react";
+
+import { Button } from "#/components/ui/button.js";
 import type { ConnectionStatus } from "#/types.js";
 
 export interface WelcomeInfo {
   session: string;
-  cwd: string;
   connection: ConnectionStatus;
+  onHelp: () => void;
 }
 
-export function Welcome({ session, cwd, connection }: WelcomeInfo) {
+export function Welcome({ session, connection, onHelp }: WelcomeInfo) {
   const ready = connection === "connected" && !!session;
   return (
-    <section className="border-b border-border pt-8 pb-7 sm:pt-15 sm:pb-9">
-      <div className="flex items-center gap-3">
-        <img
-          src="/h-mark.svg"
-          alt=""
-          width={36}
-          height={36}
-          className="shrink-0"
-        />
-        <h1 className="text-2xl font-semibold tracking-tight text-bright">
-          Yukino
-        </h1>
-      </div>
-      {ready && cwd && (
-        <p className="mt-2 font-mono text-xs text-muted">{cwd}</p>
+    <section className="flex flex-1 flex-col items-center justify-center gap-4 py-8 text-center">
+      <span aria-hidden="true" className="brand-mark size-16 sm:size-20" />
+      <h1 className="text-2xl font-semibold tracking-tight text-bright sm:text-3xl">
+        {ready ? "What should we work on?" : "Connecting to Yukino…"}
+      </h1>
+      {ready && (
+        <div className="flex flex-col items-center justify-center gap-3 text-[13px] text-muted sm:flex-row sm:gap-4">
+          <Button
+            variant="outline"
+            size="lg"
+            className="gap-2 rounded-full bg-panel px-3 text-[13px]"
+            onClick={onHelp}
+          >
+            <SquareSlashIcon className="text-accent" />
+            Browse commands
+          </Button>
+          <div className="flex items-center gap-2 sm:gap-4">
+            <span className="flex items-center gap-1.5 px-2 py-1">
+              <AtSignIcon className="size-4" />
+              Mention files
+            </span>
+            <span className="flex items-center gap-1.5 px-2 py-1">
+              <TerminalIcon className="size-4" />
+              Use ! for shell
+            </span>
+          </div>
+        </div>
       )}
-      <p className="mt-4 max-w-prose text-sm text-base">
-        {connection === "unauthorized" ? (
-          REMOTE_AUTH_REQUIRED
-        ) : ready ? (
-          <>
-            Describe a task or type{" "}
-            <kbd className="font-mono text-accent">/help</kbd> to see available
-            commands.
-          </>
-        ) : (
-          "Connecting to the agent…"
-        )}
-      </p>
     </section>
   );
 }

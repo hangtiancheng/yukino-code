@@ -189,6 +189,7 @@ function nextRequestId(prefix: string): string {
 }
 
 type WsOutbound = ServerMessage;
+type AskPayload = Extract<ServerMessage, { type: "ask_user" }>["data"];
 
 /** Formats a permission request description for the WS client permission dialog. */
 function formatPermissionDesc(
@@ -297,10 +298,7 @@ export class RemoteServer {
       rememberPatterns?: string[];
     }
   >();
-  private pendingAskPayloads = new Map<
-    string,
-    { id: string; questions: Question[] }
-  >();
+  private pendingAskPayloads = new Map<string, AskPayload>();
 
   // Messages that need the streaming slot are replayed once it is free.
   private followUps: { text: string; input?: historyMod.InputEntry }[] = [];
@@ -885,7 +883,7 @@ export class RemoteServer {
           enable_memory: this.opts.memoryEnabled ?? true,
           enable_coordinator_mode: this.opts.enableCoordinatorMode,
         });
-    const askUser = this.createAskUserCallback();
+    const askTrust = this.createAskUserCallback("project_trust");
     const invocationOptions = { ...this.opts.invocationOptions };
     if (this.agentHandle) {
       invocationOptions.trustProject = undefined;
@@ -908,11 +906,11 @@ export class RemoteServer {
       invocationOptions,
       enableCoordinatorMode: this.opts.enableCoordinatorMode,
       enableModelPlanMode: true,
-      askUser,
+      askUser: this.createAskUserCallback(),
       onTrustRequest: this.clients.size
         ? (request) =>
             requestProjectTrust(
-              (questions) => askUser(questions, signal),
+              (questions) => askTrust(questions, signal),
               request,
             )
         : undefined,
@@ -1968,7 +1966,10 @@ export class RemoteServer {
                 overrides: this.preferenceOverrides,
                 disabled: this.opts.invocationOptions?.noProjectResources,
                 onTrustRequest: (request) =>
-                  requestProjectTrust(this.createAskUserCallback(), request),
+                  requestProjectTrust(
+                    this.createAskUserCallback("project_trust"),
+                    request,
+                  ),
               },
             );
             this.authorizedProject = environment.project.trusted
@@ -3471,7 +3472,9 @@ export class RemoteServer {
   }
 
   /** Creates the askUser callback closure for createAgentRuntime. */
-  private createAskUserCallback(): Asker {
+  private createAskUserCallback(
+    purpose: AskPayload["purpose"] = "question",
+  ): Asker {
     return async (
       questions: Question[],
       signal?: AbortSignal,
@@ -3480,7 +3483,7 @@ export class RemoteServer {
         return {};
       }
       const id = nextRequestId("ask");
-      const payload = { id, questions };
+      const payload = { id, purpose, questions };
       this.pendingAskPayloads.set(id, payload);
       this.broadcast({ type: "ask_user", data: payload });
       return new Promise((resolve) => {

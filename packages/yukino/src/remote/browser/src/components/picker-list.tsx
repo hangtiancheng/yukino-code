@@ -1,3 +1,4 @@
+import { SearchIcon } from "lucide-react";
 import { useContext, useId, useMemo, useState } from "react";
 
 import {
@@ -106,17 +107,18 @@ export function PickerList({
           }
         }}
       >
-        <div className="picker-search mx-4 my-3 flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 sm:mx-5">
-          <Label className="text-muted" htmlFor={`${id}-search`}>
+        <div className="picker-search mx-4 my-3 flex items-center gap-2 rounded-xl border border-border bg-canvas px-3 py-1.5 focus-within:border-accent sm:mx-5">
+          <Label className="sr-only" htmlFor={`${id}-search`}>
             Search:
           </Label>
+          <SearchIcon className="size-4 text-muted" aria-hidden="true" />
           <ComboboxInput
             id={`${id}-search`}
             maxLength={MAX_SESSION_SEARCH_CHARS}
             autoFocus
             showTrigger={false}
-            placeholder="type to filter"
-            className="min-w-0 flex-1"
+            placeholder="Filter choices…"
+            className="min-w-0 flex-1 border-none ring-0! dark:bg-transparent"
           />
           <span className="text-xs text-dim">
             {selected ? String(selectedIndex + 1) : "0"}/
@@ -142,7 +144,9 @@ export function PickerList({
                       : "block truncate"
                   }
                 >
-                  {item.label}
+                  {onBranchToggle
+                    ? item.label.replace(/[\r\n]+/gu, " ")
+                    : item.label}
                 </span>
                 {item.detail && (
                   <span className="mt-0.5 block truncate text-xs text-muted">

@@ -43,7 +43,7 @@ export function TodoProgress({ todos }: TodoProgressProps) {
   const percent = Math.round((completed / tasks.length) * 100);
 
   return (
-    <div className="mx-auto w-full max-w-5xl shrink-0 px-4 pt-3 pb-1.5 sm:px-8">
+    <div className="chat-width shrink-0 pt-3 pb-1.5">
       <div className="flex w-full items-center gap-3">
         <Progress
           value={percent}

@@ -135,8 +135,8 @@ export const ChatItemRow = memo(function ChatItemRow({
     case "assistant":
       return (
         <AssistantRow
-          text={withoutInternalBlocks(item.text)}
-          thinking={withoutInternalBlocks(item.thinking)}
+          text={withoutInternalBlocks(item.text, item.streaming)}
+          thinking={withoutInternalBlocks(item.thinking, item.streaming)}
           streaming={item.streaming}
         />
       );

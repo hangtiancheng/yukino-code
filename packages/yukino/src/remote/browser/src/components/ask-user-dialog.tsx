@@ -1,6 +1,11 @@
+import { Checkbox } from "@base-ui/react/checkbox";
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
+import { CheckIcon, ShieldQuestionIcon, ChevronRightIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Button } from "#/components/ui/button.js";
+import { Label } from "#/components/ui/label.js";
 import { Textarea } from "#/components/ui/textarea.js";
 import type { AskUserItem } from "#/types.js";
 import { formatQuestionAnswer } from "@/tools/question.js";
@@ -14,12 +19,14 @@ interface QuestionDraft {
 
 interface AskUserDialogProps {
   item: AskUserItem;
+  trust?: boolean;
   connected: boolean;
   onAnswer: (id: string, answers: Record<string, string>) => void;
 }
 
 export function AskUserDialog({
   item,
+  trust,
   connected,
   onAnswer,
 }: AskUserDialogProps) {
@@ -59,13 +66,16 @@ export function AskUserDialog({
       id={item.id}
       aria-labelledby={titleId}
       tabIndex={-1}
-      className="request-panel"
+      className={trust ? "request-panel request-panel--trust" : "request-panel"}
     >
+      {trust && (
+        <ShieldQuestionIcon className="mb-4 size-10 rounded-xl bg-selected p-2 text-accent" />
+      )}
       <h2 id={titleId} className="request-title">
         {title}
       </h2>
       {detail.length > 0 && (
-        <p className="mt-1 text-sm whitespace-pre-wrap text-muted">
+        <p className="mt-2 font-mono text-xs leading-6 whitespace-pre-wrap text-muted">
           {detail.join("\n")}
         </p>
       )}
@@ -79,12 +89,13 @@ export function AskUserDialog({
               key={index}
               type="button"
               disabled={!connected}
-              className="request-option flex-col items-start gap-0.5 text-left"
+              className="request-option justify-between gap-2 text-left"
               onClick={() => {
                 onAnswer(item.id, { [fixed.question]: option.label });
               }}
             >
               <OptionText {...option} />
+              <ChevronRightIcon className="ml-auto self-center text-muted" />
             </Button>
           ))}
         </div>
@@ -179,8 +190,54 @@ function QuestionRow({
   draft: QuestionDraft;
   onChange: (patch: Partial<QuestionDraft>) => void;
 }) {
-  const name = useId();
-  const type = question.multiSelect ? "checkbox" : "radio";
+  const choices = (
+    <div className="grid gap-2">
+      {[
+        ...question.options,
+        ...(question.allowCustomAnswer ? [{ label: "Other" }] : []),
+      ].map((option, index) => {
+        const custom = index === question.options.length;
+        const checked = custom
+          ? draft.custom
+          : draft.selected.includes(option.label);
+        return (
+          <Label key={index} className="request-option gap-3">
+            {question.multiSelect ? (
+              <Checkbox.Root
+                className="request-control rounded-sm"
+                checked={checked}
+                onCheckedChange={(next) => {
+                  if (custom) {
+                    onChange({ custom: next });
+                  } else {
+                    onChange({
+                      selected: next
+                        ? [...draft.selected, option.label]
+                        : draft.selected.filter(
+                            (label) => label !== option.label,
+                          ),
+                    });
+                  }
+                }}
+              >
+                <Checkbox.Indicator>
+                  <CheckIcon className="size-3" />
+                </Checkbox.Indicator>
+              </Checkbox.Root>
+            ) : (
+              <Radio.Root
+                className="request-control rounded-full"
+                value={index}
+              >
+                <Radio.Indicator className="size-1.5 rounded-full bg-accent-contrast" />
+              </Radio.Root>
+            )}
+            <OptionText {...option} />
+          </Label>
+        );
+      })}
+    </div>
+  );
   return (
     <fieldset className="min-w-0">
       <legend
@@ -195,60 +252,41 @@ function QuestionRow({
       {question.multiSelect && (
         <p className="mb-2 text-xs text-muted">Select all that apply.</p>
       )}
-      <div className="grid gap-2">
-        {question.options.map((option, index) => (
-          <label key={index} className="request-option gap-3">
-            <input
-              type={type}
-              name={name}
-              checked={draft.selected.includes(option.label)}
-              className="request-control"
-              onChange={(event) => {
-                const selected = event.target.checked
-                  ? [...draft.selected, option.label]
-                  : draft.selected.filter((label) => label !== option.label);
-                onChange(
-                  question.multiSelect
-                    ? { selected }
-                    : { selected: [option.label], custom: false },
-                );
-              }}
-            />
-            <OptionText {...option} />
-          </label>
-        ))}
-        {question.allowCustomAnswer && (
-          <div>
-            <label className="request-option gap-3">
-              <input
-                type={type}
-                name={name}
-                checked={draft.custom}
-                className="request-control"
-                onChange={(event) => {
-                  onChange(
-                    question.multiSelect
-                      ? { custom: event.target.checked }
-                      : { custom: true, selected: [] },
-                  );
-                }}
-              />
-              <OptionText label="Other" />
-            </label>
-            {draft.custom && (
-              <Textarea
-                aria-label="Custom answer"
-                className="mt-2 min-h-16 w-full resize-y bg-bg"
-                value={draft.text}
-                onChange={(event) => {
-                  onChange({ text: event.target.value });
-                }}
-                placeholder="Write your answer"
-              />
-            )}
-          </div>
-        )}
-      </div>
+      {question.multiSelect ? (
+        choices
+      ) : (
+        <RadioGroup
+          aria-label={question.question}
+          value={
+            draft.custom
+              ? question.options.length
+              : question.options.findIndex((option) =>
+                  draft.selected.includes(option.label),
+                )
+          }
+          onValueChange={(index) => {
+            const option = question.options[index];
+            onChange(
+              option
+                ? { selected: [option.label], custom: false }
+                : { selected: [], custom: true },
+            );
+          }}
+        >
+          {choices}
+        </RadioGroup>
+      )}
+      {draft.custom && (
+        <Textarea
+          aria-label="Custom answer"
+          className="mt-2 min-h-16 w-full resize-y bg-bg"
+          value={draft.text}
+          onChange={(event) => {
+            onChange({ text: event.target.value });
+          }}
+          placeholder="Write your answer"
+        />
+      )}
     </fieldset>
   );
 }

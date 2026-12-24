@@ -240,6 +240,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("ask_user"),
     data: z.strictObject({
+      purpose: z.enum(["question", "project_trust"]),
       id: z.string(),
       questions: z.array(QuestionSchema),
     }),

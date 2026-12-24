@@ -4,7 +4,6 @@ import { incomingMessages } from "#/hooks/incoming";
 import type { ConnectionStatus } from "#/types";
 import {
   isServerMessage,
-  displayMessage,
   hasMessageText,
   PING_INTERVAL_MS,
   RECONNECT_DELAY_MS,
@@ -28,33 +27,6 @@ export function connectRemote(
   const requestApp: RequestApp = (appId, operation) =>
     apps.request(appId, operation, (msg) => (send(msg) ? "sent" : "dropped"));
   const incoming = incomingMessages((message) => {
-    if (message.type === "replay_user" || message.type === "replay_assistant") {
-      const content = displayMessage(message.data.content);
-      if (content) dispatch({ ...message, data: { content } });
-      return;
-    }
-    if (
-      message.type === "steering_delivered" ||
-      message.type === "steering_queued"
-    ) {
-      const text = displayMessage(message.data.text);
-      if (text) dispatch({ ...message, data: { text } });
-      return;
-    }
-    if (message.type === "system") {
-      const text = displayMessage(message.data.message);
-      if (text)
-        dispatch({ ...message, data: { ...message.data, message: text } });
-      return;
-    }
-    if (message.type === "session_tree") {
-      const rows = message.data.rows.flatMap((row) => {
-        const label = displayMessage(row.label);
-        return label ? [{ ...row, label }] : [];
-      });
-      dispatch({ ...message, data: { ...message.data, rows } });
-      return;
-    }
     if (message.type === "workspace_response") files.receive(message.data);
     else if (!apps.receive(message)) dispatch(message);
   });

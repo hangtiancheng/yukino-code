@@ -2,6 +2,7 @@ import { useCallback, useReducer } from "react";
 
 import { MAX_CHAT_ITEMS } from "#/constants.js";
 import type {
+  AskUserItem,
   BackgroundTaskInfo,
   ChatItem,
   ConnectionStatus,
@@ -25,6 +26,7 @@ import type {
   UsagePayload,
 } from "#/types.js";
 import { isPendingRequest } from "#/types.js";
+import { withoutInternalBlocks } from "@/utils/chat-display.js";
 
 /** Monotonic id generator for newly created chat items. */
 let idCounter = 0;
@@ -81,6 +83,7 @@ export interface ChatState {
   steering: string[];
   /** Open plan approval request, if any. */
   planApproval: PlanApprovalPayload | null;
+  projectTrust: AskUserItem | null;
   /** Open session picker list, if any. */
   sessions: SessionSummary[] | null;
   tree: SessionTreeRow[] | null;
@@ -137,6 +140,7 @@ export const initialState: ChatState = {
   thinkingLevel: "",
   steering: [],
   planApproval: null,
+  projectTrust: null,
   sessions: null,
   tree: null,
   treeSummary: undefined,
@@ -346,6 +350,7 @@ function applyMessage(state: ChatState, msg: ServerMessage): ChatState {
         steering: [],
         followUps: [],
         planApproval: null,
+        projectTrust: null,
         sessions: null,
         tree: null,
         treeSummary: undefined,
@@ -503,27 +508,33 @@ function applyMessage(state: ChatState, msg: ServerMessage): ChatState {
         ],
       };
 
-    case "ask_user":
-      if (state.items.some((item) => item.id === msg.data.id)) {
+    case "ask_user": {
+      const { id, questions, purpose } = msg.data;
+      const ask: AskUserItem = {
+        kind: "askUser",
+        id,
+        questions,
+        status: "pending",
+      };
+      if (purpose === "project_trust") {
+        return state.projectTrust?.id === id
+          ? state
+          : { ...state, projectTrust: ask };
+      }
+      if (state.items.some((item) => item.id === id)) {
         return state;
       }
-      return {
-        ...state,
-        items: [
-          ...state.items,
-          {
-            kind: "askUser",
-            id: msg.data.id,
-            questions: msg.data.questions,
-            status: "pending",
-          },
-        ],
-      };
+      return { ...state, items: [...state.items, ask] };
+    }
 
     case "interaction_snapshot": {
       const pending = new Set(msg.data.pendingIds);
       return {
         ...state,
+        projectTrust:
+          state.projectTrust && pending.has(state.projectTrust.id)
+            ? state.projectTrust
+            : null,
         planApproval:
           state.planApproval?.id === msg.data.planId
             ? state.planApproval
@@ -540,6 +551,9 @@ function applyMessage(state: ChatState, msg: ServerMessage): ChatState {
     }
 
     case "request_expired":
+      if (msg.data.kind === "ask" && state.projectTrust?.id === msg.data.id) {
+        return { ...state, projectTrust: null };
+      }
       return {
         ...state,
         items: state.items.map((item) => {
@@ -755,7 +769,7 @@ export function chatReducer(state: ChatState, action: Action): ChatState {
       };
 
     case "appendHistory": {
-      const text = action.text.trim();
+      const text = withoutInternalBlocks(action.text).trim();
       if (!text) {
         return state;
       }

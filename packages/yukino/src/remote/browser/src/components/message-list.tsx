@@ -42,7 +42,10 @@ export const MessageList = memo(function MessageList({
   const showWelcome =
     !pending &&
     items.every(
-      (item) => item.kind === "askUser" || item.kind === "permission",
+      (item) =>
+        item.kind === "askUser" ||
+        item.kind === "permission" ||
+        (item.kind === "system" && !item.markdown),
     );
 
   return (
@@ -60,9 +63,8 @@ export const MessageList = memo(function MessageList({
       >
         <div
           ref={contentRef}
-          className="transcript mx-auto w-full max-w-5xl px-3 py-5 sm:px-8 sm:py-8"
+          className={`transcript chat-width py-3 sm:py-5 ${showWelcome ? "flex min-h-full flex-col" : ""}`}
         >
-          {showWelcome && <Welcome {...welcome} />}
           {items.map((item) => (
             <MessageRow
               key={item.id}
@@ -72,6 +74,7 @@ export const MessageList = memo(function MessageList({
               onAnswerAsk={onAnswerAsk}
             />
           ))}
+          {showWelcome && <Welcome {...welcome} />}
         </div>
       </ScrollArea>
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center gap-2">
@@ -83,7 +86,7 @@ export const MessageList = memo(function MessageList({
               section?.scrollIntoView({ block: "start" });
               section?.focus({ preventScroll: true });
             }}
-            className="pointer-events-auto h-9 cursor-pointer rounded-full border border-accent/40 bg-surface px-3 text-xs text-accent"
+            className="pointer-events-auto h-9 cursor-pointer rounded-full border border-accent/40 bg-panel px-3 text-xs text-accent shadow-md"
           >
             Review pending request
           </Button>
@@ -94,7 +97,7 @@ export const MessageList = memo(function MessageList({
             onClick={scrollToBottom}
             aria-label="Scroll to the latest message"
             title="Scroll to the latest message"
-            className="pointer-events-auto size-9 cursor-pointer rounded-full border border-border bg-surface text-muted transition-colors hover:text-bright"
+            className="pointer-events-auto size-9 cursor-pointer rounded-full border border-border bg-panel text-muted shadow-md transition-colors hover:text-bright"
           >
             <ArrowDownIcon aria-hidden="true" />
           </Button>
@@ -142,7 +145,7 @@ const MessageRow = memo(function MessageRow({
         return <ErrorMessage key={item.id} content={item.content} />;
       case "thinking":
         return (
-          <div className="px-3 sm:px-5">
+          <div className="px-1">
             <ThinkingBlock
               key={item.id}
               text={item.content}

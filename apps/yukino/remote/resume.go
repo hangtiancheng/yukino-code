@@ -181,7 +181,7 @@ func (s *Server) resumeCrossProject(ctx context.Context, cmd *session.ResumeComm
 		return
 	}
 	if prepared.Copy {
-		answer, err := s.askQuestion(ctx, tools.ChoiceQuestion(prepared.CopyQuestion(), []string{"copy", "cancel"}, false))
+		answer, err := s.askQuestion(ctx, ordinaryQuestion, tools.ChoiceQuestion(prepared.CopyQuestion(), []string{"copy", "cancel"}, false))
 		if err != nil {
 			fail(err)
 			return

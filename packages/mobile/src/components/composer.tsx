@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { FILE_COMPLETE_DEBOUNCE_MS } from "#/constants";
 import { formatAtMention } from "@/conversation/mention";
 import { randomUUID } from "expo-crypto";
-import { draftContent } from "~/lib/attachments";
+import { draftContent } from "#/lib/draft";
 import { useImageAttachments } from "~/lib/use-image-attachments";
 import { ImageAttachments } from "./image-attachments";
 import {
@@ -21,11 +21,7 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
-import {
-  type ChatApi,
-  isPendingRequest,
-  withoutInternalBlocks,
-} from "~/lib/chat";
+import { type ChatApi, isPendingRequest } from "~/lib/chat";
 import type { Send } from "~/lib/connection";
 import type { RequestFile } from "~/lib/workspace";
 import { Files } from "./files";
@@ -47,13 +43,11 @@ export function Composer({
   const input = useRef<TextInputInstance>(null);
   const { muted, danger } = usePalette();
   const { state: s } = chat;
-  const [text, setText] = useState(() =>
-    withoutInternalBlocks(s.prefill.content),
-  );
+  const [text, setText] = useState(() => s.prefill.content);
   const [revision, setRevision] = useState(s.prefill.revision);
   if (revision !== s.prefill.revision) {
     setRevision(s.prefill.revision);
-    setText(withoutInternalBlocks(s.prefill.content));
+    setText(s.prefill.content);
   }
   const { images, setImages, attach, notice, setNotice, remaining } =
     useImageAttachments(chat, send);
@@ -65,7 +59,7 @@ export function Composer({
   } | null>(null);
   const [request, setRequest] = useState<{ query: string; id: string }>();
   const online = s.connection === "connected";
-  const pending = s.items.some(isPendingRequest);
+  const pending = !!s.projectTrust || s.items.some(isPendingRequest);
   const blocked = !online || pending;
   const content = draftContent(text, images);
   const canSend = !blocked && !!content;
@@ -218,7 +212,7 @@ export function Composer({
                 setImages(draft.images);
                 insert(draft.text);
               } else {
-                insert(withoutInternalBlocks(last ?? ""));
+                insert(last ?? "");
               }
             }}
             disabled={!!text || !!images.length || !s.history.length}

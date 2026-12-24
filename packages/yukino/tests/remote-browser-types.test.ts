@@ -106,6 +106,7 @@ const validMessages: Record<ServerMessage["type"], ServerMessage> = {
   ask_user: {
     type: "ask_user",
     data: {
+      purpose: "question" as const,
       id: "q1",
       questions: [
         {
@@ -294,6 +295,7 @@ describe("server WebSocket message validation", () => {
       isServerMessage({
         type: "ask_user",
         data: {
+          purpose: "question" as const,
           id: "q2",
           questions: [
             {
@@ -337,6 +339,7 @@ describe("server WebSocket message validation", () => {
     {
       type: "ask_user",
       data: {
+        purpose: "question" as const,
         id: "q1",
         questions: [
           {

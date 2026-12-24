@@ -30,7 +30,8 @@
   --color-tool-error: var(--yukino-tool-error-bg);
   --color-tool-output: var(--yukino-tool-output);
   --color-code: var(--yukino-code-bg);
-  --color-base: var(--yukino-text);
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
   --color-dim: var(--yukino-dim);
   --color-muted: var(--yukino-muted);
   --color-bright: var(--yukino-bright);
@@ -58,74 +59,80 @@
   --color-rule: var(--yukino-border);
   --color-bash: var(--yukino-bash-mode);
   --font-sans:
-    "Sarasa Gothic SC", "PingFang SC", "Microsoft YaHei", "Yukino",
-    "Maple Mono", Menlo, "Cascadia Code", sans-serif;
+    ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono:
     "Yukino", "Maple Mono", Menlo, "Cascadia Code", "Sarasa Gothic SC",
     "PingFang SC", "Microsoft YaHei", monospace;
   --breakpoint-xs: 26rem;
   --animate-blink: blink 1s step-end infinite;
   --animate-modal-in: modal-in 160ms ease-out;
-  --shadow-xl: 0 12px 32px
-    color-mix(in srgb, var(--yukino-code-bg) 60%, transparent);
-  --shadow-2xl: 0 24px 64px
-    color-mix(in srgb, var(--yukino-code-bg) 70%, transparent);
+  --shadow-xl: 0 10px 40px rgb(18 19 36 / 12%), 0 2px 6px rgb(18 19 36 / 5%);
+  --shadow-2xl: 0 20px 80px rgb(18 19 36 / 20%), 0 4px 12px rgb(18 19 36 / 6%);
+}
+
+@layer base {
+  :root {
+    --canvas: color-mix(in srgb, var(--yukino-background) 42%, white);
+    --panel: white;
+  }
+  :root[data-theme="dark"] {
+    --canvas: var(--yukino-surface);
+    --panel: var(--yukino-background);
+  }
 }
 
 @layer components {
   .yukino-app {
-    @apply leading-[1.6];
-    padding: env(safe-area-inset-top) env(safe-area-inset-right)
-      env(safe-area-inset-bottom) env(safe-area-inset-left);
+    @apply pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] leading-[1.6];
+  }
+  .chat-width {
+    @apply mx-auto w-full max-w-[56rem] px-3 sm:px-7;
+  }
+  .brand-mark {
+    @apply bg-accent [mask:url('/h-mark.svg')_center/contain_no-repeat];
   }
   .transcript,
   [role="dialog"] {
     @apply [overflow-wrap:anywhere];
   }
-  .modal-backdrop {
-    @apply bg-[color-mix(in_srgb,var(--yukino-code-bg)_80%,transparent)] backdrop-blur-[6px];
-  }
   .composer-field {
-    @apply border-border;
+    @apply border-border/90;
   }
   .composer-field:focus-within {
-    @apply border-[color:var(--composer-accent,var(--yukino-border-accent))];
+    @apply border-[color:var(--composer-accent,var(--yukino-border-accent))] shadow-md ring-3 ring-accent/8;
   }
   .request-panel {
-    @apply my-4 scroll-mt-3 rounded-lg border border-l-2 border-border border-l-accent bg-surface p-3 sm:p-4;
+    @apply my-4 scroll-mt-3 rounded-2xl border border-border bg-panel p-4 shadow-sm sm:p-5;
+  }
+  .request-panel--trust {
+    @apply m-0 border-0 p-0 shadow-none sm:p-0;
   }
   .request-panel--permission {
-    @apply border-l-warning;
+    @apply border-warning/40;
   }
   .request-title {
-    @apply leading-snug font-semibold text-base text-bright;
+    @apply text-lg leading-snug font-semibold tracking-tight text-bright;
   }
   .request-result {
-    @apply my-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-l-2 border-border py-1.5 pl-3 text-sm text-muted;
+    @apply my-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-l-2 border-border py-1 pl-3 text-sm text-muted;
   }
   .request-option {
-    @apply flex min-h-11 w-full cursor-pointer items-start justify-start rounded-md border border-border bg-bg px-3 py-2 whitespace-normal transition-colors hover:border-accent/40 hover:bg-accent-bg has-[:checked]:border-accent/60 has-[:checked]:bg-accent-bg;
+    @apply flex min-h-11 w-full cursor-pointer items-start justify-start rounded-xl border border-border bg-canvas px-4 py-3 whitespace-normal transition-colors hover:border-accent/50 hover:bg-accent-bg has-data-checked:border-accent/60 has-data-checked:bg-accent-bg;
   }
   .request-control {
-    @apply mt-0.5 size-4 shrink-0 cursor-pointer accent-accent;
-  }
-  .status-bar button {
-    @apply rounded-[6px] px-1.5 py-[3px] transition-[background-color,color] duration-[120ms] ease-[ease];
-  }
-  .status-bar button:hover {
-    @apply bg-secondary;
+    @apply mt-0.5 grid size-4 shrink-0 place-items-center border border-rule bg-panel text-accent-contrast outline-none focus-visible:ring-2 focus-visible:ring-accent/60 data-checked:border-accent data-checked:bg-accent;
   }
   .tool-card > button {
     @apply min-h-8;
   }
   .completion-menu {
-    @apply z-20;
+    @apply inset-x-3 z-20 max-h-[min(40dvh,18rem)] bg-panel sm:inset-x-7;
   }
   .completion-menu [role="option"] {
     @apply rounded-lg;
   }
   .markdown {
-    @apply leading-[1.8] [overflow-wrap:anywhere];
+    @apply text-[15px] leading-[1.75] [overflow-wrap:anywhere];
     p {
       @apply my-[0.65em];
     }
@@ -225,19 +232,8 @@
   :root[data-theme="light"] .markdown .shiki span {
     @apply [font-weight:var(--shiki-light-font-weight)] text-[color:var(--shiki-light)] [font-style:var(--shiki-light-font-style)] [text-decoration:var(--shiki-light-text-decoration)];
   }
-  [role="option"]::before {
-    @apply w-[1ch] shrink-0 whitespace-pre content-['_'];
-  }
-  [aria-selected="true"],
-  [data-selected="true"] {
-    @apply bg-secondary text-accent;
-  }
-  [aria-selected="true"]::before,
-  [data-selected="true"]::before {
-    @apply text-accent content-['›'];
-  }
   .transcript-entry {
-    @apply [contain-intrinsic-size:auto_80px] [content-visibility:auto];
+    @apply flow-root [contain-intrinsic-size:auto_80px] [content-visibility:auto];
   }
 }
 

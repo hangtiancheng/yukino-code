@@ -94,7 +94,8 @@ export function ProviderDialog({
             <Button
               type="button"
               render={<DialogClose />}
-              className="cursor-pointer rounded-lg border border-border px-3.5 py-1.5 text-[13px] font-semibold text-base transition-colors hover:bg-selected"
+              variant="outline"
+              size="lg"
             >
               Cancel
             </Button>
@@ -187,7 +188,8 @@ export function ProviderDialog({
                 setAdding(false);
                 setError("");
               }}
-              className="cursor-pointer rounded-lg border border-border px-3.5 py-1.5 text-[13px] font-semibold text-base transition-colors hover:bg-selected"
+              variant="outline"
+              size="lg"
             >
               Back
             </Button>

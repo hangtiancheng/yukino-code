@@ -153,19 +153,21 @@ export function Sheet({
   confirmation?: Confirmation;
   title: string;
   children: ReactNode;
-  close: () => void;
+  close?: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <DialogModal transparent close={close} confirmation={confirmation}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View className="flex-1 justify-end bg-slate-900/30 dark:bg-black/50">
-          <Pressable
-            testID={`${testID}-backdrop`}
-            accessible={false}
-            onPress={close}
-            className="absolute inset-0"
-          />
+          {close && (
+            <Pressable
+              testID={`${testID}-backdrop`}
+              accessible={false}
+              onPress={close}
+              className="absolute inset-0"
+            />
+          )}
           <SafeAreaView
             testID={testID}
             edges={["bottom", "left", "right"]}
@@ -180,12 +182,14 @@ export function Sheet({
                 >
                   {title}
                 </Text>
-                <Action
-                  testID={`${testID}-close`}
-                  label={t("common.close")}
-                  icon={X}
-                  onPress={close}
-                />
+                {close && (
+                  <Action
+                    testID={`${testID}-close`}
+                    label={t("common.close")}
+                    icon={X}
+                    onPress={close}
+                  />
+                )}
               </View>
               <ScrollView
                 keyboardShouldPersistTaps="handled"

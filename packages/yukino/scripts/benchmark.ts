@@ -109,7 +109,10 @@ measure("CJK UTF-8 prefix 100 x 4 KiB", () => {
 
 let transcript = chatReducer(initialState, {
   kind: "message",
-  message: { type: "ask_user", data: { id: "pending", questions: [] } },
+  message: {
+    type: "ask_user",
+    data: { id: "pending", purpose: "question", questions: [] },
+  },
 });
 for (let i = 0; i < 1000; i++) {
   transcript = chatReducer(transcript, {

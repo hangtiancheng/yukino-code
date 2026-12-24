@@ -39,6 +39,7 @@
   "workspace": {
     "title": "Workspace",
     "settings": "Workspace settings",
+    "trust": "Workspace trust",
     "device": "This device",
     "connected": "Connected",
     "offline": "Offline",

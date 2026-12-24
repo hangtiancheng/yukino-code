@@ -6,6 +6,7 @@ import {
   CollapsibleTrigger,
   CollapsibleContent,
 } from "#/components/ui/collapsible.js";
+import { withoutInternalBlocks, hasMessageText } from "@/utils/chat-display.js";
 
 interface ThinkingBlockProps {
   text: string;
@@ -14,11 +15,15 @@ interface ThinkingBlockProps {
 }
 
 export function ThinkingBlock({
-  text,
+  text: raw,
   label,
   streaming = false,
 }: ThinkingBlockProps) {
   const [open, setOpen] = useState(false);
+  const text = withoutInternalBlocks(raw, streaming);
+  if (!hasMessageText(text)) {
+    return null;
+  }
   return (
     <Collapsible
       open={open}
@@ -32,7 +37,7 @@ export function ThinkingBlock({
         )}
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <Markdown className="mt-2" text={text || "(empty)"} />
+        <Markdown className="mt-2" text={text} />
       </CollapsibleContent>
     </Collapsible>
   );

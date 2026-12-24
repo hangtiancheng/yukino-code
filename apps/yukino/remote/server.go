@@ -88,7 +88,15 @@ type permissionRequestPayload struct {
 	order            uint64
 }
 
+type askPurpose string
+
+const (
+	ordinaryQuestion     askPurpose = "question"
+	projectTrustQuestion askPurpose = "project_trust"
+)
+
 type askUserPayload struct {
+	Purpose   askPurpose       `json:"purpose"`
 	ID        string           `json:"id"`
 	Questions []tools.Question `json:"questions"`
 	order     uint64
@@ -130,6 +138,7 @@ type Server struct {
 	CodeMode             config.CodeModeConfig
 	accessToken          string
 	initMu               sync.Mutex
+	starting             atomic.Bool
 	snapshotMu           sync.RWMutex
 	writeMu              sync.Mutex
 	stopOnce             sync.Once
@@ -306,9 +315,6 @@ func (s *Server) Run() error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.initializeAgent(); err != nil {
-		log.Printf("agent init deferred -- will retry on first message: %v", err)
-	}
 	defer s.Stop()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
@@ -351,13 +357,17 @@ func (s *Server) resolveProjectTrust(ctx context.Context) {
 		return
 	}
 	opts := s.projectOptions
-	opts.Ask = s.askQuestion
+	opts.Ask = func(ctx context.Context, q tools.Question) (string, error) {
+		return s.askQuestion(ctx, projectTrustQuestion, q)
+	}
 	s.projectOptions.Trust = ""
 	if s.resolvedProject != nil {
 		opts.AuthorizedProject = s.resolvedProject.Project.Authorized()
 		_ = s.resolvedProject.Project.Dispose()
 	}
 	resolved, err := bootstrap.ResolveProjectResources(ctx, s.projectCwd, s.globalConfig, opts)
+	s.snapshotMu.Lock()
+	defer s.snapshotMu.Unlock()
 	if err != nil {
 		s.resolvedProject = nil
 		s.mcpConfigs = s.globalConfig.MCPServers
@@ -395,6 +405,9 @@ func (s *Server) initializeAgent() (bool, error) {
 		return false, nil
 	}
 	s.resolveProjectTrust(context.Background())
+	if s.disposed.Load() {
+		return false, errors.New("Agent runtime is disposed")
+	}
 	s.snapshotMu.Lock()
 	defer s.snapshotMu.Unlock()
 	if err := s.initAgent(); err != nil {
@@ -487,9 +500,9 @@ func (s *Server) stop() {
 	s.followUpsMu.Lock()
 	s.followUps = nil
 	s.followUpsMu.Unlock()
+	s.cancelActiveRun()
 	s.initMu.Lock()
 	defer s.initMu.Unlock()
-	s.cancelActiveRun()
 	if s.resolvedProject != nil {
 		_ = s.resolvedProject.Project.Dispose()
 	}
@@ -569,12 +582,21 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// connected client (mirrors the reference wss.on("connection") handler),
 	// not broadcast, so a late joiner syncs without disturbing other clients.
 	s.snapshotMu.RLock()
+	start := s.ag == nil && len(s.providers) > 0 && s.starting.CompareAndSwap(false, true)
 	messages := s.bootstrapMessages()
 	s.writeMu.Lock()
 	messages = append(messages, s.interactionSnapshot()...)
 	s.snapshotMu.RUnlock()
 	writeMessages(conn, messages)
 	s.writeMu.Unlock()
+
+	// Trust resolution needs a connected client and a running response loop.
+	if start {
+		go s.handleRequest(conn, func() {
+			defer s.starting.Store(false)
+			s.ensureAgent()
+		})
+	}
 
 	for {
 		_, raw, err := conn.ReadMessage()
@@ -1575,9 +1597,9 @@ func (s *Server) applyPreferences() {
 	}
 }
 
-func (s *Server) askQuestion(ctx context.Context, q tools.Question) (string, error) {
+func (s *Server) askQuestion(ctx context.Context, purpose askPurpose, q tools.Question) (string, error) {
 	ch := make(chan tools.QuestionResponse, 1)
-	s.requestAskUser(ctx, []tools.Question{q}, ch)
+	s.requestAskUser(ctx, purpose, []tools.Question{q}, ch)
 	select {
 	case resp := <-ch:
 		return resp.Answers[q.Text], nil
@@ -1739,7 +1761,7 @@ func (s *Server) consumeAgentEvents() {
 
 		case agent.AskUserQuestionEvent:
 			respCh := make(chan tools.QuestionResponse, 1)
-			s.requestAskUser(context.Background(), e.Questions, respCh)
+			s.requestAskUser(context.Background(), ordinaryQuestion, e.Questions, respCh)
 			go func() {
 				resp := <-respCh
 				e.ResponseCh <- resp.Answers
@@ -1806,7 +1828,7 @@ func (s *Server) listenForAskUser(done <-chan struct{}) {
 
 func (s *Server) answerAskUser(req tools.AskUserRequest) {
 	respCh := make(chan tools.QuestionResponse, 1)
-	s.requestAskUser(req.Context, req.Questions, respCh)
+	s.requestAskUser(req.Context, ordinaryQuestion, req.Questions, respCh)
 	resp := <-respCh
 	req.ResponseCh <- resp
 }
@@ -1909,7 +1931,7 @@ func (s *Server) requestPermission(ctx context.Context, payload permissionReques
 	s.watchRequestContext(ctx, done, func() { s.expirePermission(payload.ID, false) })
 }
 
-func (s *Server) requestAskUser(ctx context.Context, questions []tools.Question, ch chan<- tools.QuestionResponse) {
+func (s *Server) requestAskUser(ctx context.Context, purpose askPurpose, questions []tools.Question, ch chan<- tools.QuestionResponse) {
 	s.runMu.Lock()
 	stopping := s.stopping
 	s.runMu.Unlock()
@@ -1917,8 +1939,13 @@ func (s *Server) requestAskUser(ctx context.Context, questions []tools.Question,
 		ch <- tools.QuestionResponse{Answers: map[string]string{}}
 		return
 	}
-	payload := askUserPayload{ID: s.nextRequestID("ask"), Questions: questions, order: s.requestCounter.Load()}
+	payload := askUserPayload{Purpose: purpose, ID: s.nextRequestID("ask"), Questions: questions, order: s.requestCounter.Load()}
 	s.pendingAskMu.Lock()
+	if s.disposed.Load() {
+		s.pendingAskMu.Unlock()
+		ch <- tools.QuestionResponse{Answers: map[string]string{}}
+		return
+	}
 	s.pendingAsks[payload.ID] = ch
 	done := make(chan struct{})
 	s.pendingAskDone[payload.ID] = done
@@ -3623,7 +3650,7 @@ func (s *Server) treeNavigate(ctx context.Context, m *session.Manager, cmd *sess
 }
 
 func (s *Server) askChoice(ctx context.Context, question string, options []string, allowCustomAnswer bool) (string, error) {
-	return s.askQuestion(ctx, tools.ChoiceQuestion(question, options, allowCustomAnswer))
+	return s.askQuestion(ctx, ordinaryQuestion, tools.ChoiceQuestion(question, options, allowCustomAnswer))
 }
 
 func (s *Server) buildSessionStatus() string {

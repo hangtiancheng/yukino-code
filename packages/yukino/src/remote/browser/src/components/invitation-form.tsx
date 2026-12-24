@@ -4,6 +4,7 @@ import { Button } from "#/components/ui/button.js";
 import { Input } from "#/components/ui/input.js";
 import {
   ACCESS_TOKEN_KEY,
+  REMOTE_AUTH_REQUIRED,
   REMOTE_INVITE_INVALID,
   REMOTE_INVITE_REJECTED,
 } from "#/constants.js";
@@ -18,7 +19,7 @@ export function InvitationForm() {
 
   return (
     <form
-      className="mx-auto w-full max-w-5xl px-3 py-2 sm:px-8"
+      className="m-auto w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-border bg-panel p-6 shadow-xl sm:p-8"
       onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -37,6 +38,13 @@ export function InvitationForm() {
         );
       }}
     >
+      <span className="brand-mark mb-4 block size-12" aria-hidden="true" />
+      <h1 className="text-2xl font-semibold tracking-tight text-bright">
+        Connect to Yukino
+      </h1>
+      <p className="mt-2 mb-5 leading-relaxed text-muted">
+        {REMOTE_AUTH_REQUIRED}
+      </p>
       {error && (
         <p role="alert" className="mb-2 text-sm text-error">
           {error}

@@ -30,7 +30,9 @@ const provider = createServer((req, res) => {
   req.on("end", () => {
     const request = z
       .object({
-        messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
+        messages: z.array(
+          z.object({ role: z.string(), content: z.unknown().optional() }),
+        ),
       })
       .parse(JSON.parse(body));
     requests++;
@@ -76,12 +78,12 @@ const provider = createServer((req, res) => {
               : {
                   content:
                     checkScrolling && requests === 1
-                      ? "LOCAL_BROWSER_OK\n\n" +
+                      ? "<system-reminder>PRIVATE_FIXTURE</system-reminder>LOCAL_BROWSER_OK\n\n" +
                         Array.from(
                           { length: 150 },
                           (_, i) => `Long response line ${String(i)}.`,
                         ).join("\n\n")
-                      : "LOCAL_BROWSER_OK",
+                      : "<system-reminder>PRIVATE_FIXTURE</system-reminder>LOCAL_BROWSER_OK",
                 }),
           },
           finish_reason: null,
@@ -125,8 +127,14 @@ const entry = fileURLToPath(
   ),
 );
 const app = spawn(
-  process.execPath,
-  ["--import", import.meta.resolve("tsx"), entry, "--remote", "127.0.0.1:0"],
+  process.env.YUKINO_GO_BINARY || process.execPath,
+  [
+    ...(process.env.YUKINO_GO_BINARY
+      ? []
+      : ["--import", import.meta.resolve("tsx"), entry]),
+    "--remote",
+    "127.0.0.1:0",
+  ],
   {
     cwd: project,
     env: {
@@ -146,6 +154,7 @@ const app = spawn(
 let appLog = "";
 const url = await new Promise((resolve, reject) => {
   const timer = setTimeout(() => {
+    app.kill("SIGTERM");
     reject(new Error(`Remote startup timed out: ${appLog}`));
   }, 30_000);
   const read = (chunk: Buffer) => {
@@ -164,7 +173,8 @@ const url = await new Promise((resolve, reject) => {
   });
 });
 const chrome = spawn(
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  process.env.CHROME_PATH ||
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   [
     "--headless=new",
     "--no-first-run",
@@ -268,7 +278,7 @@ try {
     );
   await waitFor('document.querySelector("textarea")');
   stage = "reviewing project trust";
-  const trustPanel = 'document.querySelector(".request-panel")';
+  const trustPanel = 'document.querySelector("[role=dialog] .request-panel")';
   await waitFor(
     `${trustPanel}?.querySelector("h2").innerText === "Trust project resources?" && !${trustPanel}.querySelector("button").disabled`,
   );
@@ -315,7 +325,7 @@ try {
   );
   await evaluate(`${trustPanel}.querySelectorAll("button")[2].click()`);
   await waitFor(
-    'document.body.innerText.includes("Selected deny") && !document.querySelector(".request-panel")',
+    '!document.querySelector(".request-panel") && !document.body.innerText.includes("Selected deny") && !document.body.innerText.includes("Trust project resources?")',
   );
   await page("Emulation.setDeviceMetricsOverride", {
     width: 1200,
@@ -327,9 +337,9 @@ try {
     evaluate(
       `(() => { const input = document.querySelector('textarea[aria-label="Message input"]'); const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; setter.call(input, ${JSON.stringify(text)}); input.dispatchEvent(new Event("input", {bubbles:true})); input.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", code:"Enter", bubbles:true})); return true; })()`,
     );
-  await waitFor('document.body.innerText.includes("connected")');
+  await waitFor('document.body.innerText.includes("Connected")');
   await waitFor(
-    'document.querySelector("footer button") && document.body.innerText.includes("local")',
+    'document.querySelector(".composer button") && document.body.innerText.includes("local")',
   );
   const composerStyle = z.record(z.string(), z.unknown()).parse(
     await evaluate(`(() => {
@@ -351,9 +361,32 @@ try {
     join(root, "composer.png"),
     Buffer.from(z.string().parse(composerImage), "base64"),
   );
+  stage = "previewing an image attachment";
+  await evaluate(`(() => {
+    const input = document.querySelector('input[type="file"]');
+    const files = new DataTransfer();
+    const bytes = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="), c => c.charCodeAt(0));
+    files.items.add(new File([bytes], "sample.png", {type:"image/png"}));
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles:true }));
+  })()`);
+  await waitFor(
+    `document.querySelector('.composer img[alt="sample.png"]') && !document.querySelector('[aria-label="Send message"]').disabled`,
+  );
+  assert.equal(await evaluate('document.querySelector("textarea").value'), "");
+  await evaluate(
+    `document.querySelector('[aria-label="Remove sample.png"]').click()`,
+  );
+  await waitFor(
+    `!document.querySelector(".composer img") && document.querySelector('[aria-label="Send message"]').disabled`,
+  );
   stage = "checking transcript and scroll behavior";
   await submit("Verify this local browser session");
   await waitFor('document.body.innerText.includes("LOCAL_BROWSER_OK")');
+  assert.equal(
+    await evaluate('document.body.innerText.includes("PRIVATE_FIXTURE")'),
+    false,
+  );
   await waitFor(
     'document.querySelector("footer [data-slot=collapsible-trigger]")?.innerText.includes("Cache warming: off")',
   );
@@ -409,7 +442,7 @@ try {
       true,
     );
     await evaluate(`(() => {
-      const options = document.querySelectorAll('.request-panel input[type="checkbox"]');
+      const options = document.querySelectorAll('.request-panel [role="checkbox"]');
       options[0].click();
       options[2].click();
     })()`);
