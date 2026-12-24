@@ -206,3 +206,33 @@ func TestDeferredInvocationRecheckedBeforeExecution(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestBackgroundPermissionAfterRunChannelClosed pins the teammate crash fix:
+// background teammates outlive the foreground run, so a permission request
+// arriving after the run channel closed must resolve (deny without a host
+// callback, host reply with one) instead of panicking on a closed channel.
+func TestBackgroundPermissionAfterRunChannelClosed(t *testing.T) {
+	tool := &writeMockTool{}
+	a, path := newAskAgent(t, &mockClient{}, tool)
+	events := make(chan AgentEvent, 1)
+	go func() {
+		req := (<-events).(PermissionRequestEvent)
+		req.ResponseCh <- PermissionReply{Response: PermAllow}
+	}()
+	tc := toolCallInfo{toolName: tool.Name(), toolID: "w1", arguments: map[string]any{"file_path": path, "content": "x"}}
+	prep, result := a.prepareToolCall(t.Context(), events, tc)
+	if prep == nil || result != nil {
+		t.Fatal(prep, result)
+	}
+	close(events)
+	request := tools.PermissionRequest{ToolName: tool.Name(), ToolCallID: "bg", Args: map[string]any{"file_path": path, "content": "x"}}
+	if got := prep.execution.RequestPermission(t.Context(), request); got != int(PermDeny) {
+		t.Fatalf("closed-channel fallback = %d, want deny", got)
+	}
+	a.OnPermissionRequest = func(context.Context, PermissionRequestEvent) PermissionReply {
+		return PermissionReply{Response: PermAllow}
+	}
+	if got := prep.execution.RequestPermission(t.Context(), request); got != int(PermAllow) {
+		t.Fatalf("host callback = %d, want allow", got)
+	}
+}

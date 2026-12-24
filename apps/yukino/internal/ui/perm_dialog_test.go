@@ -15,8 +15,8 @@ func newPermDialogModel(t *testing.T) (Model, chan agent.PermissionReply) {
 	t.Helper()
 	m := newChatModel(t)
 	ch := make(chan agent.PermissionReply, 1)
-	next, _ := m.handleAgentEvent(agent.PermissionRequestEvent{ToolName: "Bash", Desc: "rm -rf build", ResponseCh: ch})
-	return asModel(t, next), ch
+	m.enqueuePermission(agent.PermissionRequestEvent{ToolName: "Bash", Desc: "rm -rf build", ResponseCh: ch})
+	return m, ch
 }
 func pressKey(m Model, key tea.KeyMsg) Model { next, _ := m.handlePermDialog(key); return next.(Model) }
 func TestPermissionOptionsRequireRememberScopes(t *testing.T) {
@@ -80,8 +80,7 @@ func TestPermissionFrameShowsScopeAndKeepsFocusVisible(t *testing.T) {
 func TestPermissionDialogShowsSourceAndArgs(t *testing.T) {
 	m := newChatModel(t)
 	ch := make(chan agent.PermissionReply, 1)
-	next, _ := m.handleAgentEvent(agent.PermissionRequestEvent{AgentName: "plan", Cwd: "/tmp/project", ToolName: "Bash", Args: map[string]any{"command": "go test"}, Decision: permissions.Decision{Reason: "Approval required"}, Desc: "ignored", ResponseCh: ch})
-	m = asModel(t, next)
+	m.enqueuePermission(agent.PermissionRequestEvent{AgentName: "plan", Cwd: "/tmp/project", ToolName: "Bash", Args: map[string]any{"command": "go test"}, Decision: permissions.Decision{Reason: "Approval required"}, Desc: "ignored", ResponseCh: ch})
 	m.width = 80
 	m.height = 24
 	rendered := plainTerminalText(m.renderPermDialog())

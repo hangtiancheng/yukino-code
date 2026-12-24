@@ -17,11 +17,18 @@ import (
 	"github.com/hangtiancheng/yukino-code/apps/yukino/subagent"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/teams"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/todo"
+	"github.com/hangtiancheng/yukino-code/apps/yukino/tools"
 )
 
 func (m *Model) newRunAgent(ctx context.Context) *agent.Agent {
 	handle := m.ag
 	running := agent.New(handle.Client, m.registry, handle.Protocol)
+	running.OnPermissionRequest = func(ctx context.Context, ev agent.PermissionRequestEvent) agent.PermissionReply {
+		return agent.PermissionReply{Response: agent.PermissionResponse(m.requestHostPermission(ctx, tools.PermissionRequest{
+			ToolName: ev.ToolName, Desc: ev.Desc, AgentName: ev.AgentName, Cwd: ev.Cwd,
+			ToolCallID: ev.ToolID, Args: ev.Args, RememberPatterns: ev.Decision.RememberPatterns,
+		}))}
+	}
 	running.Cache = handle.Cache
 	running.SetPreferences(handle.Preferences())
 	running.Checker = handle.Checker

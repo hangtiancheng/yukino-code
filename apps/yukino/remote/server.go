@@ -841,6 +841,7 @@ func (s *Server) initAgent() error {
 	}
 
 	ag := agent.New(client, s.registry, p.Protocol)
+	ag.OnPermissionRequest = s.permissionCallback()
 	ag.ContextWindow = config.GetContextWindow(p)
 	ag.MaxOutputTokens = config.GetMaxOutputTokens(p)
 	ag.InstructionsFn = func() string { return bootstrap.ProjectInstructions(wd, s.projectTrusted.Load()) }
@@ -1126,6 +1127,7 @@ func (s *Server) runAgent(ctx context.Context) {
 	}
 	handle := s.ag
 	running := agent.New(s.client, s.registry, handle.Protocol)
+	running.OnPermissionRequest = s.permissionCallback()
 	running.Checker = handle.Checker
 	running.WorkDir = handle.WorkDir
 	running.SetSessionID(s.sessionID)
@@ -1749,17 +1751,6 @@ func (s *Server) consumeAgentEvents() {
 				s.broadcastStatus()
 			}
 
-		case agent.PermissionRequestEvent:
-			description := formatMcpPermissionDesc(e.Args, e.Decision)
-			if e.AgentName != "" && e.Cwd != "" {
-				description = e.AgentName + " · " + e.Cwd + "\n" + description
-			}
-			s.requestPermission(e.Context, permissionRequestPayload{
-				ToolName:         e.ToolName,
-				Description:      description,
-				RememberPatterns: e.Decision.RememberPatterns,
-			}, e.ResponseCh)
-
 		case agent.AskUserQuestionEvent:
 			respCh := make(chan tools.QuestionResponse, 1)
 			s.requestAskUser(context.Background(), ordinaryQuestion, e.Questions, respCh)
@@ -1914,6 +1905,29 @@ func (s *Server) handleAskUserResponse(data askUserResponseData) {
 
 func (s *Server) nextRequestID(prefix string) string {
 	return fmt.Sprintf("%s_%s_%d", prefix, strconv.FormatInt(time.Now().UnixMilli(), 36), s.requestCounter.Add(1))
+}
+
+// permissionCallback is host-lifetime (reference createPermissionCallback):
+// background teammates prompt through it after the foreground run ended.
+func (s *Server) permissionCallback() func(context.Context, agent.PermissionRequestEvent) agent.PermissionReply {
+	return func(ctx context.Context, e agent.PermissionRequestEvent) agent.PermissionReply {
+		description := formatMcpPermissionDesc(e.Args, e.Decision)
+		if e.AgentName != "" && e.Cwd != "" {
+			description = e.AgentName + " · " + e.Cwd + "\n" + description
+		}
+		response := make(chan agent.PermissionReply, 1)
+		s.requestPermission(ctx, permissionRequestPayload{
+			ToolName:         e.ToolName,
+			Description:      description,
+			RememberPatterns: e.Decision.RememberPatterns,
+		}, response)
+		select {
+		case reply := <-response:
+			return reply
+		case <-ctx.Done():
+			return agent.PermissionReply{Response: agent.PermDeny}
+		}
+	}
 }
 
 func (s *Server) requestPermission(ctx context.Context, payload permissionRequestPayload, ch chan<- agent.PermissionReply) {

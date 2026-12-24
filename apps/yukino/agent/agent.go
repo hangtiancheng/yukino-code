@@ -52,6 +52,8 @@ type Agent struct {
 	ToolNameFilter      func(name string) bool
 	CoordinatorActiveFn func() bool
 	OnLoopComplete      func(conv *conversation.Manager)
+	// Host-lifetime callback (reference onPermissionRequest): background teammates prompt through it after the run channel closed.
+	OnPermissionRequest func(context.Context, PermissionRequestEvent) PermissionReply
 	GoalManager         *goal.GoalManager
 	ShouldContinueGoal  func() bool
 	FileHistory         *file_history.History
@@ -534,6 +536,19 @@ func (a *Agent) authorizedTool(tc toolCallInfo, tool tools.Tool, target tools.MC
 // and the permission decision/request all run in the loop, sequentially,
 // before anything executes. A non-nil toolExecResult is reported inline and
 // never reaches the executor.
+// sendPermissionRequest reports false when the run channel already closed:
+// background teammates outlive the foreground run and must resolve as deny
+// instead of panicking on a closed channel.
+func sendPermissionRequest(ctx context.Context, ch chan AgentEvent, ev PermissionRequestEvent) (sent bool) {
+	defer func() { _ = recover() }()
+	select {
+	case ch <- ev:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 func (a *Agent) prepareToolCall(ctx context.Context, eventCh chan AgentEvent, tc toolCallInfo) (*toolPreparation, *toolExecResult) {
 	fail := func(output string) *toolExecResult {
 		return &toolExecResult{toolID: tc.toolID, toolName: tc.toolName, output: output, isError: true}
@@ -614,15 +629,17 @@ func (a *Agent) prepareToolCall(ctx context.Context, eventCh chan AgentEvent, tc
 			response := make(chan PermissionReply, 1)
 			request := PermissionRequestEvent{Context: ctx, AgentName: a.agentName(), Cwd: a.CurrentCwd(), ToolName: tc.toolName, ToolID: tc.toolID, Args: tc.arguments, Decision: decision, Desc: permissions.DescribeToolAction(tc.toolName, tc.arguments), ResponseCh: response}
 			var reply PermissionReply
-			select {
-			case eventCh <- request:
+			if a.OnPermissionRequest != nil {
+				reply = a.OnPermissionRequest(ctx, request)
+			} else {
+				if !sendPermissionRequest(ctx, eventCh, request) {
+					return nil, fail(conversation.RejectedToolResult)
+				}
 				select {
 				case reply = <-response:
 				case <-ctx.Done():
 					return nil, fail(conversation.RejectedToolResult)
 				}
-			case <-ctx.Done():
-				return nil, fail(conversation.RejectedToolResult)
 			}
 			if reply.Response == PermDeny {
 				return nil, fail(conversation.RejectedToolResult)
@@ -670,9 +687,11 @@ func (a *Agent) prepareToolCall(ctx context.Context, eventCh chan AgentEvent, tc
 		if cwd == "" {
 			cwd = a.CurrentCwd()
 		}
-		select {
-		case eventCh <- PermissionRequestEvent{Context: requestCtx, AgentName: agentName, Cwd: cwd, ToolName: request.ToolName, ToolID: request.ToolCallID, Args: request.Args, Desc: request.Desc, Decision: permissions.Decision{RememberPatterns: request.RememberPatterns}, ResponseCh: response}:
-		case <-requestCtx.Done():
+		event := PermissionRequestEvent{Context: requestCtx, AgentName: agentName, Cwd: cwd, ToolName: request.ToolName, ToolID: request.ToolCallID, Args: request.Args, Desc: request.Desc, Decision: permissions.Decision{RememberPatterns: request.RememberPatterns}, ResponseCh: response}
+		if a.OnPermissionRequest != nil {
+			return int(a.OnPermissionRequest(requestCtx, event).Response)
+		}
+		if !sendPermissionRequest(requestCtx, eventCh, event) {
 			return int(PermDeny)
 		}
 		select {

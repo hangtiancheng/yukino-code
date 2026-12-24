@@ -279,7 +279,7 @@ func (m Model) handleAgentEvent(ev agent.AgentEvent) (Model, tea.Cmd) {
 		m.settlingCh = m.agentCh
 	}
 	switch ev.(type) {
-	case agent.RetryEvent, agent.UsageEvent, agent.PermissionRequestEvent:
+	case agent.RetryEvent, agent.UsageEvent:
 	default:
 		m.retryStatus = ""
 	}
@@ -393,9 +393,6 @@ func (m Model) handleAgentEvent(ev agent.AgentEvent) (Model, tea.Cmd) {
 	case agent.SteeringDelivered:
 		m.deliverSteering(e)
 		return m, tea.Batch(m.commitStaticOutput(), m.listenForAgentEvents())
-
-	case agent.PermissionRequestEvent:
-		m.enqueuePermission(e)
 
 	case agent.CompactEvent:
 		m.chatMessages = append(m.chatMessages, chatMessage{

@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -277,7 +278,12 @@ func TestInteractiveRestoration(t *testing.T) {
 				}
 			} else {
 				answer("restore")
-				if m.ProjectSwitch == nil || m.ProjectSwitch.SourceSessionID != ids.id || m.ProjectSwitch.Copy || m.ProjectSwitch.Destination != other || len(session.ListSessions(wd)) != 1 {
+				// Restoration canonicalizes symlinked paths (macOS TMPDIR is /var -> /private/var).
+				canonical, err := filepath.EvalSymlinks(other)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if m.ProjectSwitch == nil || m.ProjectSwitch.SourceSessionID != ids.id || m.ProjectSwitch.Copy || m.ProjectSwitch.Destination != canonical || len(session.ListSessions(wd)) != 1 {
 					t.Fatalf("incorrect switch %+v", m.ProjectSwitch)
 				}
 			}
