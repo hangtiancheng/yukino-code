@@ -26,7 +26,7 @@
       "permissions": ["android.permission.ACCESS_LOCAL_NETWORK"],
       "adaptiveIcon": {
         "backgroundColor": "#F3F6FA",
-        "foregroundImage": "./assets/h-mark.png"
+        "foregroundImage": "./assets/h-adaptive-foreground.png"
       }
     },
     "plugins": [
