@@ -36,6 +36,7 @@
   },
   "dependencies": {
     "@yukino.js/backbone": "latest",
+    "cn": "^0.5.2",
     "i18next": "^27.2.16",
     "lucide-static": "^1.91.0",
     "motion": "^13.5.1"
