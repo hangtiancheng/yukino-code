@@ -852,7 +852,11 @@ export class YukinoBridge {
   }
 
   /** Sends a user message, or steers/queues it when a run is active. */
-  async send(text: string, delivery: MessageDelivery = "steer"): Promise<void> {
+  async send(
+    text: string,
+    delivery: MessageDelivery = "steer",
+    inputId: string = randomUUID(),
+  ): Promise<void> {
     if (delivery !== "steer" && delivery !== "followUp") {
       throw new Error(i18n.t("errors.delivery"));
     }
@@ -872,7 +876,7 @@ export class YukinoBridge {
       isSteerableCommand(parsed.command) &&
       (this.streaming || session.isBusy);
     const announce = (): void => {
-      emit({ type: "user_input", data: { id: randomUUID(), text: trimmed } });
+      emit({ type: "user_input", data: { id: inputId, text: trimmed } });
     };
     if (bash || (parsed && !queueCommand)) {
       this.assertIdle();
@@ -2716,8 +2720,10 @@ export class YukinoBridge {
       this.attachRenderer(sender);
       return this.init();
     });
-    handle("yukino:send", (_event, text: string, delivery?: MessageDelivery) =>
-      this.send(text, delivery),
+    handle(
+      "yukino:send",
+      (_event, text: string, delivery?: MessageDelivery, inputId?: string) =>
+        this.send(text, delivery, inputId),
     );
     handle("yukino:cancel-queued-message", (_event, id: string) =>
       this.cancelQueuedMessage(id),

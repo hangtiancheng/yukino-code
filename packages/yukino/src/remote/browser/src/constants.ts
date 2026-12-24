@@ -107,7 +107,7 @@ export const PING_INTERVAL_MS = 10_000;
 // (permission/ask/plan), pings and transient UI actions are stale by the time
 // the socket returns — replaying them could re-authorize or re-trigger an old
 // request — so they are dropped offline. Image uploads are large and resolve via
-// a server reply; the caller reports the drop instead of silently queueing it.
+// a server reply. The composer owns their retries.
 export const QUEUEABLE_OFFLINE = new Set<ClientMessage["type"]>([
   "user_message",
 ]);
@@ -128,3 +128,10 @@ export const REMOTE_INVITE_REJECTED =
   "The server rejected this invitation. Use the latest link from the terminal.";
 
 export const IMAGE_UPLOAD_TIMEOUT_MS = 45_000;
+export const IMAGE_UPLOAD_ERRORS = {
+  expired: REMOTE_INVITE_REJECTED,
+  failed: "Image upload failed.",
+  tooLarge: "Image exceeds the upload limit.",
+  timeout: "Upload timed out. Try again.",
+  readFailed: "Could not read the image file.",
+};

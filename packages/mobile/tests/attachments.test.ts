@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { draftContent } from "#/lib/draft";
-import { finishUpload, type DraftImage } from "~/lib/attachments";
+import { finishUpload, type DraftImage } from "#/hooks/use-image-uploads";
 import { displayMessage } from "~/lib/chat";
 
 const picked: DraftImage[] = ["a", "b"].map((clientId) => ({
@@ -11,10 +11,18 @@ const picked: DraftImage[] = ["a", "b"].map((clientId) => ({
 }));
 
 it("keeps paths out of the draft and includes each ready image in selection order", () => {
-  const first = finishUpload(picked, "a", { path: "/a.png" });
+  const first = finishUpload(
+    picked,
+    { clientId: "a", path: "/a.png" },
+    "Failed",
+  );
   expect(first[0].base64).toBeUndefined();
   expect(draftContent("look", first)).toBe("");
-  const ready = finishUpload(first, "b", { path: "/with spaces/b.jpg" });
+  const ready = finishUpload(
+    first,
+    { clientId: "b", path: "/with spaces/b.jpg" },
+    "Failed",
+  );
   expect(draftContent(" look ", ready)).toBe(
     "look\n@/a.png\n'@/with spaces/b.jpg'",
   );
@@ -23,13 +31,19 @@ it("keeps paths out of the draft and includes each ready image in selection orde
 });
 
 it("blocks failed drafts and ignores stale upload replies after removal or retry", () => {
-  const failed = finishUpload(picked, "a", { message: "Invalid image" });
-  expect(failed[0].error).toBe("Invalid image");
-  expect(draftContent("look", failed)).toBe("");
-  expect(finishUpload(failed.slice(1), "a", { path: "late" })).toEqual(
-    failed.slice(1),
+  const failed = finishUpload(
+    picked,
+    { clientId: "a", message: "Invalid image" },
+    "Failed",
   );
-  expect(finishUpload(failed, "a", { path: "late" })).toEqual(failed);
+  expect(failed[0].message).toBe("Invalid image");
+  expect(draftContent("look", failed)).toBe("");
+  expect(
+    finishUpload(failed.slice(1), { clientId: "a", path: "late" }, "Failed"),
+  ).toEqual(failed.slice(1));
+  expect(
+    finishUpload(failed, { clientId: "a", path: "late" }, "Failed"),
+  ).toEqual(failed);
 });
 
 it("shows an image label instead of the internal upload path on replay", () => {

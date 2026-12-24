@@ -149,8 +149,11 @@ const electronApi = {
     invoke("yukino:attachments"),
   pasteImage: (): Promise<DraftAttachment> => invoke("yukino:paste-image"),
   init: (): Promise<InitState> => invoke("yukino:init"),
-  send: (text: string, delivery?: MessageDelivery): Promise<void> =>
-    invoke("yukino:send", text, delivery),
+  send: (
+    text: string,
+    delivery?: MessageDelivery,
+    inputId?: string,
+  ): Promise<void> => invoke("yukino:send", text, delivery, inputId),
   cancelQueuedMessage: (id: string): Promise<string> =>
     invoke("yukino:cancel-queued-message", id),
   abort: (): Promise<void> => invoke("yukino:abort"),

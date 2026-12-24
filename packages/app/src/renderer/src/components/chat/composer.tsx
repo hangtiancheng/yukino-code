@@ -57,7 +57,7 @@ export const Composer = memo(function Composer({
 }: {
   streaming: boolean;
   disabled: boolean;
-  onSend: (text: string, delivery: MessageDelivery) => void;
+  onSend: (text: string, delivery: MessageDelivery) => Promise<boolean>;
   onAbort: () => void;
   draft: { text: string; id: number; append: boolean } | null;
   model: string;
@@ -79,8 +79,9 @@ export const Composer = memo(function Composer({
   const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
   const [hasText, setHasText] = useState(false);
   const [attaching, setAttaching] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   async function attach(source: "clipboard" | "files") {
-    if (attaching || disabled) {
+    if (attaching || disabled || submitting) {
       return;
     }
     setAttaching(true);
@@ -171,16 +172,17 @@ export const Composer = memo(function Composer({
     setQuery(null);
   }, []);
 
-  const submit = useCallback(() => {
-    if (disabled || attaching) {
+  const submit = useCallback(async () => {
+    if (disabled || attaching || submitting) {
       return;
     }
     const textarea = ref.current;
     if (!textarea) {
       return;
     }
+    const original = textarea.value;
     const text = [
-      textarea.value.trim(),
+      original.trim(),
       ...attachments.map(({ path }) => `@"${path}"`),
     ]
       .filter(Boolean)
@@ -188,13 +190,30 @@ export const Composer = memo(function Composer({
     if (!hasMessageText(text)) {
       return;
     }
-    onSend(text, streaming ? delivery : "steer");
-    textarea.value = "";
-    textarea.style.height = "auto";
-    setQuery(null);
-    setAttachments([]);
-    setHasText(false);
-  }, [onSend, attachments, disabled, streaming, delivery, attaching]);
+    setSubmitting(true);
+    try {
+      if (!(await onSend(text, streaming ? delivery : "steer"))) {
+        return;
+      }
+      setAttachments([]);
+      if (textarea.value === original) {
+        textarea.value = "";
+        textarea.style.height = "auto";
+        setQuery(null);
+        setHasText(false);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }, [
+    onSend,
+    attachments,
+    disabled,
+    streaming,
+    delivery,
+    attaching,
+    submitting,
+  ]);
 
   return (
     <div className="composer-frame">
@@ -226,6 +245,7 @@ export const Composer = memo(function Composer({
                 )}
                 <button
                   type="button"
+                  disabled={submitting}
                   aria-label={t("composer.remove", { name })}
                   className={cn(
                     "grid size-5 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring",
@@ -313,6 +333,7 @@ export const Composer = memo(function Composer({
                 : t("composer.placeholder")
           }
           disabled={disabled}
+          readOnly={submitting}
           className="max-h-52 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 text-sm leading-5.5 shadow-none focus-visible:ring-0 md:text-sm dark:bg-transparent"
           onChange={(event) => {
             const textarea = event.currentTarget;
@@ -371,7 +392,7 @@ export const Composer = memo(function Composer({
                   if (textarea) {
                     textarea.value = `/${command.name}`;
                   }
-                  submit();
+                  void submit();
                 } else if (command) {
                   insertCommand(command);
                 }
@@ -380,7 +401,7 @@ export const Composer = memo(function Composer({
             }
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
-              submit();
+              void submit();
             }
           }}
         />
@@ -389,7 +410,7 @@ export const Composer = memo(function Composer({
         <Button
           variant="ghost"
           size="icon-sm"
-          disabled={disabled || attaching}
+          disabled={disabled || attaching || submitting}
           title={t("composer.add")}
           aria-label={t("composer.add")}
           onClick={() => {
@@ -436,8 +457,13 @@ export const Composer = memo(function Composer({
         ) : null}
         <Button
           size="sm"
-          onClick={submit}
-          disabled={disabled || attaching || (!hasText && !attachments.length)}
+          onClick={() => void submit()}
+          disabled={
+            disabled ||
+            attaching ||
+            submitting ||
+            (!hasText && !attachments.length)
+          }
           className="h-7 rounded-full px-2.5 text-xs"
         >
           {streaming

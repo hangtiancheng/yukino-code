@@ -28,7 +28,7 @@ import { toast } from "sonner";
 
 export interface UseChat {
   state: ChatState;
-  send: (text: string, delivery?: MessageDelivery) => void;
+  send: (text: string, delivery?: MessageDelivery) => Promise<boolean>;
   abort: () => void;
   startNewSession: () => void;
   resumeSession: (sessionId: string, cwd?: string) => void;
@@ -216,12 +216,33 @@ export function useChat(): UseChat {
   }, [isDark, themeMode]);
 
   const send = useCallback(
-    (text: string, delivery: MessageDelivery = "steer") => {
+    async (text: string, delivery: MessageDelivery = "steer") => {
       const trimmed = text.trim();
       if (!trimmed || navigating.current) {
-        return;
+        return false;
       }
-      void window.electronApi.send(trimmed, delivery).catch(reportError);
+      // Foreground IPC lasts through the turn. Queued sends resolve on acceptance.
+      const inputId = crypto.randomUUID();
+      const accepted = Promise.withResolvers<boolean>();
+      const off = subscribeBridgeEvents((event) => {
+        if (event.type === "user_input" && event.data.id === inputId) {
+          accepted.resolve(true);
+        }
+      });
+      try {
+        void window.electronApi.send(trimmed, delivery, inputId).then(
+          () => {
+            accepted.resolve(true);
+          },
+          (error: unknown) => {
+            reportError(error);
+            accepted.resolve(false);
+          },
+        );
+        return await accepted.promise;
+      } finally {
+        off();
+      }
     },
     [],
   );

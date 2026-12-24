@@ -25,10 +25,8 @@ import { Badge } from "#/components/ui/badge.js";
 import { Button } from "#/components/ui/button.js";
 import { Input } from "#/components/ui/input.js";
 import { Textarea } from "#/components/ui/textarea.js";
-import {
-  FILE_COMPLETE_DEBOUNCE_MS,
-  IMAGE_UPLOAD_TIMEOUT_MS,
-} from "#/constants.js";
+import { FILE_COMPLETE_DEBOUNCE_MS, IMAGE_UPLOAD_ERRORS } from "#/constants.js";
+import { useImageUploads, type SendImage } from "#/hooks/use-image-uploads.js";
 import { draftContent } from "#/lib/draft.js";
 import type {
   ConnectionStatus,
@@ -46,6 +44,7 @@ import {
 interface InputAreaProps {
   controls: ReactNode;
   connection: ConnectionStatus;
+  connectionRevision: number;
   awaitingSetup: boolean;
   streaming: boolean;
   prefill?: { content: string; revision: number };
@@ -63,9 +62,37 @@ interface InputAreaProps {
   onSend: (text: string) => boolean;
   onCancel: () => void;
   onRequestFileCompletions: (requestId: string, query: string) => void;
-  onUploadImage: (clientId: string, name: string, dataBase64: string) => void;
+  onUploadImage: SendImage;
   onConsumeImageResult: (clientId: string) => void;
   onBackgroundShells: () => void;
+}
+
+function readImage({ file }: Attachment, signal: AbortSignal) {
+  return new Promise<string | undefined>((resolve, reject) => {
+    if (file.size > MAX_CLIPBOARD_IMAGE_BYTES) {
+      resolve(undefined);
+      return;
+    }
+    const reader = new FileReader();
+    signal.addEventListener(
+      "abort",
+      () => {
+        reader.abort();
+      },
+      { once: true },
+    );
+    reader.onabort = () => {
+      reject(new Error("Image read cancelled."));
+    };
+    reader.onerror = () => {
+      reject(reader.error ?? new Error("Could not read image."));
+    };
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      resolve(result.slice(result.indexOf(",") + 1));
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 let uploadCounter = 0;
@@ -86,6 +113,7 @@ function atQueryBefore(value: string, caret: number): string | null {
 export const InputArea = memo(function InputArea({
   controls,
   connection,
+  connectionRevision,
   awaitingSetup,
   streaming,
   prefill,
@@ -119,8 +147,15 @@ export const InputArea = memo(function InputArea({
   const [blockedHint, setBlockedHint] = useState("");
   const [atCursor, setAtCursor] = useState(0);
   const [atDismissed, setAtDismissed] = useState(false);
-  const [uploads, setUploads] = useState<Attachment[]>([]);
-  const nextUpload = uploads.find((image) => !image.path && !image.message);
+  const { images: uploads, setImages: setUploads } = useImageUploads({
+    connection,
+    connectionRevision,
+    imageResults,
+    consumeImageResult: onConsumeImageResult,
+    read: readImage,
+    send: onUploadImage,
+    errors: IMAGE_UPLOAD_ERRORS,
+  });
   const failedUploads = uploads.filter((image) => image.message);
   const content = draftContent(value, uploads);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -214,7 +249,7 @@ export const InputArea = memo(function InputArea({
       return;
     }
     event?.preventDefault();
-    if (!canAttach) {
+    if (!canSend) {
       flashHint(
         awaitingSetup
           ? "Answer the pending request to attach images."
@@ -231,74 +266,11 @@ export const InputArea = memo(function InputArea({
     const picked = images.map((file) => ({
       clientId: nextUploadId(),
       file,
-      message:
-        file.size > MAX_CLIPBOARD_IMAGE_BYTES
-          ? "Image exceeds the upload limit."
-          : undefined,
+      name: file.name || "image.png",
     }));
     setUploads((current) => [...current, ...picked]);
     textareaRef.current?.focus();
   }
-
-  useEffect(() => {
-    if (!imageResults.length) {
-      return;
-    }
-    setUploads((current) =>
-      current.map((image) => {
-        const reply = imageResults.find(
-          (result) => result.clientId === image.clientId,
-        );
-        if (!reply || image.path || image.message) {
-          return image;
-        }
-        return reply.path
-          ? { ...image, path: reply.path }
-          : { ...image, message: reply.message || "Image upload failed." };
-      }),
-    );
-    for (const result of imageResults) {
-      onConsumeImageResult(result.clientId);
-    }
-  }, [imageResults, onConsumeImageResult]);
-
-  useEffect(() => {
-    if (!nextUpload) {
-      return;
-    }
-    const { clientId, file } = nextUpload;
-    function fail(message: string) {
-      setUploads((current) =>
-        current.map((image) =>
-          image === nextUpload ? { ...image, message } : image,
-        ),
-      );
-    }
-    if (!connected) {
-      fail("Connection lost. Reattach the image after reconnecting.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      onUploadImage(
-        clientId,
-        file.name || "image.png",
-        result.slice(result.indexOf(",") + 1),
-      );
-    };
-    reader.onerror = () => {
-      fail("Could not read the image file.");
-    };
-    reader.readAsDataURL(file);
-    const timer = setTimeout(() => {
-      fail("Upload timed out. Reattach the image.");
-    }, IMAGE_UPLOAD_TIMEOUT_MS);
-    return () => {
-      clearTimeout(timer);
-      reader.abort();
-    };
-  }, [nextUpload, connected, onUploadImage]);
 
   useEffect(
     () => () => {
@@ -607,9 +579,33 @@ export const InputArea = memo(function InputArea({
                   className="max-h-16 min-w-0 flex-1 space-y-1 overflow-y-auto text-xs wrap-anywhere text-error"
                 >
                   {failedUploads.map((image) => (
-                    <p key={image.clientId}>
-                      {image.file.name} · {image.message}
-                    </p>
+                    <div
+                      key={image.clientId}
+                      className="flex items-center gap-2"
+                    >
+                      <span>
+                        {image.name} · {image.message}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Retry ${image.name}`}
+                        disabled={!canAttach}
+                        onClick={() => {
+                          const clientId = nextUploadId();
+                          setUploads((current) =>
+                            current.map((entry) =>
+                              entry === image
+                                ? { ...entry, clientId, message: undefined }
+                                : entry,
+                            ),
+                          );
+                        }}
+                      >
+                        Retry
+                      </Button>
+                    </div>
                   ))}
                 </div>
                 {failedUploads.length > 1 && (

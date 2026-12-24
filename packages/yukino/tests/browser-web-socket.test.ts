@@ -62,6 +62,7 @@ function Mount(hash: string) {
     onClose: vi.fn(),
     onMessage: vi.fn(),
     onAuthRequired: vi.fn(),
+    onInviteChange: vi.fn(),
   };
   const { send } = useWebSocket(callbacks);
   for (const effect of harness.effects) {
@@ -126,6 +127,27 @@ describe("remote connection authentication", () => {
     expect(harness.sockets[1].url).toBe("ws://localhost:3000/ws?token=fresh");
   });
 
+  it("leaves image retries to the draft when the socket is closing or send throws", () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 204 }));
+    const { send } = Mount("#token=original");
+    const socket = harness.sockets[0];
+    const upload: ClientMessage = {
+      type: "image_upload",
+      data: { clientId: "a", name: "a.png", dataBase64: "YQ==" },
+    };
+    expect(send(upload)).toBe("dropped");
+    socket.readyState = 1;
+    socket.send.mockImplementationOnce(() => {
+      throw new Error("Closing");
+    });
+    expect(send(upload)).toBe("dropped");
+    socket.onclose?.();
+    socket.onopen?.();
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    expect(send(upload)).toBe("sent");
+    expect(socket.send).toHaveBeenCalledTimes(2);
+  });
+
   it("replays queued messages on reconnecting with the same invite", () => {
     const { send } = Mount("#token=original");
     const socket = harness.sockets[0];
@@ -149,6 +171,7 @@ describe("remote connection authentication", () => {
     listeners.get("hashchange")?.();
     const replacement = harness.sockets[1];
     expect(original.close).toHaveBeenCalledOnce();
+    expect(callbacks.onInviteChange).toHaveBeenCalledOnce();
     expect(replacement.url).toBe("ws://localhost:3000/ws?token=fresh");
     probe.resolve({ status: 401 });
     await probe.promise;

@@ -14,11 +14,15 @@ import { errorText } from "./theme";
 
 export function ImageAttachments({
   images,
+  expired,
   setImages,
-}: Pick<ReturnType<typeof useImageAttachments>, "images" | "setImages">) {
+}: Pick<
+  ReturnType<typeof useImageAttachments>,
+  "images" | "setImages" | "expired"
+>) {
   const { t } = useTranslation();
   if (!images.length) return null;
-  const error = images.find((image) => image.error)?.error;
+  const error = images.find((image) => image.message)?.message;
   return (
     <>
       <ScrollView
@@ -33,7 +37,7 @@ export function ImageAttachments({
           paddingBottom: 4,
         }}
       >
-        {images.map(({ clientId, name, uri, path, error }, index) => (
+        {images.map(({ clientId, name, uri, path, message }, index) => (
           <View key={clientId} className="size-16">
             <View className="flex-1 overflow-hidden rounded-xl border border-slate-200 bg-paper dark:border-slate-700 dark:bg-night">
               <Image
@@ -43,24 +47,31 @@ export function ImageAttachments({
                 accessibilityLabel={name}
               />
               {!path &&
-                (error ? (
+                (message ? (
                   <Pressable
+                    disabled={expired}
                     testID={`image-retry-${String(index)}`}
                     accessibilityRole="button"
-                    accessibilityLabel={t("images.retry", { name })}
+                    accessibilityLabel={
+                      expired ? message : t("images.retry", { name })
+                    }
                     className="absolute inset-0 items-center justify-center bg-black/60"
                     onPress={() => {
                       const id = randomUUID();
                       setImages((current) =>
                         current.map((image) =>
                           image.clientId === clientId
-                            ? { ...image, clientId: id, error: undefined }
+                            ? { ...image, clientId: id, message: undefined }
                             : image,
                         ),
                       );
                     }}
                   >
-                    <RotateCw color="white" size={22} />
+                    {expired ? (
+                      <X color="white" size={22} />
+                    ) : (
+                      <RotateCw color="white" size={22} />
+                    )}
                   </Pressable>
                 ) : (
                   <View className="absolute inset-0 items-center justify-center bg-black/45">

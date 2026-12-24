@@ -2,6 +2,7 @@ package remote
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -2714,6 +2715,18 @@ type imageUploadData struct {
 	DataBase64 string `json:"dataBase64"`
 }
 
+// A deterministic UUIDv8 keeps the upload filename stable if the acknowledgement is lost.
+func imageUploadID(clientID string, data []byte) uuid.UUID {
+	digest := sha256.New()
+	digest.Write([]byte(clientID))
+	digest.Write([]byte{0})
+	digest.Write(data)
+	id := uuid.UUID(digest.Sum(nil)[:16])
+	id[6] = id[6]&0x0f | 0x80
+	id[8] = id[8]&0x3f | 0x80
+	return id
+}
+
 // handleImageUpload mirrors RemoteServer.handleImageUpload: it decodes the
 // base64 payload, validates size and magic bytes, stores the image in the
 // session's file-history directory, and unicasts image_saved/image_error.
@@ -2736,7 +2749,8 @@ func (s *Server) handleImageUpload(conn *websocket.Conn, upload imageUploadData)
 		return
 	}
 	mediaType, ok := images.SniffMediaType(data)
-	if !ok {
+	// PNG uploads need the signature and a complete 13-byte IHDR chunk.
+	if !ok || (mediaType == images.MediaTypePNG && (len(data) < 33 || string(data[:16]) != "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR")) {
 		fail("Uploaded file is not a recognized image (png, jpeg, gif, webp).")
 		return
 	}
@@ -2768,8 +2782,14 @@ func (s *Server) handleImageUpload(conn *websocket.Conn, upload imageUploadData)
 	if safeName == "" {
 		safeName = "image"
 	}
-	path := filepath.Join(dir, fmt.Sprintf("upload-%s-%s%s", uuid.NewString(), safeName, ext))
-	if err := storage.WritePrivateFileSync(path, data, os.O_WRONLY|os.O_CREATE|os.O_TRUNC); err != nil {
+	path := filepath.Join(dir, fmt.Sprintf("upload-%s-%s%s", imageUploadID(upload.ClientID, data), safeName, ext))
+	_, err = os.Lstat(path)
+	if os.IsNotExist(err) {
+		err = storage.WriteFileAtomically(context.Background(), path, string(data))
+	} else if err == nil {
+		err = storage.ProtectPrivateFileSync(path)
+	}
+	if err != nil {
 		fail(err.Error())
 		return
 	}

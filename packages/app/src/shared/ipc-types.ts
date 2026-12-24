@@ -349,7 +349,11 @@ export interface YukinoApi {
   selectAttachments(): Promise<DraftAttachment[]>;
   pasteImage(): Promise<DraftAttachment>;
   init(): Promise<InitState>;
-  send(text: string, delivery?: MessageDelivery): Promise<void>;
+  send(
+    text: string,
+    delivery?: MessageDelivery,
+    inputId?: string,
+  ): Promise<void>;
   cancelQueuedMessage(id: string): Promise<string>;
   abort(): Promise<void>;
   newSession(): Promise<{ sessionId: string }>;

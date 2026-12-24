@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { RemoteServer as Server } from "../../../packages/yukino/src/remote/server.ts";
@@ -33,6 +33,8 @@ try {
     "model-unchanged",
     "image-empty",
     "image-invalid",
+    "image-truncated",
+    "image-replay",
     "resume-missing",
     "resume-invalid-index",
     "compact-failed",
@@ -91,6 +93,37 @@ try {
           { clientId: "image", name: "empty.png", dataBase64: "" },
           (message) => messages.push(message),
         );
+        break;
+      case "image-truncated":
+        await s["handleImageUpload"](
+          {
+            clientId: "image",
+            name: "truncated.png",
+            dataBase64: "iVBORw0KGgoAAQ==",
+          },
+          (message) => messages.push(message),
+        );
+        break;
+      case "image-replay":
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await s["handleImageUpload"](
+            {
+              clientId: "image",
+              name: "sample image.png",
+              dataBase64:
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+            },
+            (message) => {
+              if (message.type !== "image_saved") {
+                throw new Error("Image upload failed");
+              }
+              messages.push({
+                type: message.type,
+                data: { ...message.data, path: basename(message.data.path) },
+              });
+            },
+          );
+        }
         break;
       case "image-invalid":
         await s["handleImageUpload"](

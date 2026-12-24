@@ -18,6 +18,7 @@ interface UseWebSocketOptions {
   onOpen: () => void;
   onClose: () => void;
   onAuthRequired: () => void;
+  onInviteChange: () => void;
 }
 
 /** Whether an offline send was delivered, held for replay, or dropped. */
@@ -60,6 +61,8 @@ export function useWebSocket(opts: UseWebSocketOptions): UseWebSocketResult {
   const onMessageRef = useRef(onMessage);
   const onOpenRef = useRef(onOpen);
   const onCloseRef = useRef(onClose);
+  const onInviteChangeRef = useRef(opts.onInviteChange);
+  onInviteChangeRef.current = opts.onInviteChange;
   const onAuthRequiredRef = useRef(opts.onAuthRequired);
   onAuthRequiredRef.current = opts.onAuthRequired;
   onMessageRef.current = onMessage;
@@ -178,6 +181,7 @@ export function useWebSocket(opts: UseWebSocketOptions): UseWebSocketResult {
       if (!token || (token === accessToken && wsRef.current)) {
         return;
       }
+      onInviteChangeRef.current();
       accessToken = token;
       const hadConnection = wsRef.current !== null;
       disconnect();
@@ -202,8 +206,12 @@ export function useWebSocket(opts: UseWebSocketOptions): UseWebSocketResult {
   const send = useCallback((message: ClientMessage): SendStatus => {
     const ws = wsRef.current;
     if (ws?.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(message));
-      return "sent";
+      try {
+        ws.send(JSON.stringify(message));
+        return "sent";
+      } catch {
+        return "dropped";
+      }
     }
     if (!ws || !QUEUEABLE_OFFLINE.has(message.type)) {
       return "dropped";

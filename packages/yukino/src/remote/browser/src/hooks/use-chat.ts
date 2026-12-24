@@ -69,6 +69,7 @@ export interface ChatState {
   items: ChatItem[];
   transcriptRevision: number;
   connection: ConnectionStatus;
+  connectionRevision: number;
   session: string;
   cwd: string;
   commands: SlashCommand[];
@@ -129,6 +130,7 @@ export const initialState: ChatState = {
   items: [],
   transcriptRevision: 0,
   connection: "connecting",
+  connectionRevision: 0,
   session: "",
   cwd: "",
   commands: [],
@@ -728,7 +730,13 @@ function applyMessage(state: ChatState, msg: ServerMessage): ChatState {
 export function chatReducer(state: ChatState, action: Action): ChatState {
   switch (action.kind) {
     case "connection":
-      return { ...state, connection: action.status };
+      return {
+        ...state,
+        connection: action.status,
+        // A close and a new open can land in the same React render.
+        connectionRevision:
+          state.connectionRevision + (action.status === "connected" ? 1 : 0),
+      };
 
     case "message": {
       const next = applyMessage(state, action.message);

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -68,6 +69,12 @@ func TestHostFailuresMatchReference(t *testing.T) {
 				s.applyModel("m")
 			case "image-empty":
 				s.handleImageUpload(serverConn, imageUploadData{ClientID: "image", Name: "empty.png"})
+			case "image-truncated":
+				s.handleImageUpload(serverConn, imageUploadData{ClientID: "image", Name: "truncated.png", DataBase64: "iVBORw0KGgoAAQ=="})
+			case "image-replay":
+				for range 2 {
+					s.handleImageUpload(serverConn, imageUploadData{ClientID: "image", Name: "sample image.png", DataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="})
+				}
 			case "image-invalid":
 				s.handleImageUpload(serverConn, imageUploadData{ClientID: "image", Name: "invalid.png", DataBase64: "bm90IGFuIGltYWdl"})
 			case "resume-missing":
@@ -89,6 +96,9 @@ func TestHostFailuresMatchReference(t *testing.T) {
 			for _, expected := range test.Messages {
 				actual := readJSON(t, client)
 				if payload, ok := actual["data"].(map[string]any); ok {
+					if path, ok := payload["path"].(string); ok && actual["type"] == "image_saved" {
+						payload["path"] = filepath.Base(path)
+					}
 					if text, ok := payload["message"].(string); ok {
 						payload["message"] = regexp.MustCompile(`^(Failed to (?:switch provider|switch model|save provider)): [\s\S]*$`).ReplaceAllString(text, "$1: <runtime-error>")
 					}

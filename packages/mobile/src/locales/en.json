@@ -89,7 +89,6 @@
     "uploading": "Uploading {{name}}",
     "remove": "Remove {{name}}",
     "failed": "Upload failed.",
-    "disconnected": "Disconnected. Retry when online.",
     "tooLarge": "Choose an image up to 32 MB.",
     "timeout": "Upload timed out. Try again.",
     "readFailed": "Could not read the image. Check photo access.",

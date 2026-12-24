@@ -17,6 +17,7 @@ import { TodoProgress } from "#/components/todo-progress.js";
 import { TreePicker } from "#/components/tree-picker.js";
 import { WorkspaceHeader } from "#/components/workspace-header.js";
 import { useChat } from "#/hooks/use-chat.js";
+import type { SendImage } from "#/hooks/use-image-uploads.js";
 import { useTheme } from "#/hooks/use-theme.js";
 import { useWebSocket } from "#/hooks/use-web-socket.js";
 import { McpAppContext } from "#/lib/mcp-app-context.js";
@@ -50,7 +51,11 @@ export function App() {
   const { theme, toggleTheme } = useTheme();
   const [activityOpen, setActivityOpen] = useState(false);
 
+  const [inviteRevision, setInviteRevision] = useState(0);
   const { send, requestApp } = useWebSocket({
+    onInviteChange: () => {
+      setInviteRevision((value) => value + 1);
+    },
     onMessage: dispatchMessage,
     onOpen: () => {
       setConnection("connected");
@@ -188,23 +193,9 @@ export function App() {
     [send],
   );
 
-  const handleUploadImage = useCallback(
-    (clientId: string, name: string, dataBase64: string) => {
-      const status = send({
-        type: "image_upload",
-        data: { clientId, name, dataBase64 },
-      });
-      if (status === "dropped") {
-        // Offline: an upload is never queued (large, and it resolves via a
-        // server reply). Surface a local failure so the pending upload clears
-        // instead of spinning forever.
-        dispatchMessage({
-          type: "image_error",
-          data: { clientId, message: "Image upload failed: not connected." },
-        });
-      }
-    },
-    [send, dispatchMessage],
+  const handleUploadImage = useCallback<SendImage>(
+    (message) => send(message) === "sent",
+    [send],
   );
 
   const handleBackgroundShells = useCallback(() => {
@@ -298,6 +289,8 @@ export function App() {
           </McpAppContext.Provider>
           {state.todos && <TodoProgress todos={state.todos} />}
           <InputArea
+            key={inviteRevision}
+            connectionRevision={state.connectionRevision}
             connection={state.connection}
             controls={controls}
             awaitingSetup={

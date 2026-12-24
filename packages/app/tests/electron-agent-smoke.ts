@@ -397,11 +397,31 @@ async function run(): Promise<void> {
         ),
       )
       .toBe(false);
-    const foreground = page.evaluate(() =>
-      window.electronApi.send("Pause at the fixture response"),
+    const picture = join(project, "test image.png");
+    await writeFile(
+      picture,
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
     );
-    void foreground.catch(() => undefined);
+    await desktop.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      });
+    }, picture);
+    const input = page.getByRole("textbox", { name: "Task input" });
+    await input.fill("Pause at the fixture response");
+    await page.getByRole("button", { name: "Add files or images" }).click();
+    const preview = page.getByRole("img", { name: "test image.png" });
+    await expect(preview).toBeVisible();
+    await input.press("Enter");
     await expect.poll(() => requests).toBe(3);
+    assert.ok(providerInputs[2].includes("image/png"));
+    await expect(input).toHaveValue("");
+    await expect(input).toBeEditable();
+    await expect(preview).toHaveCount(0);
     await page.evaluate(() =>
       window.electronApi.send("Recall before delivery", "followUp"),
     );
@@ -445,7 +465,6 @@ async function run(): Promise<void> {
     await expect(monitor.locator("body")).not.toContainText(pathPrompt);
     await monitor.screenshot({ path: "test-results/electron-monitor.png" });
     releaseThirdResponse(undefined);
-    await foreground;
     await expect.poll(() => requests).toBe(5);
     assert.equal(
       requests,

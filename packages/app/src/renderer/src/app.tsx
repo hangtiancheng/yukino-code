@@ -505,17 +505,24 @@ function App(): React.JSX.Element {
     [],
   );
 
+  const sendPrompt = useCallback(
+    (text: string) => {
+      void chat.send(text);
+    },
+    [chat.send],
+  );
+
   const mcpHost = useMemo<NonNullable<React.ContextType<typeof McpAppContext>>>(
     () => ({
       request: (appId, operation) =>
         window.electronApi.requestMcpApp(appId, operation),
       sendMessage: (text) => {
-        chat.send(text);
+        sendPrompt(text);
         return true;
       },
       theme: chat.isDark ? "dark" : "light",
     }),
-    [chat.send, chat.isDark],
+    [sendPrompt, chat.isDark],
   );
 
   return (
@@ -795,7 +802,7 @@ function App(): React.JSX.Element {
                 onRefresh={() => {
                   void runtime.refetch();
                 }}
-                onPrompt={chat.send}
+                onPrompt={sendPrompt}
               />
             </Suspense>
           ) : null}
@@ -806,7 +813,7 @@ function App(): React.JSX.Element {
                 onOpenChange={setCommandsOpen}
                 busy={busy}
                 connected={connected}
-                onCommand={chat.send}
+                onCommand={sendPrompt}
                 onDraft={draft}
                 actionAvailability={actionAvailability}
                 onAction={runApplicationAction}

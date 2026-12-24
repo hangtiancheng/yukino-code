@@ -49,7 +49,7 @@ export function Composer({
     setRevision(s.prefill.revision);
     setText(s.prefill.content);
   }
-  const { images, setImages, attach, notice, setNotice, remaining } =
+  const { images, setImages, attach, notice, setNotice, remaining, expired } =
     useImageAttachments(chat, send);
   const previous = useRef<{
     content: string;
@@ -155,7 +155,11 @@ export function Composer({
         </ScrollView>
       )}
       <View className={`${panel} px-1 pt-1`}>
-        <ImageAttachments images={images} setImages={setImages} />
+        <ImageAttachments
+          expired={expired}
+          images={images}
+          setImages={setImages}
+        />
         <TextInput
           ref={input}
           accessibilityLabel={t("composer.message")}

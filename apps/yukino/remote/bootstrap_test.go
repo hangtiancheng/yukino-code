@@ -221,18 +221,27 @@ func TestBackgroundForegroundShellsNoOpWithoutRegistry(t *testing.T) {
 	s.backgroundForegroundShells()
 }
 
+func BenchmarkImageUploadID(b *testing.B) {
+	data := make([]byte, 1<<20)
+	b.SetBytes(int64(len(data)))
+	b.ReportAllocs()
+	for b.Loop() {
+		imageUploadID("image", data)
+	}
+}
+
 func TestHandleImageUpload(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := newBootstrapServer(t)
 	s.sessionID = "sess-upload"
 	serverConn, client := dialPair(t, s)
 
-	png := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01}
-	s.handleImageUpload(serverConn, imageUploadData{
+	upload := imageUploadData{
 		ClientID:   "c1",
 		Name:       "my picture.png",
-		DataBase64: base64.StdEncoding.EncodeToString(png),
-	})
+		DataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+	}
+	s.handleImageUpload(serverConn, upload)
 
 	_ = client.SetReadDeadline(time.Now().Add(2 * time.Second))
 	var saved struct {
@@ -248,11 +257,34 @@ func TestHandleImageUpload(t *testing.T) {
 	if saved.Type != "image_saved" || saved.Data.ClientID != "c1" {
 		t.Fatalf("saved = %#v", saved)
 	}
-	if !strings.HasSuffix(saved.Data.Path, ".png") || !strings.Contains(saved.Data.Path, "upload-") || !strings.Contains(saved.Data.Path, "my_picture") {
-		t.Fatalf("path = %q, want sanitized upload-...-my_picture.png", saved.Data.Path)
+	if filepath.Base(saved.Data.Path) != "upload-fd0c09ca-f73b-82b2-9772-ce05a7aab43c-my_picture.png" {
+		t.Fatalf("unexpected upload path: %q", saved.Data.Path)
 	}
-	if _, err := os.Stat(saved.Data.Path); err != nil {
-		t.Fatalf("saved file missing: %v", err)
+	path := saved.Data.Path
+	original, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.handleImageUpload(serverConn, upload)
+	if err := client.ReadJSON(&saved); err != nil || saved.Type != "image_saved" || saved.Data.Path != path {
+		t.Fatalf("replayed upload = %#v, err = %v", saved, err)
+	}
+	if replayed, err := os.Stat(path); err != nil || !os.SameFile(original, replayed) {
+		t.Fatalf("replay replaced the original: %v", err)
+	}
+	changed := upload
+	originalBytes, err := base64.StdEncoding.DecodeString(upload.DataBase64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed.DataBase64 = base64.StdEncoding.EncodeToString(append(originalBytes, 1))
+	s.handleImageUpload(serverConn, changed)
+	if err := client.ReadJSON(&saved); err != nil || saved.Type != "image_saved" || saved.Data.Path == path {
+		t.Fatalf("different content reused the original: %#v, err = %v", saved, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || base64.StdEncoding.EncodeToString(data) != upload.DataBase64 {
+		t.Fatalf("original bytes changed: %v", err)
 	}
 
 	// Unrecognized bytes are rejected.

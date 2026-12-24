@@ -1,5 +1,5 @@
 {
-  "source_sha256": "8d9099825726c216351df85edcd0415a200599cf1c4aed151197d7868a4a559f",
+  "source_sha256": "732f5df491221728cfb0bc3498ad6e7581f704e25e71625599a45e71069df79a",
   "scenarios": [
     {
       "name": "provider-unknown",
@@ -76,6 +76,37 @@
           "data": {
             "clientId": "image",
             "message": "Uploaded file is not a recognized image (png, jpeg, gif, webp)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "image-truncated",
+      "messages": [
+        {
+          "type": "image_error",
+          "data": {
+            "clientId": "image",
+            "message": "Uploaded file is not a recognized image (png, jpeg, gif, webp)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "image-replay",
+      "messages": [
+        {
+          "type": "image_saved",
+          "data": {
+            "clientId": "image",
+            "path": "upload-6240e08e-3f01-8ef4-9d29-eb63bcce17da-sample_image.png"
+          }
+        },
+        {
+          "type": "image_saved",
+          "data": {
+            "clientId": "image",
+            "path": "upload-6240e08e-3f01-8ef4-9d29-eb63bcce17da-sample_image.png"
           }
         }
       ]

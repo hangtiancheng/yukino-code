@@ -282,9 +282,9 @@ async function bootstrap(
         emit({ type: "history", data: { sessionId: "new", messages: [] } });
         return { sessionId: "new" };
       },
-      send: async (text) => {
+      send: async (text, _delivery, id = crypto.randomUUID()) => {
         window.__sent = text;
-        emit({ type: "user_input", data: { id: crypto.randomUUID(), text } });
+        emit({ type: "user_input", data: { id, text } });
       },
       abort: async () => {
         emit({ type: "run_state", data: { streaming: false } });
@@ -1310,6 +1310,47 @@ test("checkpoint restoration requires a scope and explicit confirmation", async 
   await expect
     .poll(() => page.evaluate(() => window.__rewind))
     .toEqual({ id: "snapshot", mode: "code_and_conversation" });
+});
+
+test("rejected sends keep the draft and an accepted image unlocks the next draft before the turn ends", async ({
+  page,
+}) => {
+  await bootstrap(page);
+  const input = page.getByRole("textbox", { name: "Task input" });
+  await input.fill("Read my picture");
+  await page
+    .getByRole("button", { name: "Add files or images", exact: true })
+    .click();
+  const preview = page.getByRole("img", { name: "image.png" });
+  await expect(preview).toBeVisible();
+  await page.evaluate(() => {
+    window.electronApi.send = async () => {
+      throw new Error("Session unavailable");
+    };
+  });
+  await input.press("Enter");
+  await expect(page.getByText("Session unavailable")).toBeVisible();
+  await expect(input).toHaveValue("Read my picture");
+  await expect(preview).toBeVisible();
+  await page.evaluate(() => {
+    window.electronApi.send = async (text, _delivery, id) => {
+      if (!id) {
+        throw new Error("Missing input ID");
+      }
+      window.__sent = text;
+      window.__emit({ type: "user_input", data: { id, text } });
+      window.__emit({ type: "run_state", data: { streaming: true } });
+      await new Promise<void>(() => {});
+    };
+  });
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  await expect(preview).toHaveCount(0);
+  expect(await page.evaluate(() => window.__sent)).toBe(
+    'Read my picture\n@"/project/image.png"',
+  );
+  await input.fill("Next question");
+  await expect(input).toHaveValue("Next question");
 });
 
 test("empty conversations have no templates and attachments preserve intent", async ({

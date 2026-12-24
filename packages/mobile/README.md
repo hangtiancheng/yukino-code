@@ -31,7 +31,7 @@ Anyone with the invitation can control the workspace. Each server restart create
 
 ## Files and code
 
-Tap the image button to attach photos. Thumbnails appear above your draft. Tap the cross to remove an image or the retry icon if an upload fails. You can send images on their own once all uploads finish.
+Tap the image button to attach photos. Thumbnails appear above your draft. Pending uploads resume automatically when the workspace reconnects. An expired invitation stops uploads and requires a new link. Tap the cross to remove an image or the retry icon if an upload fails. You can send images on their own once all uploads finish.
 
 Tap the folder icon in the composer. Browse folders, filter by name or use the new file button to start an empty draft. Tap a file to preview it. Use the pencil to edit, the eye to preview changes, **Save** to write to the workspace and **@** to mention the saved file in chat. The copy button copies a whole code block. The editor, file previews, fenced Markdown code and tool diffs share the same syntax highlighting.
 

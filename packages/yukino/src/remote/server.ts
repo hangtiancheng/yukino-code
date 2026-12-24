@@ -1,7 +1,7 @@
 // Remote server: Express HTTP + WebSocket bridge for browser-based access.
 // Serves the React browser bundle (browser/dist/) and bridges Agent events to WS.
 
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -153,7 +153,11 @@ import {
 } from "@/session/resume.js";
 import { runFork as runSkillFork } from "@/skills/executor.js";
 import type { SkillForkHost } from "@/skills/types.js";
-import { mkdirPrivateSync, writePrivateFile } from "@/storage/private.js";
+import {
+  mkdirPrivateSync,
+  protectPrivateFileSync,
+  writePrivateFileAtomically,
+} from "@/storage/private.js";
 import { PLAN_AGENT_NAME } from "@/subagent/constants.js";
 import { spawnSubagent } from "@/subagent/spawn.js";
 import { subscribeLeaderTasks } from "@/teams/task-tools.js";
@@ -224,6 +228,24 @@ interface RemoteServerOptions {
   /** Agent constructor used for eager and lazy initialization. */
   agentFactory?: typeof createAgentRuntime;
   invocationOptions?: InvocationOptions;
+}
+
+// A deterministic UUIDv8 keeps the upload filename stable if the acknowledgement is lost.
+function imageUploadId(clientId: string, bytes: Uint8Array): string {
+  const hash = createHash("sha256")
+    .update(clientId)
+    .update("\0")
+    .update(bytes)
+    .digest();
+  hash[6] = (hash[6] & 0x0f) | 0x80;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  return [
+    hash.toString("hex", 0, 4),
+    hash.toString("hex", 4, 6),
+    hash.toString("hex", 6, 8),
+    hash.toString("hex", 8, 10),
+    hash.toString("hex", 10, 16),
+  ].join("-");
 }
 
 export class RemoteServer {
@@ -2738,7 +2760,14 @@ export class RemoteServer {
         );
       }
       const mediaType = await sniffMediaType(bytes);
-      if (!mediaType) {
+      // PNG uploads need the signature and a complete 13-byte IHDR chunk.
+      if (
+        !mediaType ||
+        (mediaType === "image/png" &&
+          (bytes.length < 33 ||
+            bytes.toString("hex", 0, 16) !==
+              "89504e470d0a1a0a0000000d49484452"))
+      ) {
         throw new Error(
           "Uploaded file is not a recognized image (png, jpeg, gif, webp).",
         );
@@ -2757,11 +2786,13 @@ export class RemoteServer {
         .replace(/[^a-zA-Z0-9._-]/gu, "_")
         .replace(/\.[^.]*$/u, "")
         .slice(0, 80);
-      const path = join(
-        dir,
-        `upload-${randomUUID()}-${safeName || "image"}${ext}`,
-      );
-      await writePrivateFile(path, bytes);
+      const id = imageUploadId(upload.clientId, bytes);
+      const path = join(dir, `upload-${id}-${safeName || "image"}${ext}`);
+      if (existsSync(path)) {
+        protectPrivateFileSync(path);
+      } else {
+        await writePrivateFileAtomically(path, bytes);
+      }
       reply({
         type: "image_saved",
         data: { clientId: upload.clientId, path },

@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  statSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
@@ -1607,40 +1607,39 @@ describe("remote terminal-UI parity", () => {
       "base64",
     );
     try {
-      await invokePrivateAsync(server, "handleImageUpload", [
-        {
-          clientId: "c1",
-          name: "shot.png",
-          dataBase64: png.toString("base64"),
-        },
-        reply,
-      ]);
-      const saved = replies.find((message) => message.type === "image_saved");
-      const path = PathData.parse(saved?.data).path;
-      expect(existsSync(path)).toBe(true);
+      const upload = {
+        clientId: "c1",
+        name: "my picture.png",
+        dataBase64: png.toString("base64"),
+      };
+      const save = async (data: typeof upload) => {
+        const result: Broadcast[] = [];
+        await invokePrivateAsync(server, "handleImageUpload", [
+          data,
+          (message: Broadcast) => result.push(message),
+        ]);
+        expect(result).toHaveLength(1);
+        expect(result[0].type).toBe("image_saved");
+        return PathData.parse(result[0].data).path;
+      };
+      const [path, replay] = await Promise.all([save(upload), save(upload)]);
+      expect(basename(path)).toBe(
+        "upload-fd0c09ca-f73b-82b2-9772-ce05a7aab43c-my_picture.png",
+      );
+      expect(replay).toBe(path);
+      const original = statSync(path);
+      expect(await save(upload)).toBe(path);
+      expect(statSync(path).ino).toBe(original.ino);
+      expect(
+        await save({
+          ...upload,
+          dataBase64: Buffer.concat([png, Buffer.from([1])]).toString("base64"),
+        }),
+      ).not.toBe(path);
       expect(readFileSync(path).equals(png)).toBe(true);
 
-      const fixedTime = vi.spyOn(Date, "now").mockReturnValue(Date.now());
-      try {
-        await Promise.all(
-          ["same1", "same2"].map((clientId) =>
-            invokePrivateAsync(server, "handleImageUpload", [
-              {
-                clientId,
-                name: "same.png",
-                dataBase64: png.toString("base64"),
-              },
-              reply,
-            ]),
-          ),
-        );
-        const paths = replies
-          .filter((message) => message.type === "image_saved")
-          .map((message) => PathData.parse(message.data).path);
-        expect(new Set(paths).size).toBe(3);
-      } finally {
-        fixedTime.mockRestore();
-      }
+      const other = await save({ ...upload, clientId: "another-draft" });
+      expect(other).not.toBe(path);
 
       await invokePrivateAsync(server, "handleImageUpload", [
         { clientId: "c2", name: "bad.png", dataBase64: "aGVsbG8=" },

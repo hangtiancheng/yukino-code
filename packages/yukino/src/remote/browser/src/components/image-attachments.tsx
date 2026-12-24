@@ -13,9 +13,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "#/components/ui/dialog.js";
-import type { ImageResultPayload } from "#/types.js";
+import type { DraftImage } from "#/hooks/use-image-uploads.js";
 
-export interface Attachment extends ImageResultPayload {
+export interface Attachment extends DraftImage {
   file: File;
 }
 

@@ -812,7 +812,7 @@ yukino --remote 0                # OS-assigned ephemeral port; the actual URL is
 
 Open the complete URL printed at startup, including its `#token=…` fragment. The browser uses that token to authenticate the WebSocket connection. The server checks the browser origin against the request host. Keep the URL private. Port `0` selects an available port on the loopback interface.
 
-Review project trust in a separate dialog. Your choice stays out of the conversation. In the browser, choose, paste or drop images into the composer. Select a thumbnail to preview it or remove it before sending. Images upload to the Remote host when attached. Removing a thumbnail excludes the image from the message.
+Review project trust in a separate dialog. Your choice stays out of the conversation. In the browser, choose, paste or drop images into the composer. Select a thumbnail to preview it or remove it before sending. Images upload to the Remote host when attached. Browser and mobile drafts resume pending uploads after a reconnect. If a reply is lost, resending the same upload reuses its saved file in that session. Retry a failed image or remove its thumbnail to exclude it from the message.
 
 In a supported browser, open Remote over HTTPS or on loopback and choose **Install** or **Add to Home Screen**. If Yukino Remote asks for an invitation, paste the full URL for the same origin and select **Connect**. The token stays in session storage. The app can reopen offline after the first visit, but chatting and reviewing tool requests require a live connection.
 
