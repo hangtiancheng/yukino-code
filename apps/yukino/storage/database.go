@@ -19,6 +19,8 @@ import (
 const DatabaseName = "yukino.db"
 const schemaVersion = 2
 const busyTimeout = 5 * time.Second
+const walRetryInterval = 25 * time.Millisecond
+const sqliteBusy = 5
 
 //go:embed schema.sql
 var schema string
@@ -149,24 +151,44 @@ func openDatabase(create bool) (*sql.DB, error) {
 }
 
 func initialize(pool *sql.DB) error {
-	var mode string
-	// The WAL switch takes an exclusive lock without invoking the busy handler; retry until concurrent first use settles.
-	deadline := time.Now().Add(busyTimeout)
-	for {
-		err := pool.QueryRow("PRAGMA journal_mode=WAL").Scan(&mode)
-		if err == nil {
-			break
-		}
-		var sqliteErr *sqlite.Error
-		if !errors.As(err, &sqliteErr) || sqliteErr.Code()&0xff != 5 || time.Now().After(deadline) {
-			return err
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-	if mode != "wal" {
-		return errors.New("SQLite WAL unavailable")
+	if err := switchToWAL(pool); err != nil {
+		return err
 	}
 	return initializeSchema(pool)
+}
+
+func switchToWAL(pool *sql.DB) error {
+	deadline := time.Now().Add(busyTimeout)
+	ctx := context.Background()
+	conn, err := pool.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	// Some lock upgrades bypass SQLite's busy handler. Use one deadline for all locks.
+	if _, err := conn.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+		return err
+	}
+	for {
+		var mode string
+		err := conn.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&mode)
+		if err == nil {
+			if mode != "wal" {
+				return errors.New("SQLite WAL unavailable")
+			}
+			_, err = conn.ExecContext(ctx, fmt.Sprintf("PRAGMA busy_timeout=%d", busyTimeout.Milliseconds()))
+			return err
+		}
+		var sqliteErr *sqlite.Error
+		if !errors.As(err, &sqliteErr) || sqliteErr.Code()&0xff != sqliteBusy {
+			return err
+		}
+		time.Sleep(min(walRetryInterval, time.Until(deadline)))
+		if !time.Now().Before(deadline) {
+			return err
+		}
+	}
 }
 
 func initializeSchema(pool *sql.DB) error {

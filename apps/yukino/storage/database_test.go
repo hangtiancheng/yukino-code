@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"modernc.org/sqlite"
 )
 
 func isolatedDB(t *testing.T) {
@@ -24,50 +26,94 @@ func isolatedDB(t *testing.T) {
 	})
 }
 
-func TestWALSwitchRetriesWhileReaderHoldsLock(t *testing.T) {
+func holdWALWriter(t *testing.T, delay time.Duration) *sql.DB {
+	t.Helper()
 	isolatedDB(t)
 	path := YukinoPath(DatabaseName)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := sql.Open("sqlite", "file:"+path+"?mode=rwc")
+	holder, err := sql.Open("sqlite", "file:"+path+"?mode=rwc&_txlock=immediate")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
-	if _, err := raw.Exec("CREATE TABLE probe(x INTEGER)"); err != nil {
+	t.Cleanup(func() { holder.Close() })
+	if _, err := holder.Exec("CREATE TABLE probe(x INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	holder, err := sql.Open("sqlite", "file:"+path+"?mode=rw")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer holder.Close()
 	tx, err := holder.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var count int
-	if err := tx.QueryRow("SELECT count(*) FROM probe").Scan(&count); err != nil {
-		t.Fatal(err)
-	}
 	done := make(chan error, 1)
 	go func() {
-		pool, err := openDatabase(true)
-		if err == nil && pool == nil {
-			err = errors.New("no pool")
-		}
-		done <- err
+		time.Sleep(delay)
+		done <- tx.Rollback()
 	}()
-	time.Sleep(150 * time.Millisecond)
-	if err := tx.Rollback(); err != nil {
+	t.Cleanup(func() {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	return holder
+}
+
+func checkWALConnection(t *testing.T) {
+	t.Helper()
+	pool, err := openDatabase(true)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; err != nil {
+	var mode string
+	if err := pool.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal_mode = %q, err = %v", mode, err)
+	}
+	var timeout int64
+	if err := pool.QueryRow("PRAGMA busy_timeout").Scan(&timeout); err != nil || timeout != busyTimeout.Milliseconds() {
+		t.Fatalf("busy_timeout = %d, err = %v", timeout, err)
+	}
+}
+
+func TestWALSwitchRetriesWhileWriterHoldsLock(t *testing.T) {
+	holdWALWriter(t, 150*time.Millisecond)
+	checkWALConnection(t)
+}
+
+func TestWALSwitchSharesTimeoutAcrossWriterAndReader(t *testing.T) {
+	holder := holdWALWriter(t, busyTimeout/4)
+	reader, err := holder.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
 		t.Fatal(err)
+	}
+	t.Cleanup(func() { reader.Rollback() })
+	if _, err := reader.Exec("SELECT * FROM probe"); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	_, err = openDatabase(true)
+	elapsed := time.Since(start)
+	var sqliteErr *sqlite.Error
+	if !errors.As(err, &sqliteErr) || sqliteErr.Code()&0xff != sqliteBusy {
+		t.Fatalf("expected SQLITE_BUSY, got %v", err)
+	}
+	if elapsed < busyTimeout || elapsed > busyTimeout+time.Second {
+		t.Fatalf("WAL switch took %v, expected %v", elapsed, busyTimeout)
+	}
+	if err := reader.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	checkWALConnection(t)
+}
+
+func TestWALSwitchRejectsUnchangedJournalMode(t *testing.T) {
+	pool, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := switchToWAL(pool); err == nil || err.Error() != "SQLite WAL unavailable" {
+		t.Fatalf("expected WAL to be unavailable, got %v", err)
 	}
 }
 

@@ -8,6 +8,7 @@ import type * as DrizzleSQLite from "drizzle-orm/node-sqlite";
 import {
   PRIVATE_FILE_MODE,
   PRIVATE_DIR_MODE,
+  SQLITE_BUSY,
   SQLITE_BUSY_TIMEOUT_MS,
   SQLITE_DATABASE_REPLACED_ERROR,
   SQLITE_HEADER_SIZE,
@@ -16,6 +17,8 @@ import {
   SQLITE_SIDECAR_SUFFIXES,
   SQLITE_UNSUPPORTED_SCHEMA_ERROR,
   SQLITE_UNSAFE_FILE_ERROR,
+  SQLITE_WAL_RETRY_INTERVAL_MS,
+  SQLITE_WAL_UNAVAILABLE_ERROR,
   YUKINO_DATABASE_NAME,
 } from "@/storage/constants.js";
 import { yukinoPath } from "@/storage/index.js";
@@ -92,29 +95,44 @@ function openDatabase(
   }
 }
 
-// The WAL switch takes an exclusive lock without invoking the busy handler; retry until concurrent first use settles.
 function switchToWal(client: ReturnType<typeof openDatabase>["client"]): void {
-  const deadline = Date.now() + SQLITE_BUSY_TIMEOUT_MS;
+  // Some lock upgrades bypass SQLite's busy handler. Use one deadline for all locks.
+  const deadline = performance.now() + SQLITE_BUSY_TIMEOUT_MS;
+  client.exec("PRAGMA busy_timeout = 0");
+  let sleeper: Int32Array | undefined;
   for (;;) {
     try {
-      client.exec("PRAGMA journal_mode = WAL");
-      return;
+      const mode = client
+        .prepare("PRAGMA journal_mode = WAL")
+        .get()?.journal_mode;
+      if (mode !== "wal") {
+        throw new Error(SQLITE_WAL_UNAVAILABLE_ERROR);
+      }
+      break;
     } catch (error) {
-      const code =
-        error instanceof Error &&
-        "errcode" in error &&
-        typeof error.errcode === "number"
-          ? error.errcode
-          : 0;
-      if ((code & 0xff) !== 5 || Date.now() >= deadline) {
+      if (
+        !(error instanceof Error) ||
+        !("errcode" in error) ||
+        typeof error.errcode !== "number" ||
+        (error.errcode & 0xff) !== SQLITE_BUSY
+      ) {
+        throw error;
+      }
+      sleeper ??= new Int32Array(
+        new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT),
+      );
+      Atomics.wait(
+        sleeper,
+        0,
+        0,
+        Math.min(SQLITE_WAL_RETRY_INTERVAL_MS, deadline - performance.now()),
+      );
+      if (performance.now() >= deadline) {
         throw error;
       }
     }
-    if (client.prepare("PRAGMA journal_mode").get()?.journal_mode === "wal") {
-      return;
-    }
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
   }
+  client.exec(`PRAGMA busy_timeout = ${String(SQLITE_BUSY_TIMEOUT_MS)}`);
 }
 
 function runOperation<T>(
@@ -239,9 +257,7 @@ export function withYukinoDatabase<T>(
       throw new Error(SQLITE_DATABASE_REPLACED_ERROR);
     }
     const { client, database } = connection;
-    if (client.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal") {
-      switchToWal(client);
-    }
+    switchToWal(client);
     client.exec("PRAGMA synchronous = FULL");
     runOperation(database, initializeSchema);
     active = { ...connection, path, stat: opened };

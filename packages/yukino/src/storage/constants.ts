@@ -11,6 +11,9 @@ export const PRIVATE_FILE_MODE = 0o600;
 export const PRIVATE_STATE_NOT_FILE_ERROR =
   "Private state must be a regular file with a single link";
 export const SQLITE_BUSY_TIMEOUT_MS = 5_000;
+export const SQLITE_BUSY = 5;
+export const SQLITE_WAL_RETRY_INTERVAL_MS = 25;
+export const SQLITE_WAL_UNAVAILABLE_ERROR = "SQLite WAL unavailable";
 export const SQLITE_HEADER_SIZE = 100n;
 export const SQLITE_PAGE_SIZE = 16;
 export const SQLITE_SCHEMA_VERSION = 2;
