@@ -26,7 +26,7 @@ mcp_servers:
 
 Run `/mcp reload` in Yukino after saving. The client starts the server over stdio. For a checkout, build the package and use `command: node` with `args: ["/absolute/path/to/packages/mcp/dist/main.js"]` to launch the built entry directly.
 
-The server loads environment variables and reads `.env` from its working directory. Use a trusted directory and grant only the credentials needed for your tools. GitHub and database tools can make changes with those credentials. For document search, configure [the embedding provider](#configuration) before starting the server.
+The server reads environment variables and an optional `.env` in its working directory. Use `yukino-mcp --config /path/to/server.env` to select a dotenv file. A file selected by `--config` or `DOTENV_CONFIG_PATH` is required, even when the path is `.env`. Existing environment variables take precedence. Use a trusted directory and grant only the credentials needed for your tools. GitHub and database tools can make changes with those credentials. For document search, configure [the embedding provider](#configuration) before starting the server.
 
 For project-specific setup, see [project MCP configuration](../yukino/README.md#project-level-mcp-servers-mcpjson). A broken project file does not prevent Yukino from starting. Check the agent logs for skipped declarations. The [Go server](../../apps/mcp/README.md) exposes the same catalog. Follow the [contribution guide](../../CONTRIBUTING.md) when changing tools.
 

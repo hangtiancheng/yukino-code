@@ -444,7 +444,7 @@ func (s *Server) isStreaming() bool {
 func (s *Server) mcpAppHandle() mcpAppHandle {
 	s.snapshotMu.RLock()
 	defer s.snapshotMu.RUnlock()
-	handle := mcpAppHandle{SessionID: s.sessionID, Cwd: mustGetwd(), MCPManager: s.mcpMgr}
+	handle := mcpAppHandle{SessionID: s.sessionID, Cwd: mustGetwd(), MCPManager: s.mcpMgr, Registry: s.registry}
 	if s.ag != nil {
 		handle.Checker = s.ag.Checker
 		handle.Hooks = s.ag.Hooks

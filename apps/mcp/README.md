@@ -18,4 +18,6 @@ go test -race ./apps/mcp/...
 go vet ./apps/mcp/...
 ```
 
+Without `--config`, the server looks for `.config.jsonc` in the working directory and uses defaults if that file is absent. An explicit `--config` requires a readable JSON or JSONC file, even when the path is `.config.jsonc`. Invalid configuration stops startup.
+
 Run these commands from the repository root. The server's JSONC file configures backends. The agent's [`.mcp.json`](../yukino/README.md#project-level-mcp-servers-mcpjson) declares how to connect to the server. See [Contributing](../../CONTRIBUTING.md) for cross-runtime checks.

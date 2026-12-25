@@ -196,7 +196,7 @@ func (t *McpCallTool) ResolveTarget(args map[string]any) MCPTool {
 		full = MCPToolPrefix + utils.MCPNameSegment(server) + MCPNameSep + utils.MCPNameSegment(name)
 	}
 	target, ok := t.Registry.Get(full).(MCPTool)
-	if !ok || !IsDeferred(target) || utils.MCPNameSegment(target.MCPServerName()) != utils.MCPNameSegment(server) {
+	if !ok || !IsDeferred(target) || (server != target.MCPServerName() && server != utils.MCPNameSegment(target.MCPServerName())) {
 		return nil
 	}
 	return target

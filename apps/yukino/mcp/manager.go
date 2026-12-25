@@ -89,7 +89,7 @@ func (m *Manager) SetOAuthTokenDirectory(directory string) {
 func (m *Manager) ConnectAll(ctx context.Context, configs []config.MCPServerConfig) ConnectResult {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
-	return m.connectAllNow(ctx, configs)
+	return m.connectAllNow(ctx, configs, false)
 }
 
 // ReconnectAll drops every live connection, then brings up the given config
@@ -97,14 +97,7 @@ func (m *Manager) ConnectAll(ctx context.Context, configs []config.MCPServerConf
 func (m *Manager) ReconnectAll(ctx context.Context, configs []config.MCPServerConfig) ConnectResult {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
-	m.mu.Lock()
-	m.oauth = map[string]oauthEntry{}
-	m.invalidateLocked()
-	clear(m.configs)
-	clear(m.diagnostics)
-	m.mu.Unlock()
-	m.disconnectAllNow()
-	return m.connectAllNow(ctx, configs)
+	return m.connectAllNow(ctx, configs, true)
 }
 
 type connectionResult struct {
@@ -114,32 +107,41 @@ type connectionResult struct {
 	err    error
 }
 
-func (m *Manager) connectAllNow(ctx context.Context, configs []config.MCPServerConfig) ConnectResult {
+func (m *Manager) connectAllNow(ctx context.Context, configs []config.MCPServerConfig, replace bool) ConnectResult {
 	result := ConnectResult{}
-
-	seen := map[string]bool{}
-	values := map[string]config.MCPServerConfig{}
+	names := make(map[string]string, len(configs))
 	for _, cfg := range configs {
-		values[cfg.Name] = cfg
-	}
-	var deduped []config.MCPServerConfig
-	for _, cfg := range configs {
-		if seen[cfg.Name] {
-			continue
+		prefix := MCPToolNamePrefix(cfg.Name)
+		if _, exists := names[prefix]; exists {
+			return ConnectResult{Errors: []ConnectError{{ServerName: cfg.Name, Error: "MCP server name/source collision"}}}
 		}
-		seen[cfg.Name] = true
-		deduped = append(deduped, values[cfg.Name])
+		names[prefix] = cfg.Name
+	}
+	if replace {
+		m.mu.Lock()
+		m.oauth = map[string]oauthEntry{}
+		m.invalidateLocked()
+		clear(m.configs)
+		clear(m.diagnostics)
+		m.mu.Unlock()
+		m.disconnectAllNow()
 	}
 
 	m.mu.Lock()
+	for name := range m.configs {
+		if incoming, ok := names[MCPToolNamePrefix(name)]; ok && incoming != name {
+			m.mu.Unlock()
+			return ConnectResult{Errors: []ConnectError{{ServerName: incoming, Error: "MCP server name/source collision"}}}
+		}
+	}
 	m.invalidateLocked()
-	for _, cfg := range deduped {
+	for _, cfg := range configs {
 		m.configs[cfg.Name] = cfg
 	}
 	m.mu.Unlock()
 
 	var pending []config.MCPServerConfig
-	for _, cfg := range deduped {
+	for _, cfg := range configs {
 		if cfg.Enabled != nil && !*cfg.Enabled {
 			continue
 		}

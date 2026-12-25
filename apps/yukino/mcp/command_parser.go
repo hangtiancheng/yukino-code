@@ -119,7 +119,7 @@ func ParseCommand(input string) Command {
 }
 
 func validResourceURI(raw string) bool {
-	if len(raw) > 8192 || strings.ContainsAny(raw, "{}") || strings.IndexFunc(raw, unicode.IsSpace) >= 0 {
+	if len(raw) > maxResourceURILength || strings.ContainsAny(raw, "{}") || strings.IndexFunc(raw, unicode.IsSpace) >= 0 {
 		return false
 	}
 	u, err := url.Parse(raw)

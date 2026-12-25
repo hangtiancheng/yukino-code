@@ -146,7 +146,7 @@
       },
       "mcp": {
         "title": "MCP tools and resources",
-        "description": "Connect stdio or Streamable HTTP servers, authorize OAuth, browse resources, and control which tools are direct, deferred, script-only, or hidden. Remote mode renders MCP Apps. A malformed .mcp.json leaves the agent usable. Valid servers can still load when a sibling entry fails validation."
+        "description": "Connect stdio or Streamable HTTP servers, authorize OAuth, browse resources, and control which tools are direct, deferred, script-only, or hidden. Remote mode renders MCP Apps and checks resource reads separately from tool calls. A malformed .mcp.json leaves the agent usable. Valid servers can still load when a sibling entry fails validation."
       },
       "planMode": {
         "title": "Plan before it writes",

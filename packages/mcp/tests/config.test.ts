@@ -1,9 +1,47 @@
+import { writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { loadConfig } from "@/shared/config.js";
+import { makeTempDir } from "./helpers.js";
+
+import { loadConfig, loadStartupOptions } from "@/shared/config.js";
+
+describe("MCP startup configuration", () => {
+  it("only tolerates a missing file during implicit discovery", () => {
+    const cwd = makeTempDir();
+    expect(loadStartupOptions([], {}, cwd)).toEqual({ http: false });
+    for (const args of [
+      ["--config", "absent.env"],
+      ["--config=.env"],
+      ["--config="],
+      ["--config"],
+    ]) {
+      expect(() => loadStartupOptions(args, {}, cwd)).toThrow();
+    }
+    expect(() =>
+      loadStartupOptions([], { DOTENV_CONFIG_PATH: ".env" }, cwd),
+    ).toThrow();
+  });
+
+  it("loads the selected backend before startup and rejects a file in the wrong format", () => {
+    const cwd = makeTempDir();
+    writeFileSync(
+      path.join(cwd, "server.env"),
+      "REDIS_URL=redis://fixture:6380",
+    );
+    const env = {};
+    expect(
+      loadStartupOptions(["--config", "server.env", "--http"], env, cwd),
+    ).toEqual({ http: true });
+    expect(loadConfig(env).redis.url).toBe("redis://fixture:6380");
+    writeFileSync(path.join(cwd, "bad.env"), "{invalid}");
+    expect(() => loadStartupOptions(["--config", "bad.env"], {}, cwd)).toThrow(
+      "dotenv",
+    );
+  });
+});
 
 describe("loadConfig", () => {
   it("applies defaults when env is empty", () => {

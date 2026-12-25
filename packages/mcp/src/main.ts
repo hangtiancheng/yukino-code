@@ -1,10 +1,9 @@
 import "./shared/quiet-sqlite-warning.js";
-import "dotenv/config";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 import { startHttpServer } from "./http.js";
 import { createServer } from "./server.js";
-import { loadConfig } from "./shared/config.js";
+import { loadConfig, loadStartupOptions } from "./shared/config.js";
 import { logger } from "./shared/logger.js";
 import { modules } from "./tools/index.js";
 
@@ -46,10 +45,9 @@ function registerSignalHandlers(closeTransport: () => Promise<void>): void {
 }
 
 async function main(): Promise<void> {
-  const useHttp =
-    process.argv.includes("--http") || process.env["MCP_TRANSPORT"] === "http";
+  const { http } = loadStartupOptions(process.argv.slice(2));
 
-  if (useHttp) {
+  if (http) {
     const { host, port } = loadConfig();
     const httpServer = await startHttpServer(host, port);
     registerSignalHandlers(() => httpServer.close());

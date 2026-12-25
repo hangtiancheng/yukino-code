@@ -16,7 +16,7 @@ import { isRecord } from "@/utils/record.js";
 const log = createChildLogger({ module: "mcp" });
 
 export function sanitizeSegment(s: string): string {
-  return s.replace(/[^a-zA-Z0-9_]/g, "_");
+  return s.replace(/[^a-zA-Z0-9_]/gu, "_");
 }
 
 /**

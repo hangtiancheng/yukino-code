@@ -213,6 +213,9 @@ func TestMcpCallResolvesSanitizedServerName(t *testing.T) {
 	reg.Register(tool)
 	d := &McpCallTool{Registry: reg}
 	reg.Register(d)
+	if d.ResolveTarget(map[string]any{"server": "my.server", "tool": tool.name}) != nil {
+		t.Fatal("unregistered alias routed to another server")
+	}
 	for _, server := range []string{"my_server", "my-server"} {
 		res := d.Execute(context.Background(), map[string]any{
 			"server": server, "tool": "create_issue",

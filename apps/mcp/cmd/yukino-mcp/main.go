@@ -35,7 +35,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := loadConfig(opts.configPath); err != nil {
+	if err := opts.loadConfig(); err != nil {
 		return err
 	}
 	cfg := config.Load()
@@ -63,16 +63,17 @@ func run() error {
 }
 
 type options struct {
-	configPath string
-	http       bool
+	configPath     string
+	configExplicit bool
+	http           bool
 }
 
-func loadConfig(path string) error {
-	if err := config.LoadFile(path); err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
+func (opts options) loadConfig() error {
+	if err := config.LoadFile(opts.configPath); err != nil {
+		if opts.configExplicit || !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		logger.Info("configuration file not found; using defaults", "path", path)
+		logger.Info("configuration file not found; using defaults", "path", opts.configPath)
 	}
 	return nil
 }
@@ -85,6 +86,11 @@ func parseOptions(args []string) (options, error) {
 	if err := flags.Parse(args); err != nil {
 		return opts, err
 	}
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "config" {
+			opts.configExplicit = true
+		}
+	})
 	if flags.NArg() != 0 {
 		return opts, errors.New("unexpected positional arguments")
 	}

@@ -533,6 +533,8 @@ Before export, Yukino removes request bodies and cookies, redacts credential fie
 
 ### Project-level MCP servers (.mcp.json)
 
+Server names must remain unique after each character outside `A-Z`, `a-z`, `0-9` and `_` becomes `_`. For example, `my-server` and `my.server` both produce `my_server`. Yukino rejects the conflicting batch before connecting.
+
 In addition to `mcp_servers` in `config.yaml`, Yukino reads a project-level `.mcp.json` from the working directory, using the following format:
 
 ```json
@@ -820,7 +822,7 @@ The browser UI supports streaming replies and thinking, tool cards with live out
 
 When resuming a saved session, Remote checks the provider endpoint and restores the model, thinking level and matching tool declarations. Explicit provider or tool options take precedence. Cross-project resume in Remote requires confirmation to copy into the current project. The original session stays in its own project.
 
-Remote mode also hosts [MCP Apps](https://modelcontextprotocol.io/extensions/apps/build). Tools that declare `_meta.ui.resourceUri`, including yukino-mcp's `create_app`, display their UI below the tool card in a sandboxed iframe. The host forwards the tool input and full result (including `structuredContent` and UI-only `_meta`), applies the resource's CSP domains, and synchronizes theme and content height. Apps can read resources and call app-visible tools on their originating MCP server; tool calls use Yukino's permissions and pre-tool hooks. Open links and text messages back to the agent are supported. Apps are restored after browser refresh while the remote session remains active; clearing the transcript removes them. Saved-session resume does not restore App views.
+Remote mode also hosts [MCP Apps](https://modelcontextprotocol.io/extensions/apps/build). Tools that declare `_meta.ui.resourceUri`, including yukino-mcp's `create_app`, display their UI below the tool card in a sandboxed iframe. The host forwards the tool input and full result (including `structuredContent` and UI-only `_meta`), applies the resource's CSP domains, and synchronizes theme and content height. Apps can load their declared `ui://` view and read ordinary resources on their originating MCP server through `McpReadResource`. A model-only tool can open a view without letting the App invoke that tool. Resource reads and app-visible tool calls use Yukino's permissions and pre-tool hooks. Open links and text messages back to the agent are supported. Apps are restored after browser refresh while the remote session remains active; clearing the transcript removes them. Saved-session resume does not restore App views.
 
 ### A2A Mode (Agent2Agent Server)
 

@@ -58,9 +58,11 @@ async function broker() {
         _meta: { ui: { visibility: ["app"] } },
       },
       {
-        name: "model_only",
+        name: app.mcpApp.toolName,
         inputSchema: { type: "object" },
-        _meta: { ui: { visibility: ["model"] } },
+        _meta: {
+          ui: { resourceUri: app.mcpApp.resourceUri, visibility: ["model"] },
+        },
       },
     ],
   });
@@ -138,42 +140,36 @@ describe("MCP Apps metadata", () => {
 });
 
 describe("remote App server access", () => {
-  it("reads resources only through the server that created the App", async () => {
-    const { host, client, handle } = await broker();
+  it("loads a model-only tool’s UI and ordinary resources on the originating server", async () => {
+    const { host, sdk, handle } = await broker();
     const read = vi
-      .spyOn(client, "readAppResource")
+      .spyOn(sdk, "readResource")
       .mockResolvedValue({ contents: [] });
-    await host.request(
-      {
-        requestId: "r1",
-        appId: app.toolId,
-        method: "read_resource",
-        params: { uri: app.mcpApp.resourceUri },
-      },
-      handle,
-      vi.fn(),
-      new AbortController().signal,
-    );
-    expect(read).toHaveBeenCalledWith(
-      app.mcpApp.resourceUri,
-      app.mcpApp.toolName,
-      expect.any(AbortSignal),
-    );
-    handle.sessionId = "other-session";
-    await expect(
+    const request = (uri: string) =>
       host.request(
         {
-          requestId: "r2",
+          requestId: "r1",
           appId: app.toolId,
           method: "read_resource",
-          params: { uri: app.mcpApp.resourceUri },
+          params: { uri },
         },
         handle,
         vi.fn(),
         new AbortController().signal,
-      ),
-    ).rejects.toThrow("no longer connected");
-    expect(read).toHaveBeenCalledTimes(1);
+      );
+    for (const uri of [app.mcpApp.resourceUri, "data://reports/latest"]) {
+      await expect(request(uri)).resolves.toEqual({ contents: [] });
+      expect(read.mock.lastCall?.[0]).toEqual({ uri });
+      expect(read.mock.lastCall?.[1]?.signal).toBeInstanceOf(AbortSignal);
+    }
+    await expect(request("ui://test/unregistered.html")).rejects.toThrow(
+      "Invalid MCP Apps resource",
+    );
+    handle.sessionId = "other-session";
+    await expect(request(app.mcpApp.resourceUri)).rejects.toThrow(
+      "no longer connected",
+    );
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it("enforces visibility and permissions on UI tool calls", async () => {
@@ -204,7 +200,7 @@ describe("remote App server access", () => {
     expect(call).toHaveBeenCalledTimes(1);
     await expect(
       host.request(
-        { ...request, params: { name: "model_only" } },
+        { ...request, params: { name: app.mcpApp.toolName } },
         handle,
         permission,
         new AbortController().signal,

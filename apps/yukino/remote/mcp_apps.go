@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -24,6 +25,7 @@ type mcpAppHandle struct {
 	SessionID  string
 	Cwd        string
 	MCPManager *mcp.Manager
+	Registry   *tools.Registry
 	Checker    *permissions.Checker
 	Hooks      *hooks.Engine
 	ToolFilter func(string) bool
@@ -115,36 +117,54 @@ func (r *remoteMcpApps) Request(ctx context.Context, request mcp.McpAppRequest, 
 	if err != nil {
 		return nil, err
 	}
-	if request.Method == "read_resource" {
-		uri, _ := request.Params["uri"].(string)
-		return entry.client.ReadResource(ctx, uri)
-	}
+	app := entry.payload.McpApp
+	resource := request.Method == "read_resource"
 	name, _ := request.Params["name"].(string)
+	uri, _ := request.Params["uri"].(string)
 	args, _ := request.Params["arguments"].(map[string]any)
-	if args == nil {
-		args = map[string]any{}
-	}
-	tool, ok := entry.client.GetTool(name)
-	if !ok {
-		return nil, errors.New(MCPAppToolUnavailable)
-	}
-	if ui, ok := tool.Meta["ui"].(map[string]any); ok {
-		if visibility, isArray := ui["visibility"].([]any); isArray {
-			visible := false
-			for _, value := range visibility {
-				if value == "app" {
-					visible = true
-					break
-				}
-			}
-			if !visible {
-				return nil, errors.New(MCPAppToolUnavailable)
-			}
+	toolName := mcp.BuildMCPToolName(app.ServerName, name)
+	category := tools.CategoryCommand
+	var reader tools.Tool
+	if resource {
+		if strings.HasPrefix(uri, mcp.MCPAppURIPrefix) && uri != app.ResourceURI {
+			return nil, errors.New("Invalid MCP Apps resource")
+		}
+		toolName = mcp.ResourceReadTool
+		category = tools.CategoryRead
+		args = map[string]any{"server": app.ServerName, "uri": uri}
+		if handle.Registry == nil {
+			return nil, errors.New(MCPAppToolUnavailable)
+		}
+		reader = handle.Registry.Get(toolName)
+		if reader == nil {
+			return nil, errors.New(MCPAppToolUnavailable)
+		}
+	} else {
+		if args == nil {
+			args = map[string]any{}
+		}
+		tool, ok := entry.client.GetTool(name)
+		if !ok {
+			return nil, errors.New(MCPAppToolUnavailable)
+		}
+		ui, _ := tool.Meta["ui"].(map[string]any)
+		if visibility, ok := ui["visibility"].([]any); ok && !slices.Contains(visibility, any("app")) {
+			return nil, errors.New(MCPAppToolUnavailable)
 		}
 	}
-	toolName := mcp.BuildMCPToolName(entry.payload.McpApp.ServerName, name)
-	if handle.ToolFilter != nil && !handle.ToolFilter(toolName) {
-		return nil, errors.New(MCPAppToolUnavailable)
+	validateAccess := func() error {
+		current, err := validate()
+		if err != nil {
+			return err
+		}
+		if current.client != entry.client || (resource && handle.Registry.Get(toolName) != reader) ||
+			(handle.ToolFilter != nil && !handle.ToolFilter(toolName)) {
+			return errors.New(MCPAppToolUnavailable)
+		}
+		return nil
+	}
+	if err := validateAccess(); err != nil {
+		return nil, err
 	}
 	if handle.Hooks != nil {
 		rejected, reason := handle.Hooks.FirePreToolHooks(toolName, args, hooks.HookRuntimeOptions{Cwd: handle.Cwd, Abort: ctx})
@@ -152,18 +172,24 @@ func (r *remoteMcpApps) Request(ctx context.Context, request mcp.McpAppRequest, 
 			return nil, fmt.Errorf("Rejected by hook: %s", reason)
 		}
 	}
+	if err := validateAccess(); err != nil {
+		return nil, err
+	}
 	if handle.Checker == nil {
 		return nil, errors.New(MCPAppPermissionDenied)
 	}
-	decision := handle.Checker.CheckNamed(toolName, tools.CategoryCommand, args)
+	decision := handle.Checker.CheckNamed(toolName, category, args)
 	if decision.Effect == permissions.Deny {
 		return nil, fmt.Errorf("Permission denied: %s", decision.Reason)
 	}
 	if decision.Effect == permissions.Ask {
+		if onPermission == nil {
+			return nil, errors.New(MCPAppPermissionDenied)
+		}
 		patterns := handle.Checker.RememberPatterns(toolName, args)
 		desc := formatPermissionDesc(toolName, args, decision)
 		response := onPermission(ctx, tools.PermissionRequest{ToolName: toolName, Desc: desc, Args: args, RememberPatterns: patterns, ToolCallID: request.RequestID})
-		if _, validateErr := validate(); validateErr != nil {
+		if validateErr := validateAccess(); validateErr != nil {
 			return nil, validateErr
 		}
 		if response == int(permissionsResponseDeny) {
@@ -173,10 +199,25 @@ func (r *remoteMcpApps) Request(ctx context.Context, request mcp.McpAppRequest, 
 			_ = handle.Checker.AllowAlways(toolName, args, patterns)
 		}
 	}
-	if _, err := validate(); err != nil {
+	if err := validateAccess(); err != nil {
 		return nil, err
 	}
-	return entry.client.CallToolResult(ctx, name, args)
+	var result any
+	switch {
+	case !resource:
+		result, err = entry.client.CallToolResult(ctx, name, args)
+	case strings.HasPrefix(uri, mcp.MCPAppURIPrefix):
+		result, err = entry.client.ReadAppResource(ctx, uri, app.ToolName)
+	default:
+		result, err = entry.client.ReadResource(ctx, uri)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := validateAccess(); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 type permissionsResponse int

@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { parseArgs } from "node:util";
 
+import { parse, populate } from "dotenv";
 import { z } from "zod";
 
 export interface EmbeddingConfig {
@@ -219,6 +222,34 @@ function normalizeEtcdUrl(raw: string): string {
     return stripTrailingSlashes(first);
   }
   return stripTrailingSlashes(`http://${first}`);
+}
+
+export function loadStartupOptions(
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  cwd = process.cwd(),
+) {
+  const { values } = parseArgs({
+    args,
+    options: { config: { type: "string" }, http: { type: "boolean" } },
+  });
+  const selected = values.config ?? env["DOTENV_CONFIG_PATH"];
+  const file = path.resolve(cwd, selected ?? ".env");
+  try {
+    const parsed = parse(readFileSync(file));
+    if (selected !== undefined && Object.keys(parsed).length === 0) {
+      throw new Error(`Expected dotenv settings in ${file}`);
+    }
+    populate(env, parsed);
+  } catch (error) {
+    if (
+      selected !== undefined ||
+      !(error instanceof Error && "code" in error && error.code === "ENOENT")
+    ) {
+      throw error;
+    }
+  }
+  return { http: values.http === true || env["MCP_TRANSPORT"] === "http" };
 }
 
 export function loadConfig(

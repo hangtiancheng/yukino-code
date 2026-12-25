@@ -14,6 +14,7 @@ const (
 	maxListItems         = 10000
 	maxCursorBytes       = 4096
 	maxResourceBytes     = 8 << 20
+	maxResourceURILength = 8192
 	maxResourcePages     = 100
 	resourceCursorPrefix = "yukino-page:"
 )

@@ -26,6 +26,7 @@ import { createChildLogger } from "@/logger/index.js";
 import { MCPServerConfigSchema, type MCPServerConfig } from "@/mcp/config.js";
 import {
   MCP_APPS_EXTENSION,
+  MCP_APP_INVALID_RESOURCE,
   MCP_APP_MIME_TYPE,
   MCP_APP_URI_PREFIX,
   MCP_IMAGE_MEDIA_TYPES,
@@ -722,10 +723,16 @@ export class MCPClient {
     return this.readResourceResult(uri, signal);
   }
   async readAppResource(uri: string, toolName: string, signal?: AbortSignal) {
-    if (!this.appsEnabled || !uri.startsWith(MCP_APP_URI_PREFIX)) {
-      throw new Error("Invalid MCP Apps resource");
+    const ui = this.getTool(toolName)?._meta?.ui;
+    if (
+      !this.appsEnabled ||
+      !uri.startsWith(MCP_APP_URI_PREFIX) ||
+      !isRecord(ui) ||
+      ui.resourceUri !== uri
+    ) {
+      throw new Error(MCP_APP_INVALID_RESOURCE);
     }
-    this.assertInvocation(toolName, "app");
+    this.assertResourceAccess(MCP_RESOURCE_READ_TOOL);
     return this.readResourceResult(uri, signal);
   }
   private async readResourceResult(uri: string, signal?: AbortSignal) {

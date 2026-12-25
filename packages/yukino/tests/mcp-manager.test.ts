@@ -362,6 +362,15 @@ describe("controlled MCP lifecycle", () => {
       ]),
     ).rejects.toThrow("collision");
     expect(manager.states()).toEqual([]);
+    await manager.connectAll([{ name: "my-server", command: "mock" }]);
+    const client = manager.getClient("my-server");
+    expect(client).toBeDefined();
+    const alias = { name: "my.server", command: "mock" };
+    await expect(manager.connectAll([alias])).rejects.toThrow("collision");
+    await expect(
+      manager.reconnectAll([alias, { name: "my-server", command: "mock" }]),
+    ).rejects.toThrow("collision");
+    expect(manager.getClient("my-server")).toBe(client);
     list.mockResolvedValue([mcpTool("a-b"), mcpTool("a_b")]);
     const registry = new ToolRegistry();
     const conflict = new MCPManager({ registry });

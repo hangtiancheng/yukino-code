@@ -308,7 +308,7 @@ func (m *Manager) applyCommand(ctx context.Context, cmd Command, h CommandHost, 
 	if connect {
 		enabled := true
 		cfg.Enabled = &enabled
-		result := m.connectAllNow(ctx, []config.MCPServerConfig{cfg})
+		result := m.connectAllNow(ctx, []config.MCPServerConfig{cfg}, false)
 		if len(result.Errors) > 0 {
 			return MCPCommandFailed
 		}

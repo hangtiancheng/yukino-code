@@ -787,30 +787,45 @@ export class MCPManager {
   ): Promise<ConnectResult> {
     return this.runExclusive(() => this.connectAllNow(configs, source));
   }
-  private async connectAllNow(
+  private validateConfigs(
     configs: MCPServerConfig[],
     source: MCPSource,
-  ): Promise<ConnectResult> {
-    this.assertSource(source);
-    configs = configs.map((config) => MCPServerConfigSchema.parse(config));
-    if (
-      new Set(configs.map((config) => sanitizeSegment(config.name))).size !==
-      configs.length
-    ) {
-      throw new Error("MCP server name/source collision");
+    replace: boolean,
+  ): MCPServerConfig[] {
+    const names = new Map<string, string>();
+    for (const [name, record] of this.records) {
+      if (!replace || record.source !== source) {
+        names.set(sanitizeSegment(name), name);
+      }
     }
-    for (const config of configs) {
-      const existing = this.records.get(config.name);
+    const seen = new Set<string>();
+    return configs.map((config) => {
+      const parsed = MCPServerConfigSchema.parse(config);
+      const key = sanitizeSegment(parsed.name);
+      const existing = this.records.get(parsed.name);
       if (existing && existing.source !== source) {
         throw new Error("MCP server belongs to another source owner");
       }
-      if (
-        !existing &&
-        [...this.records.keys()].some(
-          (name) => sanitizeSegment(name) === sanitizeSegment(config.name),
-        )
-      ) {
+      if (seen.has(key) || (names.has(key) && names.get(key) !== parsed.name)) {
         throw new Error("MCP server name/source collision");
+      }
+      seen.add(key);
+      return parsed;
+    });
+  }
+  private async connectAllNow(
+    configs: MCPServerConfig[],
+    source: MCPSource,
+    replace = false,
+  ): Promise<ConnectResult> {
+    this.assertSource(source);
+    configs = this.validateConfigs(configs, source, replace);
+    if (replace) {
+      for (const [name, record] of this.records) {
+        if (record.source === source) {
+          await this.disconnectNow(record);
+          this.records.delete(name);
+        }
       }
     }
     const result: ConnectResult = {
@@ -880,24 +895,7 @@ export class MCPManager {
     configs: MCPServerConfig[],
     source: MCPSource = this.globalSource,
   ): Promise<ConnectResult> {
-    return this.runExclusive(async () => {
-      this.assertSource(source);
-      if (
-        new Set(configs.map((config) => config.name)).size !== configs.length
-      ) {
-        throw new Error("MCP server name/source collision");
-      }
-      for (const config of configs) {
-        MCPServerConfigSchema.parse(config);
-      }
-      for (const [name, record] of this.records) {
-        if (record.source === source) {
-          await this.disconnectNow(record);
-          this.records.delete(name);
-        }
-      }
-      return this.connectAllNow(configs, source);
-    });
+    return this.runExclusive(() => this.connectAllNow(configs, source, true));
   }
   getClient(name: string): MCPClient | undefined {
     return this.records.get(name)?.client;

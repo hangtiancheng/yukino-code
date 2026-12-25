@@ -466,14 +466,42 @@ func (c *Client) GetTool(name string) (MCPTool, bool) {
 }
 
 func (c *Client) ReadResource(ctx context.Context, uri string) (*mcp.ReadResourceResult, error) {
+	if strings.HasPrefix(uri, MCPAppURIPrefix) {
+		return nil, errors.New("MCP Apps resources require the dedicated Apps host")
+	}
+	return c.readResourceResult(ctx, uri)
+}
+
+func (c *Client) ReadAppResource(ctx context.Context, uri, toolName string) (*mcp.ReadResourceResult, error) {
+	tool, _ := c.GetTool(toolName)
+	ui, _ := tool.Meta["ui"].(map[string]any)
+	if !c.AppsEnabled || !strings.HasPrefix(uri, MCPAppURIPrefix) || ui["resourceUri"] != uri {
+		return nil, errors.New("Invalid MCP Apps resource")
+	}
+	return c.readResourceResult(ctx, uri)
+}
+
+func (c *Client) readResourceResult(ctx context.Context, uri string) (*mcp.ReadResourceResult, error) {
+	if len(uri) > maxResourceURILength {
+		return nil, errors.New("MCP resource URI limit exceeded")
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	session := c.currentSession()
-	if session == nil {
-		return nil, fmt.Errorf("%s", MCPNotConnectedError)
+	session, err := c.resourceSession()
+	if err != nil {
+		return nil, err
 	}
-	return session.ReadResource(ctx, &mcp.ReadResourceParams{URI: uri})
+	ctx, cancel := context.WithTimeout(ctx, MCPRequestTimeout)
+	defer cancel()
+	result, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: uri})
+	if err != nil {
+		return nil, err
+	}
+	if data, err := json.Marshal(result); err != nil || len(data) > 2*maxResourceBytes {
+		return nil, errors.New("MCP resource response exceeds byte limit")
+	}
+	return result, ctx.Err()
 }
 
 func (c *Client) CallToolResult(ctx context.Context, name string, args map[string]any) (*mcp.CallToolResult, error) {

@@ -1,6 +1,10 @@
 import type { McpAppToolResult, McpAppRequest } from "@/mcp/apps.js";
 import type { MCPClient } from "@/mcp/client.js";
-import { MCP_RESOURCE_READ_TOOL } from "@/mcp/constants.js";
+import {
+  MCP_APP_INVALID_RESOURCE,
+  MCP_APP_URI_PREFIX,
+  MCP_RESOURCE_READ_TOOL,
+} from "@/mcp/constants.js";
 import { buildMcpToolName } from "@/mcp/tool-wrapper.js";
 import { requestToolPermission } from "@/permissions/request.js";
 import {
@@ -84,6 +88,11 @@ export class RemoteMcpApps {
         client,
       } = validate();
       const resource = request.method === "read_resource";
+      const uiResource =
+        resource && request.params.uri.startsWith(MCP_APP_URI_PREFIX);
+      if (uiResource && request.params.uri !== app.resourceUri) {
+        throw new Error(MCP_APP_INVALID_RESOURCE);
+      }
       const name = resource ? MCP_RESOURCE_READ_TOOL : request.params.name;
       const args = resource
         ? { server: app.serverName, uri: request.params.uri }
@@ -154,14 +163,15 @@ export class RemoteMcpApps {
         }
       }
       validateAccess();
-      const result =
-        request.method === "read_resource"
-          ? await client.readAppResource(
-              request.params.uri,
-              app.toolName,
-              abortSignal,
-            )
-          : await client.callToolResult(name, args, abortSignal, "app");
+      let result: unknown;
+      if (request.method === "read_resource") {
+        const { uri } = request.params;
+        result = uiResource
+          ? await client.readAppResource(uri, app.toolName, abortSignal)
+          : await client.readResource(uri, abortSignal);
+      } else {
+        result = await client.callToolResult(name, args, abortSignal, "app");
+      }
       validateAccess();
       return result;
     } finally {

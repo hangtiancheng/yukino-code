@@ -152,6 +152,13 @@ describe("McpCall tool name resolution", () => {
     registry.register(tool);
     const dispatcher = new McpCallTool(registry);
     registry.register(dispatcher);
+    expect(
+      dispatcher.resolveTarget({
+        server: "my.server",
+        tool: tool.name,
+        arguments: {},
+      }),
+    ).toBeUndefined();
     for (const server of ["my_server", "my-server"]) {
       const res = await dispatcher.execute(toolContext, {
         server,
