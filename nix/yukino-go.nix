@@ -12,9 +12,8 @@ in
 buildGoModule {
   pname = "yukino-go";
   inherit src version;
-  vendorHash = "sha256-Gu6A+uIPCPXgLWJObm7OAL+ZE8act897GqjzzE+Co0g=";
+  vendorHash = "sha256-BzucNASOscVastUDXHL23BUkR6RGkFqlu7MfLyqNTjI=";
   subPackages = [ "cmd/yukino" ];
-  env.CGO_ENABLED = "0";
   ldflags = [
     "-s"
     "-w"

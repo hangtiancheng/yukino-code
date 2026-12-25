@@ -181,7 +181,7 @@ export async function previewMCPResource(
   }
   signal?.throwIfAborted();
   return {
-    ...(await mcpContentToToolOutput(raw)),
+    ...(await mcpContentToToolOutput(raw, signal)),
     isError: false,
     resourceArtifacts: artifacts,
   };

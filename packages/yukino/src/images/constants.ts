@@ -6,6 +6,7 @@ export const MAX_IMAGE_BYTES_PASSTHROUGH = (MAX_IMAGE_BYTES * 3) / 4;
 // On-disk admission cap for loadImageAttachment (pre-read memory bound).
 export const MAX_IMAGE_INPUT_BYTES = 50 * 1024 * 1024;
 
+export const MAX_IMAGE_PIXELS = 100_000_000;
 export const MAX_DIMENSION_PX = 2000;
 
 export const IMAGE_WORKER_TIMEOUT_MS = 120_000;

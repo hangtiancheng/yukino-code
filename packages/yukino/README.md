@@ -90,6 +90,8 @@ yukino --version
 yukino
 ```
 
+Keep optional dependencies enabled. The installed `sharp` package loads native code for the current platform when Yukino processes an image. The [image guide](#images-and-screenshots) includes a diagnostic for SDK installations.
+
 Or use the one-line installers ([macOS / Linux](../../install.sh), [Windows](../../install.ps1)):
 
 ```bash
@@ -161,6 +163,42 @@ Use the full URL including the token and keep it private. Let the client manage 
 In the terminal or Remote UI, type `@` for file completion. References can include line ranges and expand when the prompt is submitted. Supported images become image content blocks. Other files are read as text subject to size limits. The composer keeps a persistent prompt history and a separate queue for steering and follow-ups. Steering reaches the agent after the current tool batch. Follow-ups are delivered after the current run. Each queue can deliver all entries or one at a time. Interrupting a run and clearing queued input are separate actions.
 
 In VS Code, Yukino can connect to the Claude Code extension's local MCP WebSocket endpoint. It uses the extension's advertised port (`CLAUDE_CODE_SSE_PORT`) or an unambiguous workspace lockfile and reads lockfiles from `$CLAUDE_CONFIG_DIR/ide` (default `~/.claude/ide`). An IDE file reference inserts the path and optional line range into the terminal input. The TUI continues to accept ordinary references without an IDE connection.
+
+## Images and screenshots
+
+Use `@path/to/file` for an image in the workspace, paste from the clipboard, or choose a file in Remote. The host reads the file and prepares the model input. Check that your selected provider and model accept image content before sending it.
+
+### Formats and limits
+
+| Path                 | Behavior                                                                                                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| File attachments     | Up to 50 MiB per file on disk. Yukino checks the file signature for PNG, JPEG, GIF or WebP, even when the extension disagrees.                                                               |
+| Clipboard and Remote | Clipboard PNG storage accepts up to 32 MiB. The browser checks the upload size and allows up to 10 images per message.                                                                       |
+| Small attachments    | Up to and including 3,932,160 bytes (3.75 MiB) pass through unchanged. The base64 payload fits within 5 MiB.                                                                                 |
+| Image decoding       | The worker limits an input to 100 million pixels and checks the GIF canvas as well as the decoded frame. Empty input fails.                                                                  |
+| Large attachments    | The longest edge fits within 2,000 pixels. The other edge scales proportionally and stays at least one pixel wide.                                                                           |
+| ComputerUse          | A full screenshot fits the requested display bounds. A zoom request crops the original pixels using the displayed coordinates. The result retains the logical screen size for later actions. |
+
+Small attachments skip decoding. Their original metadata and animation may reach the provider. Remove private metadata before attaching a file. The byte threshold alone says nothing about the validity of the image or its pixel dimensions.
+
+For larger inputs, the worker uses the first frame and produces a still image. An animated WebP frame keeps its position on the full canvas, including transparent margins. PNG and GIF inputs get a lossless PNG attempt first. JPEG and WebP go directly to JPEG. If necessary, the worker tries JPEG qualities 80, 60, 40 and 20, then halves both dimensions and retries, for up to three sizes. JPEG flattens transparency against black. Screenshots get a PNG attempt at the requested crop or display size before the usual compression limits apply.
+
+The worker returns the actual MIME type, byte count and base64 payload. A failed conversion never sends oversized bytes. An MCP tool response retains the surrounding text and includes a note for a dropped image. To retry, export a smaller still PNG or JPEG and attach that file.
+
+### Verify an image installation
+
+Run the following from an application with `@yukino.js/yukino` installed, or from the repository root after building the CLI. This exercises the installed SDK worker, the native decoder and the PNG encoder without contacting a provider.
+
+```sh
+node --input-type=module <<'JS'
+import { processImage } from "@yukino.js/yukino"
+const bytes = Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64")
+const { mediaType, width, height } = await processImage({ bytes })
+console.log(mediaType, width, height) // image/png 1 1
+JS
+```
+
+If the worker cannot load `sharp`, check the runtime with `node -p "process.platform + '-' + process.arch"`. On Linux, check the target's libc as well. Reinstall on the target with optional dependencies enabled. For a global npm installation, run `npm install -g --include=optional @yukino.js/yukino`. For a workspace checkout, run `pnpm install --frozen-lockfile` and rebuild the package. See the [sharp installation guide](https://sharp.pixelplumbing.com/install/) for supported binaries, cross-platform installs and source builds.
 
 ## Storage
 
@@ -616,6 +654,8 @@ Before export, Yukino removes request bodies and cookies, redacts credential fie
 ### Project-level MCP servers (.mcp.json)
 
 Server names must remain unique after each character outside `A-Z`, `a-z`, `0-9` and `_` becomes `_`. For example, `my-server` and `my.server` both produce `my_server`. Yukino rejects the conflicting batch before connecting.
+
+Each published tool also needs a unique `mcp__<server>__<tool>` name. The same character replacement applies to tool names across all discovery pages. Check for double underscores inside either name. For example, tool `b__c` on server `a` and tool `c` on server `a__b` both produce `mcp__a__b__c`. Yukino rejects the conflicting server’s tools and keeps the existing route.
 
 In addition to `mcp_servers` in `config.yaml`, Yukino reads a project-level `.mcp.json` from the working directory, using the following format:
 
@@ -1188,7 +1228,9 @@ The package root also exports chat display helpers. Use `displayMessage(text)` f
 
 The library entries include TypeScript declarations. Both `dist/` and `dist/lib/` contain `image-worker.js`, `code-mode-worker.js` and `sandbox-worker.js`. Keep the complete output tree when packaging Yukino.
 
-Image decoding, compression, and screenshot transforms run in a cancellable worker thread. Jimp handles resizing and encoding; `@jsquash/jpeg` and `@jsquash/webp` decode JPEG and WebP with WASM binaries from their installed packages. Image jobs run one at a time to bound concurrent decode memory.
+Image jobs run through a serial queue. The 120-second deadline starts when a job begins and covers worker startup and every encoding attempt. Each sharp operation receives the remaining time rounded up to whole seconds. The caller receives a timeout at the deadline, even if native cleanup is still running. One worker can finish cleanup alongside the next job. Pass an `AbortSignal` to `processImage(request, signal)` or `processScreenshot(bytes, options, signal)` to cancel queued or active work. The worker receives a copy of the input, so the caller retains its buffer.
+
+Both builds leave `sharp` external. Deploy the package with its production dependencies, including the platform-specific `@img` packages and their shared libraries. Keep the worker beside its entry chunks when repackaging. Run the [image installation check](#verify-an-image-installation) against the deployed tree. A version check alone does not load the image worker.
 
 The library entry is terminal-independent by contract: it must never reach `src/ui/**` or a ui-only dependency, so a host without a TTY (a server, an editor extension, a test harness) can import it. `pnpm build` enforces that contract:
 

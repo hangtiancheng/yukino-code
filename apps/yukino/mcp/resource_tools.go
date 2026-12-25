@@ -205,7 +205,10 @@ func (m *Manager) PreviewResource(ctx context.Context, server, uri string, save 
 			text("[binary/image content stored in host artifact; not executed]")
 		}
 	}
-	preview.Output, preview.ContentBlocks = mcpContentToToolOutput(ctx, content)
+	preview.Output, preview.ContentBlocks, err = mcpContentToToolOutput(ctx, content)
+	if err != nil {
+		return nil, err
+	}
 	if m.GetClient(server) != client {
 		return nil, errors.New("MCP resource access revoked")
 	}

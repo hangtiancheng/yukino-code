@@ -4,20 +4,30 @@
 stateless Streamable HTTP at `/mcp`, and legacy SSE at `/sse` with
 `POST /messages?sessionId=...`.
 
-Build with Go 1.27.3 or newer. Kafka uses the pure Go
-[franz-go client](https://github.com/twmb/franz-go). A C compiler and librdkafka
-are no longer required, and `CGO_ENABLED=0` builds are supported.
+## Build and run
+
+Use Go 1.27.3 or newer from the repository root. The build inherits your Go toolchain settings, including cgo and compiler selections. Kafka uses the [franz-go client](https://github.com/twmb/franz-go). For native builds, inspect `go env GOOS GOARCH CGO_ENABLED CC CXX`. For other targets, follow the [cross-compilation guide](../../CONTRIBUTING.md#native-dependencies-and-cross-compilation).
 
 ```sh
 cp -n apps/mcp/.example.jsonc apps/mcp/.config.jsonc
 # Edit apps/mcp/.config.jsonc with local endpoints and credentials.
-CGO_ENABLED=0 go build -o apps/mcp/dist/yukino-mcp ./apps/mcp/cmd/yukino-mcp
+go build -o apps/mcp/dist/yukino-mcp ./apps/mcp/cmd/yukino-mcp
 apps/mcp/dist/yukino-mcp --config apps/mcp/.config.jsonc
 apps/mcp/dist/yukino-mcp --http --config apps/mcp/.config.jsonc
 go test -race ./apps/mcp/...
 go vet ./apps/mcp/...
 ```
 
+## Configuration and transports
+
 Without `--config`, the server looks for `.config.jsonc` in the working directory and uses defaults if that file is absent. An explicit `--config` requires a readable JSON or JSONC file, even when the path is `.config.jsonc`. Invalid configuration stops startup.
 
-Run these commands from the repository root. The server's JSONC file configures backends. The agent's [`.mcp.json`](../yukino/README.md#project-level-mcp-servers-mcpjson) declares how to connect to the server. See [Contributing](../../CONTRIBUTING.md) for cross-runtime checks.
+The server's JSONC file configures backends. The agent's [`.mcp.json`](../yukino/README.md#project-level-mcp-servers-mcpjson) declares how to connect to the server. See [Contributing](../../CONTRIBUTING.md) for cross-runtime checks.
+
+Keep stdout available for protocol messages when running over stdio. Use the HTTP option for network clients. Protect the endpoint and the configuration file with the same care as the backend credentials. See the [tool catalog](../../packages/mcp/README.md#tools) for operations and arguments.
+
+## Images in tool results
+
+Both hosts pass through images up to 3.75 MiB. Larger animated WebP results become a JPEG of the first frame on the full canvas. Canceling the request also cancels queued or active image conversion and propagates the cancellation to the caller.
+
+The receiving harness prepares image content for the model. The Go server has no Node image runtime dependency. If a client reports a dropped image, check the original MIME type and decoded size and consult the [Go host limits](../yukino/README.md#images-and-screenshots). Tool images and `ui://` HTML resources use different parts of the protocol. A missing app view calls for checking the resource URI and host permissions.

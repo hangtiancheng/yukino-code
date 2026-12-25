@@ -107,6 +107,37 @@ type connectionResult struct {
 	err    error
 }
 
+// A separator inside a server or tool name can make different pairs produce the same registry key.
+func (m *Manager) rejectToolCollisions(connections []connectionResult) {
+	if len(connections) == 0 {
+		return
+	}
+	used := make(map[string]bool)
+	m.mu.RLock()
+	for _, client := range m.clients {
+		for _, name := range client.registryNames() {
+			used[name] = true
+		}
+	}
+	m.mu.RUnlock()
+
+	for i := range connections {
+		candidate := &connections[i]
+		if candidate.err != nil {
+			continue
+		}
+		names := candidate.client.registryNames()
+		if slices.ContainsFunc(names, func(name string) bool { return used[name] }) {
+			candidate.err = errors.New("MCP sanitized tool name collision")
+			candidate.client.Disconnect()
+			continue
+		}
+		for _, name := range names {
+			used[name] = true
+		}
+	}
+}
+
 func (m *Manager) connectAllNow(ctx context.Context, configs []config.MCPServerConfig, replace bool) ConnectResult {
 	result := ConnectResult{}
 	names := make(map[string]string, len(configs))
@@ -181,6 +212,7 @@ func (m *Manager) connectAllNow(ctx context.Context, configs []config.MCPServerC
 		}
 		connections[i] = connectionResult{cfg: cfg, client: client, tools: tools}
 	})
+	m.rejectToolCollisions(connections)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

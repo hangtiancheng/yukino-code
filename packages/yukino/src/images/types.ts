@@ -25,7 +25,9 @@ export interface ImageProcessingRequest {
 
 export interface ImageWorkerData {
   request: ImageProcessingRequest;
+  deadline: number;
   maxDimension: number;
+  maxPixels: number;
   maxBytes: number;
 }
 

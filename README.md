@@ -35,6 +35,12 @@ yukino
 
 Start in the directory you want to work on. On first launch, enter your provider, endpoint, API key and model in the login form. Use `/login` to add another provider and `/help` to explore commands. See [Configuration](#configuration) to set up a provider manually.
 
+### Image support
+
+Attach a PNG, JPEG, GIF or WebP file with `@path/to/image.png`. The Node CLI and SDK use [sharp](https://sharp.pixelplumbing.com/install/) and libvips for large attachments and ComputerUse screenshots. Keep optional dependencies enabled so the package manager can install the binary for your operating system, CPU and Linux libc. Reinstall dependencies inside the destination container or machine when those differ from the build host.
+
+The [image guide](./packages/yukino/README.md#images-and-screenshots) covers file limits, re-encoding, metadata and troubleshooting. The [Go agent](./apps/yukino/README.md#images-and-screenshots) uses Go codecs, including when it runs locally on Android.
+
 ### Installer scripts
 
 The scripts install the CLI globally through npm. After a successful install they create [a starter configuration](./packages/yukino/README.md#configuration) if missing. It disables automatic memory and contains no providers, hooks or MCP servers. Existing files are preserved. Review the [Bash](./install.sh) or [PowerShell](./install.ps1) script before running it.
@@ -136,6 +142,8 @@ pnpm --filter docs dev                # run the documentation site
 ```
 
 Run `pnpm check` for repository and package checks or `pnpm lint:fix` and `pnpm check:fix` to apply fixes. For Go, [prepare the shared browser](./apps/yukino/README.md#build-the-go-cli) before `pnpm check:go`. See [desktop tests](./packages/app/README.md#testing) for the separate Playwright and Electron suites.
+
+The build accepts native Node.js modules, C++ libraries and cgo. Go commands inherit the toolchain environment. Check `go env GOOS GOARCH CGO_ENABLED CC CXX` when switching targets. See the [native build checklist](./CONTRIBUTING.md#native-dependencies-and-cross-compilation) for cross-compilation and installation checks.
 
 ### Optional Bun development and builds
 

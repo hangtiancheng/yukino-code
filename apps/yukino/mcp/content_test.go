@@ -1,14 +1,18 @@
 package mcp
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
 	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/hangtiancheng/yukino-code/apps/yukino/config"
+	"github.com/hangtiancheng/yukino-code/apps/yukino/images"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -29,11 +33,37 @@ func TestContentToToolOutput(t *testing.T) {
 		{"unsupported", []mcp.Content{&mcp.ImageContent{MIMEType: "image/tiff", Data: data}}, "[Unsupported image: image/tiff]", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			output, blocks := mcpContentToToolOutput(t.Context(), tc.items)
+			output, blocks, err := mcpContentToToolOutput(t.Context(), tc.items)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if output != tc.output || !reflect.DeepEqual(blocks, tc.blocks) {
 				t.Fatal(output, blocks)
 			}
 		})
+	}
+}
+
+func TestContentImageConversionAndFailure(t *testing.T) {
+	gif, err := base64.StdEncoding.DecodeString("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==")
+	if err != nil {
+		t.Fatal(err)
+	}
+	padding := make([]byte, images.MaxImageBytesPassthrough+1)
+	output, blocks, err := mcpContentToToolOutput(t.Context(), []mcp.Content{
+		&mcp.ImageContent{MIMEType: "image/gif", Data: append(gif, padding...)},
+		&mcp.TextContent{Text: "caption"},
+		&mcp.ImageContent{MIMEType: "image/png", Data: padding},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const note = "[note: an image returned by the tool was too large and was dropped]"
+	if output != "[Image: image/png]\ncaption\n"+note || len(blocks) != 3 || blocks[1]["text"] != "caption" || blocks[2]["text"] != note {
+		t.Fatalf("unexpected output %q with %d blocks", output, len(blocks))
+	}
+	if source, ok := blocks[0]["source"].(map[string]any); !ok || source["media_type"] != "image/png" {
+		t.Fatal("missing converted PNG")
 	}
 }
 
@@ -51,5 +81,28 @@ func TestExpandMCPServerEnvironment(t *testing.T) {
 	}
 	if _, err = ExpandMCPServerConfigEnvironment(config.MCPServerConfig{Command: "${MISSING}"}, env); err == nil || !strings.Contains(err.Error(), "MISSING") {
 		t.Fatal(err)
+	}
+}
+
+func TestAnimatedWebPContentAndCancellation(t *testing.T) {
+	data, err := os.ReadFile("../images/testdata/animated.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []mcp.Content{&mcp.ImageContent{MIMEType: "image/webp", Data: append(data, make([]byte, images.MaxImageBytesPassthrough)...)}}
+	output, blocks, err := mcpContentToToolOutput(t.Context(), items)
+	if err != nil || output != "[Image: image/jpeg]" || len(blocks) != 1 {
+		t.Fatal(output, err)
+	}
+	if source, ok := blocks[0]["source"].(map[string]any); !ok || source["media_type"] != "image/jpeg" {
+		t.Fatal("missing converted JPEG")
+	}
+
+	ctx, cancel := context.WithCancelCause(t.Context())
+	reason := errors.New("tool canceled")
+	cancel(reason)
+	output, blocks, err = mcpContentToToolOutput(ctx, items)
+	if !errors.Is(err, reason) || output != "" || blocks != nil {
+		t.Fatal(output, err)
 	}
 }

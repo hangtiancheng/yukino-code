@@ -1,8 +1,3 @@
-// Native image processing, mirroring src/images/worker.ts (serialization,
-// timeout, abort) and src/images/image-worker.js (decode, compress, screenshot
-// crop/resize). The Node worker thread exists to keep wasm/Jimp off the event
-// loop; Go runs the same pipeline natively inside a goroutine behind a
-// package-level queue that mirrors the reference's `pending` promise chain.
 package images
 
 import (
@@ -11,23 +6,18 @@ import (
 	"encoding/base64"
 	"errors"
 	"image"
+	_ "image/gif"
 	"image/jpeg"
 	"image/png"
 	"math"
-	"sync"
+	"slices"
 	"time"
 
-	// Decoders registered for image.Decode, matching Jimp.read's formats.
-	_ "image/gif"
-
-	"golang.org/x/image/bmp"
 	"golang.org/x/image/draw"
-	"golang.org/x/image/tiff"
-	"golang.org/x/image/webp"
 )
 
 // queue serializes ProcessImage calls like the reference `pending` chain.
-var queue sync.Mutex
+var queue = make(chan struct{}, 1)
 
 func abortError(ctx context.Context) error {
 	if cause := context.Cause(ctx); cause != nil && cause != context.Canceled {
@@ -43,14 +33,23 @@ func ProcessImage(ctx context.Context, request ImageProcessingRequest) (*Process
 	if err := ctx.Err(); err != nil {
 		return nil, abortError(ctx)
 	}
-	queue.Lock()
-	defer queue.Unlock()
+	select {
+	case queue <- struct{}{}:
+	case <-ctx.Done():
+		return nil, abortError(ctx)
+	}
 	if err := ctx.Err(); err != nil {
+		<-queue
 		return nil, abortError(ctx)
 	}
 
 	// Defensive copy, mirroring Uint8Array.from(request.bytes).
-	payload := append([]byte(nil), request.Bytes...)
+	request.Bytes = bytes.Clone(request.Bytes)
+	if request.Screenshot != nil {
+		options := *request.Screenshot
+		options.Region = slices.Clone(options.Region)
+		request.Screenshot = &options
+	}
 
 	runCtx, cancel := context.WithTimeout(ctx, ImageWorkerTimeoutMS*time.Millisecond)
 	defer cancel()
@@ -61,13 +60,17 @@ func ProcessImage(ctx context.Context, request ImageProcessingRequest) (*Process
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		processed, err := processRequest(runCtx, ImageProcessingRequest{Bytes: payload, Screenshot: request.Screenshot})
+		defer func() { <-queue }()
+		processed, err := processRequest(runCtx, request)
 		done <- outcome{processed, err}
 	}()
 	select {
 	case result := <-done:
-		if result.err != nil && ctx.Err() != nil {
+		if ctx.Err() != nil {
 			return nil, abortError(ctx)
+		}
+		if runCtx.Err() != nil {
+			return nil, errors.New(ImageWorkerTimeoutError)
 		}
 		return result.processed, result.err
 	case <-runCtx.Done():
@@ -79,13 +82,16 @@ func ProcessImage(ctx context.Context, request ImageProcessingRequest) (*Process
 }
 
 func processRequest(ctx context.Context, request ImageProcessingRequest) (*ProcessedImage, error) {
-	img, mime, err := decodeImage(request.Bytes)
+	img, mime, err := decodeImage(ctx, request.Bytes)
 	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	options := request.Screenshot
 	if options == nil {
-		return compress(ctx, img, mime)
+		return compress(ctx, img, mime, false)
 	}
 
 	bounds := img.Bounds()
@@ -113,17 +119,20 @@ func processRequest(ctx context.Context, request ImageProcessingRequest) (*Proce
 		scale := math.Min(1, math.Min(float64(options.MaxWidth)/float64(screenWidth), float64(options.MaxHeight)/float64(screenHeight)))
 		width := max(1, jsRound(float64(screenWidth)*scale))
 		height := max(1, jsRound(float64(screenHeight)*scale))
+		if width > MaxImagePixels/height {
+			return nil, errors.New("Screenshot exceeds the pixel limit.")
+		}
 		if width != img.Bounds().Dx() || height != img.Bounds().Dy() {
 			img = resizeImage(img, width, height)
 		}
 	}
 
-	encoded := encodePNG(img)
-	var output *ProcessedImage
-	if len(encoded) <= MaxImageBytesPassthrough {
-		output = resultOf(encoded, MediaTypePNG, img)
-	} else {
-		output, err = compress(ctx, img, mime)
+	output, err := encode(ctx, img, MediaTypePNG, 0)
+	if err != nil {
+		return nil, err
+	}
+	if output == nil {
+		output, err = compress(ctx, img, mime, true)
 		if err != nil {
 			return nil, err
 		}
@@ -151,44 +160,32 @@ func clampUpper(upper, value int) int {
 	return min(upper, value)
 }
 
-func decodeImage(data []byte) (image.Image, string, error) {
-	if len(data) >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff {
-		img, err := jpeg.Decode(bytes.NewReader(data))
-		if err != nil {
-			return nil, "", err
-		}
-		return img, "image/jpeg", nil
+func decodeImage(ctx context.Context, data []byte) (image.Image, string, error) {
+	if _, ok := SniffMediaType(data); !ok {
+		return nil, "", errors.New("Unsupported image format.")
 	}
-	if len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
-		img, err := webp.Decode(bytes.NewReader(data))
-		if err != nil {
-			return nil, "", err
-		}
-		return img, "image/webp", nil
-	}
-	img, format, err := image.Decode(bytes.NewReader(data))
+	config, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, "", err
 	}
-	switch format {
-	case "png":
-		return img, "image/png", nil
-	case "gif":
-		return img, "image/gif", nil
-	case "jpeg":
-		return img, "image/jpeg", nil
-	case "bmp":
-		return img, "image/bmp", nil
-	case "tiff":
-		return img, "image/tiff", nil
+	if config.Width <= 0 || config.Height <= 0 || config.Width > MaxImagePixels/config.Height {
+		return nil, "", errors.New("Image exceeds the pixel limit.")
 	}
-	return img, "image/" + format, nil
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+	if format == "webp" && len(data) >= 30 && string(data[12:16]) == "VP8X" && data[20]&2 != 0 {
+		img, err := decodeFirstWebPFrame(ctx, data, config)
+		return img, "image/webp", err
+	}
+	img, _, err := image.Decode(bytes.NewReader(data))
+	return img, "image/" + format, err
 }
 
 // compress mirrors the worker's compress(): scale to MaxDimensionPX, prefer
 // PNG for png/gif sources, then descending JPEG qualities, halving dimensions
 // per attempt, three attempts total.
-func compress(ctx context.Context, img image.Image, mime string) (*ProcessedImage, error) {
+func compress(ctx context.Context, img image.Image, mime string, triedPNG bool) (*ProcessedImage, error) {
 	bounds := img.Bounds()
 	origW, origH := bounds.Dx(), bounds.Dy()
 	scale := math.Min(1, math.Min(float64(MaxDimensionPX)/float64(origW), float64(MaxDimensionPX)/float64(origH)))
@@ -204,16 +201,14 @@ func compress(ctx context.Context, img image.Image, mime string) (*ProcessedImag
 		if width != origW || height != origH {
 			resized = resizeImage(img, width, height)
 		}
-		if preservePng {
-			encoded := encodePNG(resized)
-			if len(encoded) <= MaxImageBytesPassthrough {
-				return resultOf(encoded, MediaTypePNG, resized), nil
+		if preservePng && (!triedPNG || width != origW || height != origH) {
+			if output, err := encode(ctx, resized, MediaTypePNG, 0); err != nil || output != nil {
+				return output, err
 			}
 		}
 		for _, quality := range []int{80, 60, 40, 20} {
-			encoded := encodeJPEG(resized, quality)
-			if len(encoded) <= MaxImageBytesPassthrough {
-				return resultOf(encoded, MediaTypeJPEG, resized), nil
+			if output, err := encode(ctx, resized, MediaTypeJPEG, quality); err != nil || output != nil {
+				return output, err
 			}
 		}
 		width = max(1, jsRound(float64(width)/2))
@@ -235,21 +230,46 @@ func cropImage(img image.Image, x, y, width, height int) image.Image {
 	return dst
 }
 
-func encodePNG(img image.Image) []byte {
-	var buf bytes.Buffer
-	encoder := png.Encoder{CompressionLevel: png.BestCompression}
-	if err := encoder.Encode(&buf, img); err != nil {
-		return nil
-	}
-	return buf.Bytes()
+var errEncodedTooLarge = errors.New("encoded image exceeds byte limit")
+
+type imageWriter struct {
+	ctx context.Context
+	buf bytes.Buffer
 }
 
-func encodeJPEG(img image.Image, quality int) []byte {
-	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
-		return nil
+func (w *imageWriter) Write(p []byte) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
 	}
-	return buf.Bytes()
+	if len(p) > MaxImageBytesPassthrough-w.buf.Len() {
+		return 0, errEncodedTooLarge
+	}
+	return w.buf.Write(p)
+}
+
+// A nil result without an error means the next compression attempt is needed.
+func encode(ctx context.Context, img image.Image, mediaType ImageMediaType, quality int) (*ProcessedImage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	out := imageWriter{ctx: ctx}
+	var err error
+	if mediaType == MediaTypePNG {
+		encoder := png.Encoder{CompressionLevel: png.BestCompression}
+		err = encoder.Encode(&out, img)
+	} else {
+		err = jpeg.Encode(&out, img, &jpeg.Options{Quality: quality})
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if errors.Is(err, errEncodedTooLarge) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resultOf(out.buf.Bytes(), mediaType, img), nil
 }
 
 func resultOf(data []byte, mediaType ImageMediaType, img image.Image) *ProcessedImage {
@@ -264,9 +284,3 @@ func resultOf(data []byte, mediaType ImageMediaType, img image.Image) *Processed
 		ScreenHeight: bounds.Dy(),
 	}
 }
-
-// keep bmp/tiff registrations referenced for image.Decode.
-var (
-	_ = bmp.Decode
-	_ = tiff.Decode
-)

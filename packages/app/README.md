@@ -25,6 +25,14 @@ After `pnpm build:workspace`, run `pnpm build` to compile the main process, prel
 
 macOS builds use ad hoc signing for local execution. Developer ID signing and notarization require separate configuration.
 
+### Native image dependencies
+
+Electron creates local previews with `nativeImage`. The SDK processes model attachments with the [Node image worker](../yukino/README.md#images-and-screenshots). A working thumbnail only verifies the preview path.
+
+[Forge](forge.config.ts) keeps the app unpacked. The [production staging hook](scripts/stage-production-dependencies.ts) deploys the SDK and its runtime dependencies for the requested OS and CPU. Keep `sharp`, the matching `@img` binaries and the SDK worker chunks together. On Linux, use a build environment that matches the destination libc.
+
+After `pnpm build:unpack`, locate `resources/app` under the packaged executable, or `Contents/Resources/app` inside a macOS bundle. Run the [SDK image diagnostic](../yukino/README.md#verify-an-image-installation) in that directory on the target platform. In the app, verify that a large PNG can be attached to a draft and that a rejected send preserves the draft. Use a synthetic image without private content.
+
 ## Interface language
 
 The workspace, application menu and mini monitor use English. Conversation content and CLI settings are unchanged.

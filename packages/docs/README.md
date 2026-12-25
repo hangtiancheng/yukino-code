@@ -22,3 +22,7 @@ The site uses i18next with a single [English catalog](./src/locales/en.json). Us
 Edit the [CLI README](../yukino/README.md) to update the reference. [reference.ts](./reference.ts) turns level-two headings into chapters and level-three headings into topics. It omits Overview and Terminal Rendering Tests. Keep headings unique and use local heading links so the site can map them to `#ref-…` anchors.
 
 For homepage changes, check [commands and feature lists](./src/lib/content.ts), the English catalog and [mode links](./src/components/modes.tsx) together. The version comes from the CLI package manifest at build time. Verify that the installation commands match the [root README](../../README.md#installation).
+
+Keep the runtime requirements and optional dependency guidance in the homepage installation copy consistent with the [CLI installation section](../yukino/README.md#installation). The [image guide](../yukino/README.md#images-and-screenshots) owns the size limits, worker diagnostic and platform troubleshooting. Keep the native module in the Node host. The docs browser renders the example as text.
+
+After `pnpm --filter docs build`, use the preview to check the installation card, `#ref-images-and-screenshots` and `#ref-verify-an-image-installation`. Check both the section navigation and links from other chapters. The reference builder rejects duplicate headings and unresolved local anchors.

@@ -30,6 +30,16 @@ The server reads environment variables and an optional `.env` in its working dir
 
 For project-specific setup, see [project MCP configuration](../yukino/README.md#project-level-mcp-servers-mcpjson). A broken project file does not prevent Yukino from starting. Check the agent logs for skipped declarations. The [Go server](../../apps/mcp/README.md) exposes the same catalog. Follow the [contribution guide](../../CONTRIBUTING.md) when changing tools.
 
+## Image results and host responsibilities
+
+Both hosts pass through images up to 3.75 MiB. Larger animated WebP results become a JPEG of the first frame on the full canvas. Canceling the request also cancels queued or active image conversion and propagates the cancellation to the caller.
+
+A tool can return a content list containing text and images. For each image, supply `type: "image"`, an accurate `mimeType` and base64 `data` without a data URL prefix. Yukino hosts accept PNG, JPEG, GIF and WebP. An MCP App view is delivered separately through its registered `ui://` resource.
+
+The [Node host](../yukino/README.md#images-and-screenshots) uses sharp for image transforms. The [Go host](../../apps/yukino/README.md#images-and-screenshots) uses Go codecs. The standalone MCP server does not need a separate sharp installation. The host keeps content order, reports the converted MIME type and substitutes a text note when a large image cannot be processed. If a result contains only text after conversion, the host uses its text output.
+
+When diagnosing a missing image, check the response MIME type, decode the base64 locally with synthetic data and compare its byte length with the 3.75 MiB passthrough threshold. If only larger images fail on Node, run the [worker diagnostic](../yukino/README.md#verify-an-image-installation) in the host installation.
+
 ## Tools
 
 [Public tool names](./src/tools/names.ts) and [registered modules](./src/tools/index.ts) define the server catalog.

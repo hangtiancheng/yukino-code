@@ -6,6 +6,12 @@ Follow the [workspace instructions](../../AGENTS.md). Run package commands from 
 - Keep the SDK independent of the terminal UI. The build checks library imports and export collisions. Build the Remote browser with `pnpm --filter @yukino.js/yukino build:browser` or run the full package build.
 - Run focused tests with `pnpm --filter @yukino.js/yukino exec vitest run tests/<file>.test.ts`. For installer changes, run `tests/install-config-template.test.ts` with Bash and PowerShell (`pwsh`) on PATH on macOS or Linux.
 
+## Image processing and packaging
+
+- Keep sharp in the Node image worker. The CLI and SDK builds must resolve it externally so the native loader can find the target-specific packages. Browser and mobile modules may import shared image constants and types.
+- Preserve the [image contract](README.md#images-and-screenshots) across file reads, MCP results and ComputerUse. Test the passthrough boundary, the pixel limit, format detection, first-frame conversion, alpha, scaled crops, cancellation and byte budgets. Compare dimensions and media types with the Go tests.
+- Run `pnpm --filter @yukino.js/yukino exec vitest run tests/images.test.ts tests/computer-use.test.ts tests/mcp-content.test.ts tests/build-guards.test.ts`. Build the package and run the [installed worker check](README.md#verify-an-image-installation) after changing dependencies, worker entry points or deployment settings.
+
 ## Module constants and prompts (src/<module>/)
 
 Every module under `src/` centralizes its module-level constants in `constants.ts` and its model-facing prompt text in `prompts.ts` (create `prompts.ts` only when the module has prompt text; skip `constants.ts` when there is nothing to centralize).

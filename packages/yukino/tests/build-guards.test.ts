@@ -139,8 +139,8 @@ describe("source entry organization", () => {
   });
 });
 
-describe("Code Mode worker build", () => {
-  it("emits a standalone worker and leaves quickjs-wasi external in both builds", async () => {
+describe("worker builds", () => {
+  it("leaves sharp and quickjs-wasi external in the CLI and library", async () => {
     expect(cliConfig.entry).toHaveProperty(
       "code-mode-worker",
       "src/code-mode/code-mode-worker.ts",
@@ -154,7 +154,10 @@ describe("Code Mode worker build", () => {
       try {
         await build({
           ...config,
-          entry: { "code-mode-worker": "src/code-mode/code-mode-worker.ts" },
+          entry: {
+            "code-mode-worker": "src/code-mode/code-mode-worker.ts",
+            "image-worker": "src/images/image-worker.ts",
+          },
           outDir,
           clean: false,
           dts: false,
@@ -168,6 +171,13 @@ describe("Code Mode worker build", () => {
         );
         expect(source).toMatch(/from ["']quickjs-wasi["']/);
         expect(source).not.toContain("class QuickJS");
+        expect(config.entry).toHaveProperty(
+          "image-worker",
+          "src/images/image-worker.ts",
+        );
+        expect(readFileSync(join(outDir, "image-worker.js"), "utf8")).toMatch(
+          /from ["']sharp["']/,
+        );
       } finally {
         rmSync(outDir, { recursive: true, force: true });
       }
@@ -215,7 +225,7 @@ describe("library build ui-only dependency guard", () => {
       "zod",
       "@anthropic-ai/sdk",
       "express",
-      "jimp",
+      "sharp",
       "ws",
     ]) {
       expect(uiOnlyPattern.test(specifier)).toBe(false);

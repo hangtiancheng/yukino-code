@@ -19,7 +19,6 @@ NODE ?= node
 BUILD_DIR ?= dist
 BUILD_FLAGS ?= -trimpath
 LDFLAGS ?= -s -w
-BUILD_CGO_ENABLED ?= 0
 TEST_FLAGS ?=
 BUILD_GOOS := $(shell $(GO) env GOOS)
 BINARY_SUFFIX := $(if $(filter windows,$(BUILD_GOOS)),.exe,)
@@ -32,7 +31,6 @@ remote/browser/dist/index.html:
 	$(MAKE) sync-browser-dist
 
 .PHONY: dev dev-android
-dev dev-android: export CGO_ENABLED = 0
 dev dev-android: remote/browser/dist/index.html
 dev:
 	$(AIR)
@@ -45,7 +43,7 @@ dev-android:
 .PHONY: build cross-compile $(CROSS_TARGETS)
 build:
 	@mkdir -p "$(BUILD_DIR)"
-	CGO_ENABLED=$(BUILD_CGO_ENABLED) $(GO) build $(BUILD_FLAGS) -ldflags "$(LDFLAGS)" -o "$(BUILD_DIR)/yukino$(BINARY_SUFFIX)" ./cmd/yukino
+	$(GO) build $(BUILD_FLAGS) -ldflags "$(LDFLAGS)" -o "$(BUILD_DIR)/yukino$(BINARY_SUFFIX)" ./cmd/yukino
 
 win32-arm64: CROSS_GOOS := windows
 win32-arm64: CROSS_GOARCH := arm64
@@ -62,7 +60,7 @@ darwin-x64: CROSS_GOARCH := amd64
 
 $(CROSS_TARGETS):
 	@mkdir -p "$(BUILD_DIR)/$@"
-	CGO_ENABLED=$(BUILD_CGO_ENABLED) GOOS=$(CROSS_GOOS) GOARCH=$(CROSS_GOARCH) $(GO) build $(BUILD_FLAGS) -ldflags "$(LDFLAGS)" -o "$(BUILD_DIR)/$@/yukino$(if $(filter windows,$(CROSS_GOOS)),.exe,)" ./cmd/yukino
+	GOOS=$(CROSS_GOOS) GOARCH=$(CROSS_GOARCH) $(GO) build $(BUILD_FLAGS) -ldflags "$(LDFLAGS)" -o "$(BUILD_DIR)/$@/yukino$(if $(filter windows,$(CROSS_GOOS)),.exe,)" ./cmd/yukino
 
 cross-compile: $(CROSS_TARGETS)
 

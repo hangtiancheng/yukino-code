@@ -31,6 +31,8 @@ Anyone with the invitation can control the workspace. Each server restart create
 
 ## Files and code
 
+The active host processes the attachment. A [Node host](../yukino/README.md#images-and-screenshots) loads sharp on the computer. The [Go host](../../apps/yukino/README.md#images-and-screenshots) uses its own codecs on a computer or an Android device. Both keep small attachments intact, including metadata. Check photos for sensitive details before sending.
+
 Tap the image button to attach photos. Thumbnails appear above your draft. Pending uploads resume automatically when the workspace reconnects. An expired invitation stops uploads and requires a new link. Tap the cross to remove an image or the retry icon if an upload fails. You can send images on their own once all uploads finish.
 
 Tap the folder icon in the composer. Browse folders, filter by name or use the new file button to start an empty draft. Tap a file to preview it. Use the pencil to edit, the eye to preview changes, **Save** to write to the workspace and **@** to mention the saved file in chat. The copy button copies a whole code block. The editor, file previews, fenced Markdown code and tool diffs share the same syntax highlighting.
@@ -69,7 +71,9 @@ CI runs the package checks against the built SDK. See [Contributing](../../CONTR
 
 ### Android development builds
 
-Gradle runs `scripts/build-harness.mjs` for the requested build type. Debug and release use separate output directories under `modules/yukino-harness/android/build/generated/jniLibs`. Each package includes one ARM64 Go executable at `arm64-v8a/libyukino.so` with CGO disabled. The config plugin enables extraction. iOS builds exclude this module.
+Gradle runs `scripts/build-harness.mjs` for the requested build type. Debug and release use separate output directories under `modules/yukino-harness/android/build/generated/jniLibs`. Each package includes one ARM64 Go executable at `arm64-v8a/libyukino.so`. The config plugin enables extraction. iOS builds exclude this module.
+
+The script sets `GOOS=android` and `GOARCH=arm64` and passes through the compiler environment. Check `GOOS=android GOARCH=arm64 go env CGO_ENABLED CC CXX` in a Unix shell. If cgo is enabled, point `CC` and `CXX` at the Android NDK ARM64 Clang drivers for the app’s API level and provide any required target libraries. A host compiler may fail on Android headers or produce an incompatible binary. Clear host-only compiler overrides to use Go’s cross-build defaults.
 
 - `pnpm --filter @yukino.js/mobile build:harness debug` retains DWARF and symbols. Go disables optimization and inlining for Yukino packages so breakpoints and local variables are easier to inspect. Dependencies retain their default optimizations.
 - `pnpm --filter @yukino.js/mobile build:harness` defaults to release. It uses normal Go optimizations and strips symbols and DWARF with `-s -w`.

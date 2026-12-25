@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { Jimp } from "jimp";
+import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -588,11 +588,11 @@ describe("ComputerUseTool", () => {
   });
 
   it("runs an OpenAI-style batch in order and returns the post-batch screenshot", async () => {
-    const png = await new Jimp({
-      width: 800,
-      height: 600,
-      color: 0x0a141eff,
-    }).getBuffer("image/png");
+    const png = await sharp({
+      create: { width: 800, height: 600, channels: 4, background: "#0a141e" },
+    })
+      .png()
+      .toBuffer();
     const calls: { command: string; args: readonly string[] }[] = [];
     const runCommand = vi.fn(
       async (command: string, args: readonly string[]) => {
@@ -645,11 +645,11 @@ describe("ComputerUseTool", () => {
   });
 
   it("takes a follow-up screenshot when the batch has none", async () => {
-    const png = await new Jimp({
-      width: 800,
-      height: 600,
-      color: 0x0a141eff,
-    }).getBuffer("image/png");
+    const png = await sharp({
+      create: { width: 800, height: 600, channels: 4, background: "#0a141e" },
+    })
+      .png()
+      .toBuffer();
     const commands: string[] = [];
     const runCommand = vi.fn(
       async (command: string, args: readonly string[]) => {
@@ -704,11 +704,16 @@ describe("ComputerUseTool", () => {
   });
 
   it("returns screenshots as image tool-result blocks and scales later coordinates", async () => {
-    const png = await new Jimp({
-      width: 2_000,
-      height: 1_000,
-      color: 0x0a141eff,
-    }).getBuffer("image/png");
+    const png = await sharp({
+      create: {
+        width: 2_000,
+        height: 1_000,
+        channels: 4,
+        background: "#0a141e",
+      },
+    })
+      .png()
+      .toBuffer();
     const calls: { command: string; args: readonly string[] }[] = [];
     const runCommand = vi.fn(
       async (command: string, args: readonly string[]) => {
@@ -742,7 +747,9 @@ describe("ComputerUseTool", () => {
     if (block?.type !== "image" || block.source.type !== "base64") {
       throw new Error("Expected an image block");
     }
-    const cropped = await Jimp.read(Buffer.from(block.source.data, "base64"));
+    const cropped = await sharp(
+      Buffer.from(block.source.data, "base64"),
+    ).metadata();
     expect(cropped.width).toBe(1000);
     expect(cropped.height).toBe(501);
 

@@ -15,6 +15,32 @@ pnpm --filter @yukino.js/yukino dev
 
 The install runs Husky's `prepare` script. Run `pnpm prepare` to reinstall the hooks after moving a checkout. CI disables local hooks with `HUSKY=0` and runs the checks explicitly.
 
+## Native dependencies and cross-compilation
+
+C++ libraries, native addons, prebuilt binaries and cgo are supported. Check the target operating system, CPU, libc and available prebuilds before changing a native dependency. Record any new compiler or runtime requirements in the affected package guide. Keep third-party install scripts scoped to packages that need them.
+
+For Node, keep optional dependencies enabled. Run the following after changing image processing, the CLI bundle or the workspace lockfile.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @yukino.js/yukino exec vitest run tests/images.test.ts tests/computer-use.test.ts tests/mcp-content.test.ts tests/build-guards.test.ts
+pnpm --filter @yukino.js/yukino build
+go test -race ./apps/yukino/images ./apps/yukino/mcp
+```
+
+Run the [SDK image check](packages/yukino/README.md#verify-an-image-installation) from an installed package. Verify the [desktop production tree](packages/app/README.md#build-and-package) when changing SDK packaging. Refresh the [Nix dependency hash](nix/README.md#refresh-package-hashes) after dependency changes.
+
+For Go, native builds and development servers inherit the toolchain settings. The race detector needs a working host compiler. Cross-compiling with cgo requires a compiler and sysroot for the destination. Inspect the active settings and build from the repository root after preparing the browser assets.
+
+```sh
+go env GOOS GOARCH CGO_ENABLED CC CXX
+make -C apps/yukino build
+go build -o apps/mcp/dist/yukino-mcp ./apps/mcp/cmd/yukino-mcp
+go version -m apps/yukino/dist/yukino
+```
+
+For a multi-target check on a Unix host, use `env -u CGO_ENABLED -u CC -u CXX make -C apps/yukino cross-compile` to let Go choose defaults for each target. For a specific cgo build, set the target compiler explicitly, for example `CGO_ENABLED=1 CC=aarch64-linux-gnu-gcc CXX=aarch64-linux-gnu-g++ make -C apps/yukino linux-arm64` with that toolchain installed. Cross-compilation checks linking. Run the resulting binary on the destination to verify dynamic libraries and runtime behavior.
+
 ## Reload the Go Remote server
 
 Run `make -C apps/yukino dev` from the repository root. Make prepares the embedded browser if it is missing and runs a pinned version of [Air](https://github.com/air-verse/air) with Go. The first run needs network access to download the tool. The server runs in `apps/yukino` and listens on `127.0.0.1:18888`. For a USB-connected Android device, run `adb reverse tcp:18888 tcp:18888` to reach it from the phone.
@@ -51,7 +77,7 @@ git diff --check
 ## Submit a change
 
 1. Create a topic branch. Keep edits focused, write English UI text and documentation, and add tests that reproduce the behavior.
-2. Check direct, transitive and optional dependencies before adding or updating packages. Exclude dependencies that provide or require C++ native capabilities, including prebuilt addons and `sharp`. Commit lockfile changes with the corresponding manifest changes. Explain each necessary pnpm override beside it and state when it can be removed.
+2. Check direct, transitive and optional dependencies before adding or updating packages. Document the target architectures, toolchains and runtime libraries used by native dependencies. Commit lockfile changes with the corresponding manifest changes. Explain each necessary pnpm override beside it and state when it can be removed.
 3. Stage the intended files. The pre-commit hook runs ESLint where configured, Prettier and gofmt on matching staged files. It then copies the staged version from `packages/yukino/package.json` into `apps/yukino/LATEST` and stages that file. Change the version in the package manifest only. Use `pnpm lint-staged` to repeat it and `git diff --cached` to review the result.
 4. Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a short imperative subject. For example, `fix(mcp): skip malformed project server entries`. Use a blank line before the body. Explain incompatible changes and migration steps in a `BREAKING CHANGE:` footer. The commit-msg hook uses [commitlint](commitlint.config.mjs). Preview a message with `echo "docs: clarify project trust" | pnpm exec commitlint`.
 5. Open a pull request against `main`. Explain the user impact, link related issues, list checks and include redacted screenshots for UI changes. Flag any untested platforms or release steps. Address review feedback and keep CI green.

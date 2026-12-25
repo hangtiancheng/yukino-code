@@ -4,11 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
+	"errors"
 	"image"
 	"image/color"
 	"image/gif"
 	"image/jpeg"
+	"image/png"
+	"os"
 	"testing"
+	"time"
 
 	"golang.org/x/image/bmp"
 )
@@ -94,23 +99,44 @@ func TestProcessImageGIFInputPreservesPNG(t *testing.T) {
 	}
 }
 
-func TestProcessImageBMPFallsToJPEG(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 64, 32))
-	for x := 0; x < 64; x++ {
-		for y := 0; y < 32; y++ {
-			img.Set(x, y, color.RGBA{R: uint8(x * 4), G: uint8(y * 8), B: 10, A: 255})
-		}
-	}
+func TestProcessImageRejectsUnsupportedFormat(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
 	var buf bytes.Buffer
 	if err := bmp.Encode(&buf, img); err != nil {
 		t.Fatal(err)
 	}
-	processed, err := ProcessImage(context.Background(), ImageProcessingRequest{Bytes: buf.Bytes()})
-	if err != nil {
-		t.Fatalf("process: %v", err)
+	if _, err := ProcessImage(t.Context(), ImageProcessingRequest{Bytes: buf.Bytes()}); err == nil || err.Error() != "Unsupported image format." {
+		t.Fatalf("expected unsupported format, got %v", err)
 	}
-	if processed.MediaType != MediaTypeJPEG {
-		t.Fatalf("mediaType = %s, want jpeg for bmp source", processed.MediaType)
+}
+
+func TestProcessImagePixelLimit(t *testing.T) {
+	data := []byte("GIF89a\x00\x00\x00\x00\x00\x00\x00")
+	binary.LittleEndian.PutUint16(data[6:], 10001)
+	binary.LittleEndian.PutUint16(data[8:], 10000)
+	if _, err := ProcessImage(t.Context(), ImageProcessingRequest{Bytes: data}); err == nil || err.Error() != "Image exceeds the pixel limit." {
+		t.Fatalf("expected pixel limit error, got %v", err)
+	}
+}
+
+func TestProcessImageCancelWhileQueued(t *testing.T) {
+	queue <- struct{}{}
+	defer func() { <-queue }()
+	reason := errors.New("cancel queued image")
+	ctx, cancel := context.WithTimeoutCause(t.Context(), 10*time.Millisecond, reason)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := ProcessImage(ctx, ImageProcessingRequest{})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, reason) {
+			t.Fatalf("expected cancellation cause, got %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("queued job blocked cancellation")
 	}
 }
 
@@ -234,5 +260,81 @@ func TestProcessImageAbortedContext(t *testing.T) {
 func TestProcessImageInvalidBytes(t *testing.T) {
 	if _, err := ProcessImage(context.Background(), ImageProcessingRequest{Bytes: []byte("not an image")}); err == nil {
 		t.Fatal("expected decode error")
+	}
+}
+
+func BenchmarkProcessImage(b *testing.B) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1600, 900))); err != nil {
+		b.Fatal(err)
+	}
+	data := buf.Bytes()
+	request := ImageProcessingRequest{
+		Bytes:      data,
+		Screenshot: &ScreenshotOptions{ScreenWidth: 1600, ScreenHeight: 900, MaxWidth: 800, MaxHeight: 450},
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := ProcessImage(b.Context(), request); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestAnimatedWebP(t *testing.T) {
+	data, err := os.ReadFile("testdata/animated.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := ProcessScreenshot(t.Context(), data, ScreenshotOptions{MaxWidth: 32, MaxHeight: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := decodeProcessed(t, output)
+	if img.Bounds() != image.Rect(0, 0, 32, 24) {
+		t.Fatal(img.Bounds())
+	}
+	for _, pt := range []image.Point{{0, 0}, {7, 4}, {8, 4}, {23, 19}, {24, 20}} {
+		want := color.NRGBA{}
+		if pt.In(image.Rect(8, 4, 24, 20)) {
+			want = color.NRGBA{R: 255, A: 255}
+		}
+		if got := color.NRGBAModel.Convert(img.At(pt.X, pt.Y)); got != want {
+			t.Fatalf("%v: got %v, want %v", pt, got, want)
+		}
+	}
+	for _, offset := range []int{48, 52, 58, 76} {
+		bad := bytes.Clone(data)
+		bad[offset] = 0xff
+		if _, err := ProcessImage(t.Context(), ImageProcessingRequest{Bytes: bad}); err == nil {
+			t.Fatalf("accepted invalid frame at %d", offset)
+		}
+	}
+}
+
+type cancelOnRead struct {
+	image.Image
+	cancel context.CancelFunc
+}
+
+func (img cancelOnRead) At(x, y int) color.Color {
+	img.cancel()
+	return img.Image.At(x, y)
+}
+
+func TestCancelDuringImageProcessing(t *testing.T) {
+	for _, tc := range []struct {
+		mime  string
+		width int
+	}{
+		{"image/png", 128}, {"image/jpeg", 128}, {"image/png", MaxDimensionPX + 1},
+	} {
+		ctx, cancel := context.WithCancel(t.Context())
+		img := cancelOnRead{image.NewRGBA(image.Rect(0, 0, tc.width, 16)), cancel}
+		output, err := compress(ctx, img, tc.mime, false)
+		cancel()
+		if !errors.Is(err, context.Canceled) || output != nil {
+			t.Fatalf("%+v: expected cancellation, got %v", tc, err)
+		}
 	}
 }

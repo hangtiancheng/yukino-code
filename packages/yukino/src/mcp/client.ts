@@ -198,11 +198,13 @@ function asDict(
 
 export async function mcpContentToToolOutput(
   content: unknown[],
+  signal?: AbortSignal,
 ): Promise<Pick<ToolResult, "output" | "contentBlocks">> {
   const textParts: string[] = [];
   const contentBlocks: ToolResultContentBlock[] = [];
   let hasImage = false;
 
+  signal?.throwIfAborted();
   for (const raw of content) {
     const c = isRecord(raw) ? raw : {};
     if (
@@ -215,7 +217,9 @@ export async function mcpContentToToolOutput(
         const resized = await maybeResizeAndDownsampleImage(
           Buffer.from(c.data, "base64"),
           asImageMediaType(c.mimeType),
+          signal,
         );
+        signal?.throwIfAborted();
         contentBlocks.push({
           type: "image",
           source: {
@@ -228,6 +232,7 @@ export async function mcpContentToToolOutput(
         hasImage = true;
         continue;
       } catch {
+        signal?.throwIfAborted();
         log.warn("mcp image dropped (too large to fit the API limit)");
         const note =
           "[note: an image returned by the tool was too large and was dropped]";
@@ -795,7 +800,7 @@ export class MCPClient {
     entry: ToolInvocationEntry = "direct",
   ): Promise<MCPCallResult> {
     const result = await this.callToolResult(name, args, abortSignal, entry);
-    const converted = await mcpContentToToolOutput(result.content);
+    const converted = await mcpContentToToolOutput(result.content, abortSignal);
     const ui = this.tools.get(name)?._meta?.ui;
     const resourceUri = isRecord(ui) ? ui.resourceUri : undefined;
     return {

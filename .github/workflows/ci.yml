@@ -120,10 +120,8 @@ jobs:
             exit 1
           fi
       - run: pnpm check:go
-      - name: Build without cgo
+      - name: Build Go CLI and MCP server
         run: go build -o "$RUNNER_TEMP/" ./apps/yukino/cmd/yukino ./apps/mcp/cmd/yukino-mcp
-        env:
-          CGO_ENABLED: "0"
 
   ci:
     name: Test & Build

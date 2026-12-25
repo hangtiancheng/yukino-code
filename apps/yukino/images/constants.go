@@ -8,6 +8,7 @@ const (
 	// On-disk admission cap for LoadImageAttachment (pre-read memory bound).
 	MaxImageInputBytes = 50 * 1024 * 1024
 
+	MaxImagePixels = 100_000_000
 	MaxDimensionPX = 2000
 
 	ImageWorkerTimeoutMS        = 120_000

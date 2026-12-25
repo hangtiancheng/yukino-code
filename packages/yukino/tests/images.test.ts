@@ -1,14 +1,10 @@
-// These tests run the REAL jimp pipeline (no mocks): fixtures are generated
-// with jimp itself and tests/fixtures/test.png is a real screenshot (JPEG bytes behind
-// a .png extension, which doubles as a magic-bytes-vs-extension fixture).
-
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import encodeWebp, { init as initWebp } from "@jsquash/webp/encode.js";
-import { Jimp, type JimpInstance } from "jimp";
+import sharp from "sharp";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -22,8 +18,10 @@ import {
   ImageTooLargeError,
   loadImageAttachment,
   maybeResizeAndDownsampleImage,
+  processImage,
   processScreenshot,
 } from "@/images/index.js";
+
 const TEST_PNG_PATH = join(
   dirname(fileURLToPath(import.meta.url)),
   "fixtures",
@@ -42,53 +40,26 @@ const WEBP_MAGIC = Buffer.concat([
   Buffer.from("WEBP", "ascii"),
 ]);
 
-// Random noise is nearly incompressible, which is the cheapest way to make
-// real oversized fixtures. Generated once and shared across tests.
-function noiseImage(width: number, height: number): JimpInstance {
-  const image = new Jimp({ width, height, color: 0x808080ff });
-  const data = image.bitmap.data;
-  for (let i = 0; i < data.length; i += 4) {
-    data[i] = (Math.random() * 256) | 0;
-    data[i + 1] = (Math.random() * 256) | 0;
-    data[i + 2] = (Math.random() * 256) | 0;
-    data[i + 3] = 255;
-  }
-  return image;
+function noiseImage(width: number, height: number) {
+  return sharp(randomBytes(width * height * 3), {
+    raw: { width, height, channels: 3 },
+  });
 }
 
-// 1600x1600 noise PNG ≈ 8MB: over the 3.75MB passthrough target but under the
-// 2000px dimension cap, so only re-encoding (not resizing) is required. Noise
-// is incompressible, so the PNG attempt fails and the JPEG ladder wins.
 let oversizedPng: Buffer;
-// 3000x3000 noise JPEG (q100) ≈ 10MB: over both the size and dimension caps.
 let oversizedJpeg: Buffer;
 let oversizedWebp: Buffer;
 
 beforeAll(async () => {
-  [oversizedPng, oversizedJpeg] = await Promise.all([
-    noiseImage(1600, 1600).getBuffer("image/png"),
-    noiseImage(3000, 3000).getBuffer("image/jpeg", { quality: 100 }),
+  const noise = noiseImage(1600, 1600);
+  [oversizedPng, oversizedJpeg, oversizedWebp] = await Promise.all([
+    noise.clone().png().toBuffer(),
+    noiseImage(3000, 3000).jpeg({ quality: 100 }).toBuffer(),
+    noise.clone().webp({ lossless: true, effort: 0 }).toBuffer(),
   ]);
-  expect(oversizedPng.length).toBeGreaterThan(MAX_IMAGE_BYTES_PASSTHROUGH);
-  expect(oversizedJpeg.length).toBeGreaterThan(MAX_IMAGE_BYTES_PASSTHROUGH);
-  await initWebp({
-    wasmBinary: readFileSync(
-      new URL(import.meta.resolve("@jsquash/webp/codec/enc/webp_enc.wasm")),
-    ),
-  });
-  const webpImage = await Jimp.read(oversizedPng);
-  oversizedWebp = Buffer.from(
-    await encodeWebp(
-      {
-        width: webpImage.width,
-        height: webpImage.height,
-        data: new Uint8ClampedArray(webpImage.bitmap.data),
-        colorSpace: "srgb",
-      },
-      { lossless: 1 },
-    ),
-  );
-  expect(oversizedWebp.length).toBeGreaterThan(MAX_IMAGE_BYTES_PASSTHROUGH);
+  for (const bytes of [oversizedPng, oversizedJpeg, oversizedWebp]) {
+    expect(bytes.length).toBeGreaterThan(MAX_IMAGE_BYTES_PASSTHROUGH);
+  }
 }, 60_000);
 
 describe("detect", () => {
@@ -131,13 +102,21 @@ describe("loadImageAttachment (real file)", () => {
   });
 });
 
-describe("maybeResizeAndDownsampleImage (real jimp)", () => {
+describe("maybeResizeAndDownsampleImage", () => {
   it("passes small images through byte-identical without re-encoding", async () => {
     const buf = readFileSync(TEST_PNG_PATH);
     const result = await maybeResizeAndDownsampleImage(buf, "image/jpeg");
     expect(result.data).toBe(buf.toString("base64"));
     expect(result.mediaType).toBe("image/jpeg");
     expect(result.byteLength).toBe(buf.length);
+  });
+
+  it("passes through exactly the raw byte limit", async () => {
+    const bytes = Buffer.alloc(MAX_IMAGE_BYTES_PASSTHROUGH);
+    PNG_MAGIC.copy(bytes);
+    const result = await maybeResizeAndDownsampleImage(bytes, "image/png");
+    expect(result.byteLength).toBe(bytes.length);
+    expect(Buffer.from(result.data, "base64").equals(bytes)).toBe(true);
   });
 
   it("rejects empty buffers", async () => {
@@ -155,8 +134,8 @@ describe("maybeResizeAndDownsampleImage (real jimp)", () => {
     expect(result.byteLength).toBeLessThanOrEqual(MAX_IMAGE_BYTES_PASSTHROUGH);
     // Noise cannot be compressed as PNG, so the ladder falls through to JPEG.
     // 1600px is already under the cap and must not be rescaled.
-    const image = await Jimp.read(Buffer.from(result.data, "base64"));
-    expect(image.mime).toBe("image/jpeg");
+    const image = await sharp(Buffer.from(result.data, "base64")).metadata();
+    expect(`image/${image.format}`).toBe("image/jpeg");
     expect(image.width).toBe(1600);
     expect(image.height).toBe(1600);
   }, 50_000);
@@ -168,8 +147,8 @@ describe("maybeResizeAndDownsampleImage (real jimp)", () => {
     );
     expect(result.mediaType).toBe("image/jpeg");
     expect(result.byteLength).toBeLessThanOrEqual(MAX_IMAGE_BYTES_PASSTHROUGH);
-    const image = await Jimp.read(Buffer.from(result.data, "base64"));
-    expect(image.mime).toBe("image/jpeg");
+    const image = await sharp(Buffer.from(result.data, "base64")).metadata();
+    expect(`image/${image.format}`).toBe("image/jpeg");
     expect(image.width).toBe(MAX_DIMENSION_PX);
     expect(image.height).toBe(MAX_DIMENSION_PX);
   }, 50_000);
@@ -190,13 +169,13 @@ describe("maybeResizeAndDownsampleImage (real jimp)", () => {
       "image/webp",
     );
     expect(result.byteLength).toBeLessThanOrEqual(MAX_IMAGE_BYTES_PASSTHROUGH);
-    const image = await Jimp.read(Buffer.from(result.data, "base64"));
+    const image = await sharp(Buffer.from(result.data, "base64")).metadata();
     expect(image.width).toBe(1600);
     expect(image.height).toBe(1600);
-    expect(image.mime).toBe(result.mediaType);
+    expect(`image/${image.format}`).toBe(result.mediaType);
   });
 
-  it("compresses a 48MP JPEG beyond jpeg-js's default decode memory budget", async () => {
+  it("compresses a 48MP JPEG", async () => {
     const jpeg = readFileSync(new URL("./fixtures/48mp.jpg", import.meta.url));
     const input = Buffer.concat([
       jpeg,
@@ -204,7 +183,7 @@ describe("maybeResizeAndDownsampleImage (real jimp)", () => {
     ]);
     const result = await maybeResizeAndDownsampleImage(input, "image/jpeg");
     expect(result.byteLength).toBeLessThanOrEqual(MAX_IMAGE_BYTES_PASSTHROUGH);
-    const image = await Jimp.read(Buffer.from(result.data, "base64"));
+    const image = await sharp(Buffer.from(result.data, "base64")).metadata();
     expect(image.width).toBe(2000);
     expect(image.height).toBe(1500);
   });
@@ -260,14 +239,10 @@ describe("maybeResizeAndDownsampleImage (real jimp)", () => {
     await active;
   });
 
-  it("throws ImageTooLargeError when jimp fails on an oversized corrupt buffer", async () => {
-    // PNG magic followed by garbage: sniffable as an image, but jimp cannot
-    // decode it. Over the passthrough target there is no valid fallback —
-    // passing it through would exceed the 5MB base64 API limit (regression
-    // test for the raw-vs-base64 fallback bug).
+  it("throws ImageTooLargeError on an oversized corrupt buffer", async () => {
     const corrupt = Buffer.concat([
-      PNG_MAGIC,
-      Buffer.alloc(Math.floor(MAX_IMAGE_BYTES_PASSTHROUGH) + 1024, 0xab),
+      PNG_MAGIC.subarray(0, 8),
+      Buffer.alloc(MAX_IMAGE_BYTES_PASSTHROUGH, 0xab),
     ]);
     await expect(
       maybeResizeAndDownsampleImage(corrupt, "image/png"),
@@ -277,20 +252,121 @@ describe("maybeResizeAndDownsampleImage (real jimp)", () => {
     ).rejects.toThrow(/compression failed/);
   });
 
-  it("still passes a small corrupt buffer through (jimp never consulted)", async () => {
+  it("still passes a small corrupt buffer through without decoding", async () => {
     const corrupt = Buffer.concat([PNG_MAGIC, Buffer.alloc(1024, 0xab)]);
     const result = await maybeResizeAndDownsampleImage(corrupt, "image/png");
     expect(result.data).toBe(corrupt.toString("base64"));
   });
 });
 
+describe("worker input validation", () => {
+  it("rejects vector and unsupported raster inputs", async () => {
+    for (const bytes of [
+      Buffer.from(
+        '<svg width="1" height="1" xmlns="http://www.w3.org/2000/svg"/>',
+      ),
+      await noiseImage(3, 2).tiff().toBuffer(),
+    ]) {
+      await expect(processImage({ bytes })).rejects.toThrow(
+        "Unsupported image format",
+      );
+    }
+  });
+
+  it("rejects oversized dimensions before decoding the pixels", async () => {
+    const bytes = await noiseImage(3, 2).gif().toBuffer();
+    bytes.writeUInt16LE(10001, 6);
+    bytes.writeUInt16LE(10000, 8);
+    await expect(processImage({ bytes })).rejects.toThrow(/pixel limit/i);
+  });
+
+  it("preserves transparency when converting GIF to PNG", async () => {
+    const bytes = await sharp({
+      create: { width: 3, height: 2, channels: 4, background: "transparent" },
+    })
+      .gif()
+      .toBuffer();
+    const result = await processImage({ bytes });
+    expect(result).toMatchObject({
+      mediaType: "image/png",
+      width: 3,
+      height: 2,
+    });
+    const pixel = await sharp(Buffer.from(result.data, "base64"))
+      .raw()
+      .toBuffer();
+    expect(pixel[3]).toBe(0);
+  });
+});
+
 describe("screenshot processing", () => {
+  it("places the first animated WebP frame on its transparent canvas", async () => {
+    const bytes = readFileSync(
+      new URL(
+        "../../../apps/yukino/images/testdata/animated.webp",
+        import.meta.url,
+      ),
+    );
+    const result = await processScreenshot(bytes, {
+      coordinateScaleX: 1,
+      coordinateScaleY: 1,
+      screenWidth: 0,
+      screenHeight: 0,
+      maxWidth: 32,
+      maxHeight: 24,
+    });
+    expect(result).toMatchObject({
+      width: 32,
+      height: 24,
+      mediaType: "image/png",
+    });
+    const pixels = await sharp(Buffer.from(result.data, "base64"))
+      .ensureAlpha()
+      .raw()
+      .toBuffer();
+    for (const [x, y] of [
+      [0, 0],
+      [7, 4],
+      [8, 4],
+      [23, 19],
+      [24, 20],
+    ]) {
+      const start = 4 * (32 * y + x);
+      expect([...pixels.subarray(start, start + 4)]).toEqual(
+        x >= 8 && x < 24 && y >= 4 && y < 20 ? [255, 0, 0, 255] : [0, 0, 0, 0],
+      );
+    }
+  });
+
+  it("keeps the logical screen size when a large crop falls back to JPEG", async () => {
+    const result = await processScreenshot(oversizedPng, {
+      screenWidth: 800,
+      screenHeight: 800,
+      maxWidth: 400,
+      maxHeight: 400,
+      coordinateScaleX: 2,
+      coordinateScaleY: 2,
+      region: [50, 25, 400, 400],
+    });
+    expect(result).toMatchObject({
+      mediaType: "image/jpeg",
+      width: 1400,
+      height: 1500,
+      screenWidth: 800,
+      screenHeight: 800,
+    });
+    expect(result.byteLength).toBeLessThanOrEqual(MAX_IMAGE_BYTES_PASSTHROUGH);
+    expect(await sniffMediaType(Buffer.from(result.data, "base64"))).toBe(
+      "image/jpeg",
+    );
+  });
+
   it("normalizes Retina pixels and crops using the displayed coordinate space", async () => {
-    const png = await new Jimp({
-      width: 2000,
-      height: 1000,
-      color: 0x0a141eff,
-    }).getBuffer("image/png");
+    const png = await sharp({
+      create: { width: 2000, height: 1000, channels: 4, background: "#0a141e" },
+    })
+      .png()
+      .toBuffer();
     const options = {
       screenWidth: 1000,
       screenHeight: 500,
@@ -306,13 +382,31 @@ describe("screenshot processing", () => {
       screenWidth: 1000,
       screenHeight: 500,
     });
+    await expect(
+      processScreenshot(png, { ...options, region: [0, 0, 1] }),
+    ).rejects.toThrow(/region requires/);
+    const edge = await processScreenshot(png, {
+      ...options,
+      region: [1000, 500, 1001, 501],
+    });
+    expect(edge).toMatchObject({
+      width: 1,
+      height: 1,
+      screenWidth: 1000,
+      screenHeight: 500,
+    });
     const cropped = await processScreenshot(png, {
       ...options,
       region: [100, 50, 200, 100],
     });
-    const image = await Jimp.read(Buffer.from(cropped.data, "base64"));
+    const { data, info: image } = await sharp(
+      Buffer.from(cropped.data, "base64"),
+    )
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
     expect(image.width).toBe(200);
     expect(image.height).toBe(100);
-    expect(image.getPixelColor(0, 0)).toBe(0x0a141eff);
+    expect(data.readUInt32BE(0)).toBe(0x0a141eff);
   });
 });

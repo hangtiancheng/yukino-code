@@ -376,6 +376,7 @@ func (c *Client) ListTools(ctx context.Context) ([]MCPTool, error) {
 		return nil, fmt.Errorf("%s", MCPNotConnectedError)
 	}
 	var tools []MCPTool
+	seenNames := make(map[string]bool)
 	seenCursors := map[string]bool{}
 	cursor := ""
 	for {
@@ -391,6 +392,11 @@ func (c *Client) ListTools(ctx context.Context) ([]MCPTool, error) {
 			return nil, fmt.Errorf("MCP tool listing exceeds limit")
 		}
 		for _, tool := range result.Tools {
+			name := BuildMCPToolName(c.Name, tool.Name)
+			if seenNames[name] {
+				return nil, fmt.Errorf("MCP sanitized tool name collision")
+			}
+			seenNames[name] = true
 			schema := map[string]any{}
 			switch value := tool.InputSchema.(type) {
 			case map[string]any:
@@ -456,6 +462,16 @@ func (c *Client) ListTools(ctx context.Context) ([]MCPTool, error) {
 		}
 	}
 	return visible, nil
+}
+
+func (c *Client) registryNames() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	names := make([]string, 0, len(c.tools))
+	for name := range c.tools {
+		names = append(names, BuildMCPToolName(c.Name, name))
+	}
+	return names
 }
 
 func (c *Client) GetTool(name string) (MCPTool, bool) {
@@ -529,7 +545,10 @@ func (c *Client) CallTool(ctx context.Context, name string, args map[string]any)
 	if err != nil {
 		return tools.ToolResult{}, err
 	}
-	output, contentBlocks := mcpContentToToolOutput(ctx, result.Content)
+	output, contentBlocks, err := mcpContentToToolOutput(ctx, result.Content)
+	if err != nil {
+		return tools.ToolResult{}, err
+	}
 	toolResult := tools.ToolResult{Output: output, ContentBlocks: contentBlocks, IsError: result.IsError}
 	if c.AppsEnabled {
 		if tool, ok := c.GetTool(name); ok {
@@ -549,12 +568,15 @@ func (c *Client) CallTool(ctx context.Context, name string, args map[string]any)
 	return toolResult, nil
 }
 
-func mcpContentToToolOutput(ctx context.Context, content []mcp.Content) (string, []map[string]any) {
+func mcpContentToToolOutput(ctx context.Context, content []mcp.Content) (string, []map[string]any, error) {
 	var textParts []string
 	var contentBlocks []map[string]any
 	hasImage := false
 
 	for _, raw := range content {
+		if err := context.Cause(ctx); err != nil {
+			return "", nil, err
+		}
 		if image, ok := raw.(*mcp.ImageContent); ok {
 			if MCPImageMediaTypes[image.MIMEType] {
 				mediaType, mediaErr := images.AsImageMediaType(image.MIMEType)
@@ -572,6 +594,9 @@ func mcpContentToToolOutput(ctx context.Context, content []mcp.Content) (string,
 						textParts = append(textParts, "[Image: "+string(resized.MediaType)+"]")
 						hasImage = true
 						continue
+					}
+					if err := context.Cause(ctx); err != nil {
+						return "", nil, err
 					}
 					log.Warn(map[string]any{"err": resizeErr}, "mcp image dropped (too large to fit the API limit)")
 				}
@@ -602,11 +627,14 @@ func mcpContentToToolOutput(ctx context.Context, content []mcp.Content) (string,
 		contentBlocks = append(contentBlocks, map[string]any{"type": "text", "text": text})
 	}
 
+	if err := context.Cause(ctx); err != nil {
+		return "", nil, err
+	}
 	output := strings.Join(textParts, "\n")
 	if !hasImage {
-		return output, nil
+		return output, nil, nil
 	}
-	return output, contentBlocks
+	return output, contentBlocks, nil
 }
 
 func (c *Client) Disconnect() {

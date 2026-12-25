@@ -1,5 +1,11 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Yukino host boundaries
+
+Keep native Node dependencies such as `sharp` out of Metro and the React Native runtime. Share browser-safe Remote types and constants. Image conversion belongs to the connected host or the local Android Go executable.
+
+When editing [the Android harness build](scripts/build-harness.mjs), preserve the caller’s compiler and cgo environment. Build the ARM64 executable from the repository root with `pnpm --filter @yukino.js/mobile build:harness`. Check the [device build instructions](README.md#android-development-builds) for the debug variant and NDK requirements.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo SDK, Expo Services, or React Native API:

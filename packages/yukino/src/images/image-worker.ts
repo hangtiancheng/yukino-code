@@ -1,92 +1,174 @@
-import { readFile } from "node:fs/promises";
 import { parentPort, workerData } from "node:worker_threads";
 
-import decodeJpeg, { init as initJpeg } from "@jsquash/jpeg/decode.js";
-import decodeWebp, { init as initWebp } from "@jsquash/webp/decode.js";
 import { fileTypeFromBuffer } from "file-type";
-import { Jimp } from "jimp";
-import type { JimpInstance } from "jimp";
+import sharp, { type Sharp } from "sharp";
 
-import type { ImageMediaType, ImageWorkerData } from "./types.js";
+import { IMAGE_WORKER_TIMEOUT_ERROR } from "./constants.ts";
+import type {
+  ImageMediaType,
+  ImageWorkerData,
+  ScreenshotOptions,
+} from "./types.js";
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-const { request, maxDimension, maxBytes }: ImageWorkerData = workerData;
+const {
+  request,
+  deadline,
+  maxDimension,
+  maxBytes,
+  maxPixels,
+}: ImageWorkerData = workerData;
 
-async function decode(bytes: Buffer) {
-  const image = new Jimp();
-  const type = await fileTypeFromBuffer(bytes);
-  if (type?.mime === "image/jpeg") {
-    await initJpeg({
-      wasmBinary: await readFile(
-        new URL(
-          import.meta.resolve("@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm"),
-        ),
-      ),
-    });
-    const bitmap = await decodeJpeg(Uint8Array.from(bytes).buffer);
-    image.bitmap = {
-      width: bitmap.width,
-      height: bitmap.height,
-      data: Buffer.from(
-        bitmap.data.buffer,
-        bitmap.data.byteOffset,
-        bitmap.data.byteLength,
-      ),
-    };
-    image.mime = "image/jpeg";
-  } else if (type?.mime === "image/webp") {
-    await initWebp({
-      wasmBinary: await readFile(
-        new URL(import.meta.resolve("@jsquash/webp/codec/dec/webp_dec.wasm")),
-      ),
-    });
-    const bitmap = await decodeWebp(Uint8Array.from(bytes).buffer);
-    image.bitmap = {
-      width: bitmap.width,
-      height: bitmap.height,
-      data: Buffer.from(
-        bitmap.data.buffer,
-        bitmap.data.byteOffset,
-        bitmap.data.byteLength,
-      ),
-    };
-    image.mime = "image/webp";
-  } else {
-    const decoded = await Jimp.read(bytes);
-    image.bitmap = decoded.bitmap;
-    image.mime = decoded.mime;
-  }
-  return image;
+interface Size {
+  width: number;
+  height: number;
 }
 
-async function compress(
-  image: Pick<JimpInstance, "width" | "height" | "bitmap" | "mime">,
-) {
-  const scale = Math.min(
-    1,
-    maxDimension / image.width,
-    maxDimension / image.height,
-  );
-  let width = Math.max(1, Math.round(image.width * scale));
-  let height = Math.max(1, Math.round(image.height * scale));
-  const preservePng = image.mime === "image/png" || image.mime === "image/gif";
+function fit(size: Size, maxWidth: number, maxHeight: number) {
+  const scale = Math.min(1, maxWidth / size.width, maxHeight / size.height);
+  return {
+    width: Math.max(1, Math.round(size.width * scale)),
+    height: Math.max(1, Math.round(size.height * scale)),
+  };
+}
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    // Resize replaces bitmap data, so sharing source bytes avoids a full-resolution copy.
-    const resized = new Jimp({ ...image.bitmap });
-    if (width !== resized.width || height !== resized.height) {
-      resized.resize({ w: width, h: height });
+function crop(
+  size: Size,
+  screen: Size,
+  options: ScreenshotOptions,
+  region: number[],
+) {
+  if (region.length < 4) {
+    throw new Error("Screenshot region requires [left, top, right, bottom].");
+  }
+  const x = (value: number) =>
+    Math.round(
+      Math.round(value * options.coordinateScaleX) *
+        (size.width / screen.width),
+    );
+  const y = (value: number) =>
+    Math.round(
+      Math.round(value * options.coordinateScaleY) *
+        (size.height / screen.height),
+    );
+  const left = Math.max(0, Math.min(size.width - 1, x(region[0])));
+  const top = Math.max(0, Math.min(size.height - 1, y(region[1])));
+  return {
+    left,
+    top,
+    width: Math.max(1, Math.min(size.width, x(region[2])) - left),
+    height: Math.max(1, Math.min(size.height, y(region[3])) - top),
+  };
+}
+
+function remainingSeconds() {
+  const remaining = deadline - performance.now();
+  if (remaining <= 0) {
+    throw new Error(IMAGE_WORKER_TIMEOUT_ERROR);
+  }
+  // sharp accepts whole seconds. The parent enforces the exact deadline.
+  return Math.ceil(remaining / 1000);
+}
+
+async function encode(image: Sharp, mediaType: ImageMediaType, screen?: Size) {
+  const { data, info } = await image
+    .timeout({ seconds: remainingSeconds() })
+    .toBuffer({ resolveWithObject: true });
+  if (data.length > maxBytes) {
+    return;
+  }
+  return {
+    data: data.toString("base64"),
+    mediaType,
+    byteLength: data.length,
+    width: info.width,
+    height: info.height,
+    screenWidth: screen?.width ?? info.width,
+    screenHeight: screen?.height ?? info.height,
+  };
+}
+
+async function processImage() {
+  const bytes = Buffer.from(
+    request.bytes.buffer,
+    request.bytes.byteOffset,
+    request.bytes.byteLength,
+  );
+  const type = await fileTypeFromBuffer(bytes);
+  if (
+    !type ||
+    !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(type.mime)
+  ) {
+    throw new Error("Unsupported image format.");
+  }
+
+  // libvips may report only the first frame, which can be smaller than the GIF canvas.
+  if (
+    type.mime === "image/gif" &&
+    bytes.readUInt16LE(6) * bytes.readUInt16LE(8) > maxPixels
+  ) {
+    throw new Error("Image exceeds the pixel limit.");
+  }
+  remainingSeconds();
+  const image = sharp(bytes, { limitInputPixels: maxPixels, pages: 1 });
+  const metadata = await image.metadata();
+  let size: Size = metadata;
+  const options = request.screenshot;
+  let screen: Size | undefined;
+  if (options) {
+    screen = {
+      width: options.screenWidth > 0 ? options.screenWidth : size.width,
+      height: options.screenHeight > 0 ? options.screenHeight : size.height,
+    };
+    if (options.region) {
+      const area = crop(size, screen, options, options.region);
+      image.extract(area);
+      size = area;
+    } else {
+      size = fit(screen, options.maxWidth, options.maxHeight);
     }
-    if (preservePng) {
-      const png = await resized.getBuffer("image/png", { deflateLevel: 9 });
-      if (png.length <= maxBytes) {
-        return result(png, "image/png", resized);
+    if (size.width * size.height > maxPixels) {
+      throw new Error("Screenshot exceeds the pixel limit.");
+    }
+    const png = await encode(
+      image
+        .clone()
+        .resize(size.width, size.height, { fit: "fill" })
+        .png({ compressionLevel: 9 }),
+      "image/png",
+      screen,
+    );
+    if (png) {
+      return png;
+    }
+  }
+
+  const preservePng = metadata.format === "png" || metadata.format === "gif";
+  let { width, height } = fit(size, maxDimension, maxDimension);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    // Build each attempt from the original crop so sharp can shrink during decode.
+    const resized = image.clone().resize(width, height, { fit: "fill" });
+    if (
+      preservePng &&
+      (!screen || width !== size.width || height !== size.height)
+    ) {
+      const png = await encode(
+        resized.clone().png({ compressionLevel: 9 }),
+        "image/png",
+        screen,
+      );
+      if (png) {
+        return png;
       }
     }
     for (const quality of [80, 60, 40, 20]) {
-      const jpeg = await resized.getBuffer("image/jpeg", { quality });
-      if (jpeg.length <= maxBytes) {
-        return result(jpeg, "image/jpeg", resized);
+      const jpeg = await encode(
+        resized.clone().flatten().jpeg({ quality }),
+        "image/jpeg",
+        screen,
+      );
+      if (jpeg) {
+        return jpeg;
       }
     }
     width = Math.max(1, Math.round(width / 2));
@@ -95,89 +177,8 @@ async function compress(
   throw new Error("Unable to compress image under the API limit.");
 }
 
-function result(
-  bytes: Buffer,
-  mediaType: ImageMediaType,
-  image: { width: number; height: number },
-) {
-  return {
-    data: bytes.toString("base64"),
-    mediaType,
-    byteLength: bytes.length,
-    width: image.width,
-    height: image.height,
-    screenWidth: image.width,
-    screenHeight: image.height,
-  };
-}
-
-async function process() {
-  const image = await decode(Buffer.from(request.bytes));
-  const options = request.screenshot;
-  if (!options) {
-    return compress(image);
-  }
-
-  const screenWidth =
-    options.screenWidth > 0 ? options.screenWidth : image.width;
-  const screenHeight =
-    options.screenHeight > 0 ? options.screenHeight : image.height;
-  if (options.region) {
-    const [left, top, right, bottom] = options.region;
-    const scaleX = image.width / screenWidth;
-    const scaleY = image.height / screenHeight;
-    const x = Math.max(
-      0,
-      Math.min(
-        image.width - 1,
-        Math.round(Math.round(left * options.coordinateScaleX) * scaleX),
-      ),
-    );
-    const y = Math.max(
-      0,
-      Math.min(
-        image.height - 1,
-        Math.round(Math.round(top * options.coordinateScaleY) * scaleY),
-      ),
-    );
-    const endX = Math.max(
-      x + 1,
-      Math.min(
-        image.width,
-        Math.round(Math.round(right * options.coordinateScaleX) * scaleX),
-      ),
-    );
-    const endY = Math.max(
-      y + 1,
-      Math.min(
-        image.height,
-        Math.round(Math.round(bottom * options.coordinateScaleY) * scaleY),
-      ),
-    );
-    image.crop({ x, y, w: endX - x, h: endY - y });
-  } else {
-    const scale = Math.min(
-      1,
-      options.maxWidth / screenWidth,
-      options.maxHeight / screenHeight,
-    );
-    const width = Math.max(1, Math.round(screenWidth * scale));
-    const height = Math.max(1, Math.round(screenHeight * scale));
-    if (width !== image.width || height !== image.height) {
-      image.resize({ w: width, h: height });
-    }
-  }
-
-  const png = await image.getBuffer("image/png", { deflateLevel: 9 });
-  const output =
-    png.length <= maxBytes
-      ? result(png, "image/png", image)
-      : await compress(image);
-  return { ...output, screenWidth, screenHeight };
-}
-
 try {
-  parentPort?.postMessage({ image: await process() });
+  parentPort?.postMessage({ image: await processImage() });
 } catch (error) {
   parentPort?.postMessage({
     error: error instanceof Error ? error.message : String(error),

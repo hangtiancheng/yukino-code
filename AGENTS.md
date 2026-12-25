@@ -23,4 +23,4 @@ Every harness change MUST update both the [TypeScript harness](packages/yukino/A
 - If fixing a bug or updating/implementing a valuable feature causes old tests to fail, follow ZERO backward compatibility: implement the correct behavior, update or remove obsolete tests, and update all outdated comments. NEVER preserve defective behavior or add compatibility logic merely to satisfy old tests.
 - Use `pnpm check:fix` as the final validation pipeline.
 - Only add comments where the code is not self-explanatory. Usage of these comments should be rare.
-- Do not introduce dependencies that provide or require C++ native capabilities, including transitive or optional dependencies, native addons, C++ build toolchains, and prebuilt C++ binaries. `sharp` is explicitly prohibited. Check the dependency tree before adding or upgrading packages; choose alternatives without C++ native capabilities.
+- C++ libraries, native Node.js addons, prebuilt binaries and cgo are permitted. Document platform requirements, commit the matching lockfile changes and test the installed artifacts on the affected targets. Preserve the caller's Go toolchain settings.

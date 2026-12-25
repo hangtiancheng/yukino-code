@@ -39,6 +39,6 @@ if (import.meta.main) {
   }
   execFileSync("go", args, {
     ...options,
-    env: { ...process.env, GOOS: "android", GOARCH: "arm64", CGO_ENABLED: "0" },
+    env: { ...process.env, GOOS: "android", GOARCH: "arm64" },
   });
 }

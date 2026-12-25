@@ -7,6 +7,7 @@ import {
   IMAGE_WORKER_TIMEOUT_ERROR,
   IMAGE_WORKER_TIMEOUT_MS,
   MAX_DIMENSION_PX,
+  MAX_IMAGE_PIXELS,
   MAX_IMAGE_BYTES_PASSTHROUGH,
 } from "@/images/constants.js";
 import { ImageWorkerResponseSchema } from "@/images/types.js";
@@ -16,7 +17,8 @@ import type {
   ProcessedImage,
 } from "@/images/types.js";
 
-let pending: Promise<unknown> = Promise.resolve();
+let pending = Promise.resolve();
+let retiring: Promise<unknown> = Promise.resolve();
 
 function abortError(signal: AbortSignal): Error {
   const reason: unknown = signal.reason;
@@ -29,88 +31,80 @@ export function processImage(
   request: ImageProcessingRequest,
   signal?: AbortSignal,
 ): Promise<ProcessedImage> {
-  const result = pending.then(async () => {
-    signal?.throwIfAborted();
-    const bytes = Uint8Array.from(request.bytes);
-    const workerData: ImageWorkerData = {
-      request: { ...request, bytes },
-      maxDimension: MAX_DIMENSION_PX,
-      maxBytes: MAX_IMAGE_BYTES_PASSTHROUGH,
-    };
-    const worker = new Worker(
-      new URL(
-        `./image-worker${extname(import.meta.filename)}`,
-        import.meta.url,
-      ),
-      {
-        workerData,
-        transferList: [bytes.buffer],
-        execArgv: [],
-      },
-    );
+  const result = Promise.withResolvers<ProcessedImage>();
+  const onAbort = (): void => {
+    if (signal) {
+      result.reject(abortError(signal));
+    }
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  if (signal?.aborted) {
+    onAbort();
+  }
 
-    try {
-      return await new Promise<ProcessedImage>((resolve, reject) => {
-        const finish = (error?: Error, image?: ProcessedImage): void => {
-          clearTimeout(timer);
-          signal?.removeEventListener("abort", onAbort);
-          worker.removeAllListeners();
-          if (image) {
-            resolve(image);
-          } else {
-            reject(error ?? new Error(IMAGE_WORKER_EXIT_ERROR));
-          }
-        };
-        const onAbort = (): void => {
-          const reason: unknown = signal?.reason;
-          finish(
-            reason instanceof Error
-              ? reason
-              : new Error(IMAGE_PROCESSING_ABORTED_ERROR),
-          );
-        };
-        const timer = setTimeout(() => {
-          finish(new Error(IMAGE_WORKER_TIMEOUT_ERROR));
-        }, IMAGE_WORKER_TIMEOUT_MS);
-        worker.once("message", (message: unknown) => {
-          const response = ImageWorkerResponseSchema.safeParse(message);
-          if (!response.success) {
-            finish(response.error);
-          } else if ("error" in response.data) {
-            finish(new Error(response.data.error));
-          } else {
-            finish(undefined, response.data.image);
-          }
-        });
-        worker.once("error", finish);
-        worker.once("exit", () => {
-          finish(new Error(IMAGE_WORKER_EXIT_ERROR));
-        });
-        signal?.addEventListener("abort", onAbort, { once: true });
-        if (signal?.aborted) {
-          onAbort();
+  pending = pending
+    .then(async () => {
+      if (signal?.aborted) {
+        return;
+      }
+      const deadline = performance.now() + IMAGE_WORKER_TIMEOUT_MS;
+      const bytes = Uint8Array.from(request.bytes);
+      const workerData: ImageWorkerData = {
+        request: { ...request, bytes },
+        deadline,
+        maxDimension: MAX_DIMENSION_PX,
+        maxPixels: MAX_IMAGE_PIXELS,
+        maxBytes: MAX_IMAGE_BYTES_PASSTHROUGH,
+      };
+      const worker = new Worker(
+        new URL(
+          `./image-worker${extname(import.meta.filename)}`,
+          import.meta.url,
+        ),
+        {
+          workerData,
+          transferList: [bytes.buffer],
+          execArgv: [],
+        },
+      );
+
+      const timeout = (): void => {
+        result.reject(new Error(IMAGE_WORKER_TIMEOUT_ERROR));
+      };
+      const timer = setTimeout(
+        timeout,
+        Math.ceil(deadline - performance.now()),
+      );
+      worker.once("message", (message: unknown) => {
+        if (performance.now() >= deadline) {
+          timeout();
+          return;
+        }
+        const response = ImageWorkerResponseSchema.safeParse(message);
+        if (!response.success) {
+          result.reject(response.error);
+        } else if ("error" in response.data) {
+          result.reject(new Error(response.data.error));
+        } else {
+          result.resolve(response.data.image);
         }
       });
-    } finally {
-      await worker.terminate();
-    }
-  });
-  pending = result.catch(() => undefined);
-  if (!signal) {
-    return result;
-  }
-  return new Promise<ProcessedImage>((resolve, reject) => {
-    const onAbort = (): void => {
-      reject(abortError(signal));
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    void result
-      .finally(() => {
-        signal.removeEventListener("abort", onAbort);
-      })
-      .then(resolve, reject);
-    if (signal.aborted) {
-      onAbort();
-    }
+      worker.once("error", result.reject);
+      worker.once("exit", () => {
+        result.reject(new Error(IMAGE_WORKER_EXIT_ERROR));
+      });
+      try {
+        await result.promise;
+      } finally {
+        clearTimeout(timer);
+        // Native work can outlive termination. Allow one retiring worker alongside the next job.
+        const previous = retiring;
+        retiring = worker.terminate().catch(() => undefined);
+        await previous;
+      }
+    })
+    .catch(result.reject);
+  return result.promise.finally(() => {
+    signal?.removeEventListener("abort", onAbort);
   });
 }

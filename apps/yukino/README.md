@@ -15,7 +15,9 @@ make -C apps/yukino sync-browser-dist build
 ./apps/yukino/dist/yukino
 ```
 
-The build embeds the browser client and [release version](LATEST) and uses `CGO_ENABLED=0`. Once the browser bundle is present, rebuild the CLI with `make -C apps/yukino build`. Check the embedded version with `./apps/yukino/dist/yukino --version`. Run `make -C apps/yukino cross-compile` for Linux, macOS and Windows on amd64 and arm64. The npm package and one-line installers distribute the TypeScript CLI.
+The build embeds the browser client and [release version](LATEST). Once the browser bundle is present, rebuild the CLI with `make -C apps/yukino build`. Check the embedded version with `./apps/yukino/dist/yukino --version`. Run `make -C apps/yukino cross-compile` for Linux, macOS and Windows on amd64 and arm64. The npm package and one-line installers distribute the TypeScript CLI.
+
+The Makefile passes through `CGO_ENABLED`, `CC`, `CXX` and the Go build environment. Check `go env GOOS GOARCH CGO_ENABLED CC CXX` before building. For cgo on a foreign target, supply a compiler, headers and libraries for that target. Use individual Make targets such as `linux-arm64` or `darwin-x64` to select a different toolchain per build. If you exported host-specific settings globally, clear them before running the full cross-compilation matrix. [Cross-compilation examples](../../CONTRIBUTING.md#native-dependencies-and-cross-compilation)
 
 With Nix flakes enabled, run `nix build .#yukino-go` or `nix run .#yukino-go -- --help` from the repository root. The [Nix build](../../nix/README.md) embeds the shared browser client automatically.
 
@@ -96,6 +98,18 @@ Command templates support quoted positional arguments (`$1`, `$2`, ...), `$@`, d
 - HTTP server with WebSocket bridge for browser-based access
 - React frontend served at a configurable address
 - Bidirectional message streaming between browser and agent
+
+## Images and screenshots
+
+The Go host uses Go image decoders and encoders. This also applies to the Android ARM64 executable. Browser and mobile clients send their uploads to the active host. The Go binary does not load Node.js, sharp or libvips for image processing.
+
+- File attachments accept PNG, JPEG, GIF and WebP signatures and a maximum file size of 50 MiB. Clipboard PNG storage has a 32 MiB limit.
+- Attachments up to 3.75 MiB retain the original bytes, including metadata. This keeps base64 within 5 MiB. Larger attachments enter the serialized image queue, where decoding checks the 100-million-pixel limit before allocating the full bitmap.
+- Conversion produces a still image with a longest edge of at most 2,000 pixels. Animated WebP conversion places the first frame at its original offset on a transparent canvas. PNG and GIF try PNG first. JPEG output uses descending qualities of 80, 60, 40 and 20, with at most three progressively smaller sizes.
+- ComputerUse first attempts a PNG at the display size or requested crop. Zoom coordinates map to the original capture. The result includes the full screen dimensions for subsequent actions.
+- Canceling the context releases a queued or active caller. The 120-second deadline covers the running job. The worker checks cancellation between decoding, resizing and each encoding attempt, and while writing encoded bytes. It holds its queue slot until it stops. A conversion failure never forwards the original oversized image to the provider.
+
+The [Node image guide](../../packages/yukino/README.md#images-and-screenshots) describes the shared behavior. Compare dimensions, MIME type, byte budget and cancellation across implementations. Encoded bytes can differ between codecs.
 
 ## Storage
 
@@ -534,6 +548,8 @@ Before export, Yukino removes request bodies and cookies, redacts credential fie
 ### Project-level MCP servers (.mcp.json)
 
 Server names must remain unique after each character outside `A-Z`, `a-z`, `0-9` and `_` becomes `_`. For example, `my-server` and `my.server` both produce `my_server`. Yukino rejects the conflicting batch before connecting.
+
+Each published tool also needs a unique `mcp__<server>__<tool>` name. The same character replacement applies to tool names across all discovery pages. Check for double underscores inside either name. For example, tool `b__c` on server `a` and tool `c` on server `a__b` both produce `mcp__a__b__c`. Yukino rejects the conflicting server’s tools and keeps the existing route.
 
 In addition to `mcp_servers` in `config.yaml`, Yukino reads a project-level `.mcp.json` from the working directory, using the following format:
 

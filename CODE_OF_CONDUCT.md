@@ -7,6 +7,7 @@ Everyone participating in Yukino deserves a welcoming, respectful environment. T
 - Critique the change and explain its effects. Give specific, actionable feedback and room for questions.
 - Respect differences in experience, identity, language and accessibility needs. Give credit for contributions.
 - Respect boundaries. Stop unwanted contact when asked. Acknowledge mistakes and repair harm.
+- When requesting a reproduction, respect the reporter’s privacy and access to hardware. Accept a written description or a synthetic example when a screen recording, original file or device log would expose personal information.
 
 Harassment, insults, discriminatory language, sexual attention, threats, intimidation, doxxing, repeated disruption and retaliation are unacceptable. Never share another person's private messages or identifying information without consent.
 

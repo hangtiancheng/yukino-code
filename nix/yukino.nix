@@ -40,7 +40,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname src pnpmWorkspaces;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = "sha256-Th37/X9utBTrixDf9Isbjc+BDle1OZmDzEgo2nflHq4=";
+    hash = "sha256-97buA2OoJCkftBlPuafjVpqrWFPNg9XVtlmbWDpSROM=";
   };
 
   nativeBuildInputs = [ makeWrapper nodejs-slim_24 pnpm pnpmConfigHook ];
@@ -80,6 +80,15 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     runHook preInstallCheck
     test "$("$out/bin/yukino" --version)" = "${packageJson.version}"
     "$out/bin/yukino" --help >/dev/null
+    node --input-type=module - "$out/lib/yukino/packages/yukino/dist/lib/index.js" <<'JS'
+    import { strict as assert } from "node:assert";
+    const { processImage } = await import(process.argv[2]);
+    const bytes = Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64");
+    const result = await processImage({ bytes });
+    assert.equal(result.mediaType, "image/png");
+    assert.equal(result.width, 1);
+    assert.equal(result.height, 1);
+    JS
     runHook postInstallCheck
   '';
 

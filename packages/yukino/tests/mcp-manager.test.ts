@@ -384,6 +384,23 @@ describe("controlled MCP lifecycle", () => {
     expect(conflict.getClient("server")).toBeUndefined();
     expect(disconnect).toHaveBeenCalled();
   });
+  it("rejects ambiguous registry keys across servers without replacing the original route", async () => {
+    const { list } = mocks();
+    list
+      .mockResolvedValueOnce([mcpTool("b__c")])
+      .mockResolvedValueOnce([mcpTool("unrelated"), mcpTool("c")]);
+    const registry = new ToolRegistry();
+    const manager = new MCPManager({ registry });
+    await manager.connectAll([{ name: "a", command: "mock" }]);
+    const original = registry.get("mcp__a__b__c");
+    expect(original).toBeDefined();
+    await expect(
+      manager.connectAll([{ name: "a__b", command: "mock" }]),
+    ).rejects.toMatchObject({ diagnostic: { phase: "publication" } });
+    expect(registry.get("mcp__a__b__c")).toBe(original);
+    expect(registry.get("mcp__a__b__unrelated")).toBeUndefined();
+    expect(manager.getClient("a__b")).toBeUndefined();
+  });
   it("keeps the old connection/schema when reload candidate fails", async () => {
     const { list } = mocks();
     const registry = new ToolRegistry();
