@@ -4,7 +4,7 @@ Run commands from the repository root. Use Node.js 24.6+ for the full workspace 
 
 ## Harness parity
 
-Every harness change MUST update both the [TypeScript harness](packages/yukino/AGENTS.md) and the [Go harness](apps/yukino/AGENTS.md) in the same change. Keep behavior, defaults, configuration, tool schemas, permission decisions, Remote protocols and stored data in sync. Add or update regression coverage and validate both implementations before marking a harness change complete.
+Every harness change MUST update both the [TypeScript harness](packages/yukino/AGENTS.md), [TypeScript MCP](packages/mcp/README.md) and the [Go harness](apps/yukino/AGENTS.md), [Go MCP](apps/mcp/README.md) in the same change. Keep behavior, defaults, configuration, tool schemas, permission decisions, Remote protocols and stored data in sync. Add or update regression coverage and validate both implementations before marking a harness change complete.
 
 ## Package boundaries
 

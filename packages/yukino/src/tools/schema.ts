@@ -1,4 +1,6 @@
 import { Ajv, type ValidateFunction } from "ajv";
+import Ajv2019 from "ajv/dist/2019.js";
+import Ajv2020 from "ajv/dist/2020.js";
 import { z } from "zod";
 
 import type { ToolSchema } from "@/tools/types.js";
@@ -11,7 +13,14 @@ function getValidator(schema: object): ValidateFunction {
     return cached;
   }
 
-  const ajv = new Ajv({ allErrors: true, strict: false });
+  const dialect: unknown = Reflect.get(schema, "$schema");
+  const AjvClass =
+    typeof dialect === "string" && dialect.includes("2020-12")
+      ? Ajv2020
+      : typeof dialect === "string" && dialect.includes("2019-09")
+        ? Ajv2019
+        : Ajv;
+  const ajv = new AjvClass({ allErrors: true, strict: false });
   const validate = ajv.compile(schema);
   if ("$async" in validate && validate.$async === true) {
     throw new Error("Async JSON schemas are not supported");

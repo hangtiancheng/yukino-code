@@ -156,7 +156,11 @@ export class RemoteMcpApps {
       validateAccess();
       const result =
         request.method === "read_resource"
-          ? await client.readResource(request.params.uri, abortSignal)
+          ? await client.readAppResource(
+              request.params.uri,
+              app.toolName,
+              abortSignal,
+            )
           : await client.callToolResult(name, args, abortSignal, "app");
       validateAccess();
       return result;

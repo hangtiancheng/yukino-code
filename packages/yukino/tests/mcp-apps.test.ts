@@ -141,7 +141,7 @@ describe("remote App server access", () => {
   it("reads resources only through the server that created the App", async () => {
     const { host, client, handle } = await broker();
     const read = vi
-      .spyOn(client, "readResource")
+      .spyOn(client, "readAppResource")
       .mockResolvedValue({ contents: [] });
     await host.request(
       {
@@ -156,6 +156,7 @@ describe("remote App server access", () => {
     );
     expect(read).toHaveBeenCalledWith(
       app.mcpApp.resourceUri,
+      app.mcpApp.toolName,
       expect.any(AbortSignal),
     );
     handle.sessionId = "other-session";
@@ -220,7 +221,7 @@ describe("remote App server access", () => {
         .spyOn(client, "callToolResult")
         .mockResolvedValue({ content: [] });
       const read = vi
-        .spyOn(client, "readResource")
+        .spyOn(client, "readAppResource")
         .mockResolvedValue({ contents: [] });
       vi.spyOn(handle.checker, "check").mockReturnValue({
         effect: "ask",
@@ -263,7 +264,7 @@ describe("remote App server access", () => {
       .spyOn(client, "callToolResult")
       .mockResolvedValue({ content: [] });
     const read = vi
-      .spyOn(client, "readResource")
+      .spyOn(client, "readAppResource")
       .mockResolvedValue({ contents: [] });
     await manager.setExposure("server", "hidden");
     for (const request of [

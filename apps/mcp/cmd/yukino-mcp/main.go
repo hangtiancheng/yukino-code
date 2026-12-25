@@ -35,7 +35,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := config.LoadFile(opts.configPath); err != nil {
+	if err := loadConfig(opts.configPath); err != nil {
 		return err
 	}
 	cfg := config.Load()
@@ -65,6 +65,16 @@ func run() error {
 type options struct {
 	configPath string
 	http       bool
+}
+
+func loadConfig(path string) error {
+	if err := config.LoadFile(path); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		logger.Info("configuration file not found; using defaults", "path", path)
+	}
+	return nil
 }
 
 func parseOptions(args []string) (options, error) {

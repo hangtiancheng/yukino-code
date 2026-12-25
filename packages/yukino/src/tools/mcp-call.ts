@@ -86,7 +86,7 @@ export class McpCallTool extends ValidatedTool<
     return target &&
       this.registry.canInvoke(fullName, "dispatch") &&
       isMcpToolLike(target) &&
-      target.mcpServerName === server
+      sanitizeSegment(target.mcpServerName) === sanitizeSegment(server)
       ? target
       : undefined;
   }

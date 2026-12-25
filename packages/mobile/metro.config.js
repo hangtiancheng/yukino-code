@@ -20,7 +20,12 @@ config.resolver.resolveRequest = (context, name, platform) => {
   ) {
     name = name.replace(/\.js$/, "");
   }
-  if (name === "react" || name.startsWith("react/")) {
+  if (
+    name === "react" ||
+    name.startsWith("react/") ||
+    name === "react-dom" ||
+    name.startsWith("react-dom/")
+  ) {
     name = fileURLToPath(import.meta.resolve(name));
   }
   return context.resolveRequest(context, name, platform);

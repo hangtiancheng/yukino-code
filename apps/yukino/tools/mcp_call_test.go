@@ -206,6 +206,27 @@ func TestMcpCallRejectsWrongServer(t *testing.T) {
 	}
 }
 
+func TestMcpCallResolvesSanitizedServerName(t *testing.T) {
+	reg := NewRegistry()
+	reg.SetLoadingMode(McpLoadingDispatch)
+	tool := &mockDispatchTool{name: "mcp__my_server__create_issue", server: "my-server", schema: testSchema}
+	reg.Register(tool)
+	d := &McpCallTool{Registry: reg}
+	reg.Register(d)
+	for _, server := range []string{"my_server", "my-server"} {
+		res := d.Execute(context.Background(), map[string]any{
+			"server": server, "tool": "create_issue",
+			"arguments": map[string]any{"issueId": "A"},
+		})
+		if res.IsError {
+			t.Fatalf("server %q should resolve: %s", server, res.Output)
+		}
+		if tool.received["issueId"] != "A" {
+			t.Errorf("args did not reach the tool for server %q: %#v", server, tool.received)
+		}
+	}
+}
+
 func TestMcpCallAmbiguousSuffixErrors(t *testing.T) {
 	reg := NewRegistry()
 	reg.Register(&mockDispatchTool{name: "mcp__linear__create_issue", server: "linear"})

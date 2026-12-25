@@ -145,6 +145,24 @@ describe("McpCall tool name resolution", () => {
     expect(tool.received).toBeNull();
   });
 
+  test("resolves a hyphenated server name from its sanitized form", async () => {
+    const registry = new ToolRegistry();
+    registry.mcpLoadingMode = "dispatch";
+    const tool = new FakeMcpTool("my-server", "create_issue", inputSchema);
+    registry.register(tool);
+    const dispatcher = new McpCallTool(registry);
+    registry.register(dispatcher);
+    for (const server of ["my_server", "my-server"]) {
+      const res = await dispatcher.execute(toolContext, {
+        server,
+        tool: "create_issue",
+        arguments: { issueId: "A" },
+      });
+      expect(res.isError).toBe(false);
+      expect(tool.received).toEqual({ issueId: "A" });
+    }
+  });
+
   test("does not dispatch a built-in tool by name or recurse into itself", async () => {
     const { dispatcher, registry } = setup();
     registry.register(new ToolSearchTool(registry));
