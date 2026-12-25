@@ -15,7 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/config"
-	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/httpserver"
+	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/http_server"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/logger"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/server"
 )
@@ -51,7 +51,7 @@ func run() error {
 
 	if opts.http || cfg.Transport == "http" {
 		addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
-		return httpserver.Listen(ctx, addr, mcpServer)
+		return http_server.Listen(ctx, addr, mcpServer)
 	}
 
 	logger.Info("MCP stdio server connected")

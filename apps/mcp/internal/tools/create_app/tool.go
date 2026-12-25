@@ -1,8 +1,8 @@
-// Package createapp exposes create_app. The host renders a self-contained HTML
+// Package create_app exposes create_app. The host renders a self-contained HTML
 // document inside the MCP App shell.
 //
 // The shell is embedded static HTML. html/template fills only the default title.
-package createapp
+package create_app
 
 import (
 	"bytes"

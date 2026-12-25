@@ -1,5 +1,5 @@
-// Package httpserver serves MCP over Streamable HTTP and legacy SSE.
-package httpserver
+// Package http_server serves MCP over Streamable HTTP and legacy SSE.
+package http_server
 
 import (
 	"context"

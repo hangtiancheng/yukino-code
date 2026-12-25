@@ -10,7 +10,7 @@ import (
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/logger"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/clickhouse"
-	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/createapp"
+	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/create_app"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/docs"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/etcd"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/github"
@@ -62,7 +62,7 @@ func instructions() string {
 // Modules returns every tool module in the same order as the TypeScript server.
 func Modules() []tools.ToolModule {
 	return []tools.ToolModule{
-		createapp.Module(),
+		create_app.Module(),
 		docs.Module(),
 		github.Module(),
 		postgres.Module(),

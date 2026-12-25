@@ -11,7 +11,7 @@ import (
 
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/clickhouse"
-	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/createapp"
+	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/create_app"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/docs"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/etcd"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/github"
@@ -31,7 +31,7 @@ func TestModuleSchemasRegister(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
-	modules := []tools.ToolModule{createapp.Module(), docs.Module(), github.Module(), kafka.Module(), clickhouse.Module(), etcd.Module(), grafana.Module(), milvus.Module(), minio.Module(), mongodb.Module(), mysql.Module(), postgres.Module(), prometheus.Module(), redis.Module()}
+	modules := []tools.ToolModule{create_app.Module(), docs.Module(), github.Module(), kafka.Module(), clickhouse.Module(), etcd.Module(), grafana.Module(), milvus.Module(), minio.Module(), mongodb.Module(), mysql.Module(), postgres.Module(), prometheus.Module(), redis.Module()}
 	for _, module := range modules {
 		module.Register(server)
 	}

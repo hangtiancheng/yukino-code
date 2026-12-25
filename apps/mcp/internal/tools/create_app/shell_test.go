@@ -1,4 +1,4 @@
-package createapp
+package create_app
 
 import (
 	"strings"
