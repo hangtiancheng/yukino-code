@@ -4,10 +4,12 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func isolatedDB(t *testing.T) {
@@ -20,6 +22,53 @@ func isolatedDB(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+func TestWALSwitchRetriesWhileReaderHoldsLock(t *testing.T) {
+	isolatedDB(t)
+	path := YukinoPath(DatabaseName)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", "file:"+path+"?mode=rwc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec("CREATE TABLE probe(x INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := sql.Open("sqlite", "file:"+path+"?mode=rw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	tx, err := holder.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := tx.QueryRow("SELECT count(*) FROM probe").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		pool, err := openDatabase(true)
+		if err == nil && pool == nil {
+			err = errors.New("no pool")
+		}
+		done <- err
+	}()
+	time.Sleep(150 * time.Millisecond)
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestSchemaMatchesTypeScript(t *testing.T) {

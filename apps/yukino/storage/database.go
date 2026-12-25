@@ -11,12 +11,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 const DatabaseName = "yukino.db"
 const schemaVersion = 2
+const busyTimeout = 5 * time.Second
 
 //go:embed schema.sql
 var schema string
@@ -132,7 +134,7 @@ func openDatabase(create bool) (*sql.DB, error) {
 	if runtime.GOOS == "windows" {
 		uri.Path = "/" + uri.Path
 	}
-	pool, err := sql.Open("sqlite", uri.String()+"?mode=rw&_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=trusted_schema(OFF)&_pragma=foreign_keys(ON)&_pragma=synchronous(FULL)")
+	pool, err := sql.Open("sqlite", uri.String()+fmt.Sprintf("?mode=rw&_txlock=immediate&_pragma=busy_timeout(%d)&_pragma=trusted_schema(OFF)&_pragma=foreign_keys(ON)&_pragma=synchronous(FULL)", busyTimeout.Milliseconds()))
 	if err != nil {
 		return nil, err
 	}
@@ -148,8 +150,18 @@ func openDatabase(create bool) (*sql.DB, error) {
 
 func initialize(pool *sql.DB) error {
 	var mode string
-	if err := pool.QueryRow("PRAGMA journal_mode=WAL").Scan(&mode); err != nil {
-		return err
+	// The WAL switch takes an exclusive lock without invoking the busy handler; retry until concurrent first use settles.
+	deadline := time.Now().Add(busyTimeout)
+	for {
+		err := pool.QueryRow("PRAGMA journal_mode=WAL").Scan(&mode)
+		if err == nil {
+			break
+		}
+		var sqliteErr *sqlite.Error
+		if !errors.As(err, &sqliteErr) || sqliteErr.Code()&0xff != 5 || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 	if mode != "wal" {
 		return errors.New("SQLite WAL unavailable")

@@ -92,6 +92,31 @@ function openDatabase(
   }
 }
 
+// The WAL switch takes an exclusive lock without invoking the busy handler; retry until concurrent first use settles.
+function switchToWal(client: ReturnType<typeof openDatabase>["client"]): void {
+  const deadline = Date.now() + SQLITE_BUSY_TIMEOUT_MS;
+  for (;;) {
+    try {
+      client.exec("PRAGMA journal_mode = WAL");
+      return;
+    } catch (error) {
+      const code =
+        error instanceof Error &&
+        "errcode" in error &&
+        typeof error.errcode === "number"
+          ? error.errcode
+          : 0;
+      if ((code & 0xff) !== 5 || Date.now() >= deadline) {
+        throw error;
+      }
+    }
+    if (client.prepare("PRAGMA journal_mode").get()?.journal_mode === "wal") {
+      return;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+  }
+}
+
 function runOperation<T>(
   database: SqliteDatabase,
   operation: (db: SqliteDatabase) => T,
@@ -214,9 +239,8 @@ export function withYukinoDatabase<T>(
       throw new Error(SQLITE_DATABASE_REPLACED_ERROR);
     }
     const { client, database } = connection;
-    const mode = client.prepare("PRAGMA journal_mode").get()?.journal_mode;
-    if (mode !== "wal") {
-      client.exec("PRAGMA journal_mode = WAL");
+    if (client.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal") {
+      switchToWal(client);
     }
     client.exec("PRAGMA synchronous = FULL");
     runOperation(database, initializeSchema);
