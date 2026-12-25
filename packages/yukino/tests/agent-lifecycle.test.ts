@@ -15,7 +15,10 @@ import {
 import type { StreamEvent } from "@/llm/events.js";
 import * as retry from "@/llm/retry.js";
 import { PermissionChecker } from "@/permissions/index.js";
+import { AgentTool } from "@/subagent/agent-tool.js";
+import { TeamManager } from "@/teams/index.js";
 import { ToolRegistry } from "@/tools/registry.js";
+import type { PermissionRequestHandler } from "@/tools/types.js";
 import { WriteFileTool } from "@/tools/write-file.js";
 import { contentToText } from "@/utils/index.js";
 
@@ -281,6 +284,73 @@ describe("agent lifecycle and retry boundaries", () => {
     await collect(config);
     expect(finished).toHaveBeenCalledTimes(1);
     expect(setSystemPrompt).not.toHaveBeenCalled();
+  });
+
+  it("keeps teammate approvals connected after foreground completion", async () => {
+    const order: string[] = [];
+    const host = vi.fn<PermissionRequestHandler>((_, __, ___, toolId) => {
+      order.push("approval:" + toolId);
+      return Promise.resolve("allow" as const);
+    });
+    let calls = 0;
+    const config = fixture(
+      async function* () {
+        await Promise.resolve();
+        if (calls++ === 0) {
+          yield {
+            type: "tool_call_complete",
+            toolId: "spawn",
+            toolName: "Agent",
+            arguments: {
+              kind: "teammate",
+              description: "worker",
+              prompt: "Work",
+            },
+          };
+        }
+        yield end;
+      },
+      { onPermissionRequest: host },
+    );
+    vi.spyOn(config.checker, "check").mockReturnValue({
+      effect: "ask",
+      reason: "Start a teammate",
+    });
+    const manager = new TeamManager(config.cwd);
+    const tool = new AgentTool(
+      config.cwd,
+      config.registry,
+      () => Promise.resolve("unused"),
+      config.conversation,
+    );
+    const factory = vi.fn<Parameters<AgentTool["setTeamManager"]>[1]>(
+      () => () => Promise.resolve("done"),
+    );
+    tool.setTeamManager(manager, factory);
+    config.registry.register(tool);
+    try {
+      for await (const event of new Agent(config).run()) {
+        if (event.type === "tool_use" || event.type === "loop_complete") {
+          order.push(event.type);
+        }
+      }
+      expect(order).toEqual(["tool_use", "approval:spawn", "loop_complete"]);
+      const teammate = factory.mock.calls[0][3];
+      const request = [
+        "WriteFile",
+        { file_path: "../a.txt" },
+        { effect: "ask", reason: "Outside workspace" },
+        "bg",
+        undefined,
+        { agentName: "worker", cwd: config.cwd },
+      ] satisfies Parameters<PermissionRequestHandler>;
+      expect(await teammate?.onPermissionRequest?.(...request)).toBe("allow");
+      expect(host).toHaveBeenLastCalledWith(...request);
+      expect(order.at(-1)).toBe("approval:bg");
+    } finally {
+      await manager.stopAll();
+      await config.registry.dispose();
+    }
   });
 
   it("pairs tool calls when an approval callback rejects", async () => {

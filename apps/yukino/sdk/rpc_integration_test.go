@@ -139,3 +139,46 @@ func TestRPCNavigationAndSteerWithoutRun(t *testing.T) {
 		t.Fatal("steer without an active run should fail")
 	}
 }
+
+type permissionClient struct {
+	fakeClient
+	requested bool
+}
+
+func (c *permissionClient) Stream(ctx context.Context, conv *conversation.Manager, schemas []map[string]any) (<-chan llm.StreamEvent, <-chan error) {
+	if c.requested {
+		return c.fakeClient.Stream(ctx, conv, schemas)
+	}
+	c.requested = true
+	events := make(chan llm.StreamEvent, 2)
+	events <- llm.ToolCallComplete{ToolName: "WriteFile", ToolID: "write", Arguments: map[string]any{"file_path": "a.txt", "content": "x"}}
+	events <- llm.StreamEnd{StopReason: "tool_use"}
+	close(events)
+	failures := make(chan error)
+	close(failures)
+	return events, failures
+}
+
+func TestPermissionInteractionFollowsToolUse(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var order []string
+	s := openModelSession(t, sdk.Options{
+		Cwd: t.TempDir(), Provider: &config.ProviderConfig{Name: "fake", Protocol: "anthropic", Model: "m"},
+		Client: &permissionClient{}, PermissionMode: "default",
+		Interact: func(ctx context.Context, kind string, payload any, validate func(any) (any, error)) (any, error) {
+			order = append(order, kind)
+			return validate("deny")
+		},
+	})
+	defer s.Subscribe(func(raw any) {
+		switch kind := raw.(map[string]any)["type"].(string); kind {
+		case "tool_use", "tool_result":
+			order = append(order, kind)
+		}
+	})()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if _, err := s.Prompt(ctx, "write"); err != nil || strings.Join(order, ",") != "tool_use,permission,tool_result" {
+		t.Fatal(order, err)
+	}
+}

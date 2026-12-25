@@ -259,13 +259,15 @@ func SpawnSubagent(ctx context.Context, definition *AgentDefinition, userPrompt 
 				onEvent(SubagentProgressEvent{Type: "turn_complete"})
 			}
 		case agent.PermissionRequestEvent:
-			// The reference routes permission prompts through the
-			// onPermissionRequest callback; the Go agent surfaces them as
-			// events answered through the ctx runtime (deny when absent).
 			reply := agent.PermissionReply{Response: agent.PermDeny}
 			if runtime, ok := tools.RuntimeContext(ctx); ok && runtime.RequestPermission != nil {
-				response := runtime.RequestPermission(ctx, tools.PermissionRequest{ToolName: e.ToolName, Desc: e.Desc, AgentName: e.AgentName, Cwd: e.Cwd, ToolCallID: e.ToolID, Args: e.Args, RememberPatterns: e.Decision.RememberPatterns})
-				reply = agent.PermissionReply{Response: agent.PermissionResponse(response)}
+				response := runtime.RequestPermission(ctx, tools.PermissionRequest{
+					Background: options.Background || inherited.Teammate,
+					AgentName:  e.AgentName, Cwd: e.Cwd, ToolCallID: e.ToolID,
+					ToolName: e.ToolName, Desc: e.Desc, Args: e.Args,
+					Reason: e.Decision.Reason, RememberPatterns: e.Decision.RememberPatterns,
+				})
+				reply.Response = agent.PermissionResponse(response)
 			}
 			e.ResponseCh <- reply
 		case agent.LoopComplete:

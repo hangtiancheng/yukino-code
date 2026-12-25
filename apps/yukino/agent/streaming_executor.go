@@ -30,17 +30,17 @@ type toolCallInfo struct {
 type StreamingExecutor struct {
 	onResult  func(toolExecResult)
 	registry  *tools.Registry
-	eventCh   chan AgentEvent
+	events    *RunEvents
 	telemetry *telemetry.AgentTelemetry
 
 	mu    sync.Mutex
 	calls []toolCallInfo
 }
 
-func NewStreamingExecutor(registry *tools.Registry, eventCh chan AgentEvent, agentTelemetry *telemetry.AgentTelemetry) *StreamingExecutor {
+func NewStreamingExecutor(registry *tools.Registry, events *RunEvents, agentTelemetry *telemetry.AgentTelemetry) *StreamingExecutor {
 	return &StreamingExecutor{
 		registry:  registry,
-		eventCh:   eventCh,
+		events:    events,
 		telemetry: agentTelemetry,
 	}
 }
@@ -129,14 +129,14 @@ func (se *StreamingExecutor) prepare(ctx context.Context, agent *Agent, tc toolC
 	if tc.parseError != "" {
 		return nil, nil
 	}
-	return agent.prepareToolCall(ctx, se.eventCh, tc)
+	return agent.prepareToolCall(ctx, se.events, tc)
 }
 
 func (se *StreamingExecutor) emitResult(r toolExecResult) {
 	if se.onResult != nil {
 		se.onResult(r)
 	}
-	se.eventCh <- ToolResultEvent{ToolID: r.toolID, ToolName: r.toolName, Output: r.output, IsError: r.isError, Elapsed: r.elapsed, ContentBlocks: r.contentBlocks, StructuredContent: r.structuredContent, McpApp: r.mcpApp}
+	se.events.Ch <- ToolResultEvent{ToolID: r.toolID, ToolName: r.toolName, Output: r.output, IsError: r.isError, Elapsed: r.elapsed, ContentBlocks: r.contentBlocks, StructuredContent: r.structuredContent, McpApp: r.mcpApp}
 }
 
 func partitionToolCalls(entries []toolCallEntry, registry *tools.Registry) []toolBatch {

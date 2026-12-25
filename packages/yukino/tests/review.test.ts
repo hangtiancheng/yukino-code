@@ -65,6 +65,7 @@ describe("/review", () => {
       resolve = done;
     });
     const spawn = vi.fn(() => pending);
+    const onPermissionRequest = vi.fn(() => Promise.resolve("deny" as const));
     const registry = new ToolRegistry();
     registry.register(new AgentTool(cwd, registry, spawn));
     const conversation = new ConversationManager();
@@ -82,6 +83,7 @@ describe("/review", () => {
         registry,
         conversation,
         permissionChecker: checker,
+        onPermissionRequest,
         abortSignal: controller.signal,
         onEvent: (event) => events.push(event),
       },
@@ -94,6 +96,7 @@ describe("/review", () => {
       undefined,
       expect.objectContaining({
         permissionChecker: checker,
+        onPermissionRequest,
         abortSignal: controller.signal,
       }),
       undefined,

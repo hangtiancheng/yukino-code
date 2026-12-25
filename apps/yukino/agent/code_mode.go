@@ -41,7 +41,7 @@ func (a *Agent) codeGuidance() string {
 	}
 	return b.String()
 }
-func (a *Agent) codeHost(parent string, events chan AgentEvent, metrics *telemetry.AgentTelemetry) code_mode.Host {
+func (a *Agent) codeHost(parent string, events *RunEvents, metrics *telemetry.AgentTelemetry) code_mode.Host {
 	declarations := []code_mode.Declaration{}
 	allowed := make(map[string]tools.Tool)
 	for _, t := range a.Registry.ListTools() {
@@ -69,7 +69,7 @@ func (a *Agent) codeHost(parent string, events chan AgentEvent, metrics *telemet
 				tc.parseError = "Code Mode called an unavailable tool"
 			}
 			ids[tc.toolID] = c.ID
-			events <- ToolUseEvent{ToolID: tc.toolID, ToolName: tc.toolName, Args: tc.arguments}
+			events.Ch <- ToolUseEvent{ToolID: tc.toolID, ToolName: tc.toolName, Args: tc.arguments}
 			executor.Submit(tc)
 		}
 		executor.ExecuteAll(ctx, a)

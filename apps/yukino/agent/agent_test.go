@@ -883,14 +883,14 @@ func TestAgentFiltersToolSchemas(t *testing.T) {
 
 func TestStreamingExecutorDrainsPendingOnce(t *testing.T) {
 	reg := tools.NewRegistry()
-	events := make(chan AgentEvent, 2)
+	events := NewRunEvents(nil)
 	se := NewStreamingExecutor(reg, events, nil)
 	se.Submit(toolCallInfo{toolName: "Broken", parseError: "invalid JSON"})
 	agent := &Agent{Registry: reg}
 	if got := se.ExecuteAll(t.Context(), agent); len(got) != 1 || !got[0].isError || se.HasPending() {
 		t.Fatal(got)
 	}
-	if len(se.ExecuteAll(t.Context(), agent)) != 0 || len(events) != 1 {
+	if len(se.ExecuteAll(t.Context(), agent)) != 0 || len(events.Ch) != 1 {
 		t.Fatal("duplicate tool execution")
 	}
 }

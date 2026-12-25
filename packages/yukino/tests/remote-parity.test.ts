@@ -581,6 +581,41 @@ describe("remote terminal-UI parity", () => {
       rmSync(cwd, { recursive: true, force: true });
     }
   });
+  it("skips canceled approvals and includes patch targets on live requests", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "yukino-remote-permission-"));
+    const { server, broadcasts } = await setup(cwd);
+    try {
+      const callback = invokePrivate(server, "createPermissionCallback");
+      if (typeof callback !== "function") {
+        throw new Error("Missing permission callback");
+      }
+      const request = (signal: AbortSignal): unknown =>
+        Reflect.apply(callback, server, [
+          "ApplyPatch",
+          {
+            patch: "--- old.txt\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old\n",
+            file_path: "misleading.txt",
+          },
+          { effect: "ask", reason: "Mode: default" },
+          "patch",
+          signal,
+        ]);
+      await expect(request(AbortSignal.abort())).resolves.toBe("deny");
+      expect(broadcasts).toEqual([]);
+      const controller = new AbortController();
+      const pending = request(controller.signal);
+      controller.abort();
+      await expect(pending).resolves.toBe("deny");
+      expect(broadcasts[0]).toMatchObject({
+        type: "permission_request",
+        data: { description: "Mode: default\nDelete old.txt" },
+      });
+    } finally {
+      await server.stop();
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("settles only the question belonging to an aborted caller", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "yukino-remote-ask-abort-"));
     const { server, broadcasts } = await setup(cwd);

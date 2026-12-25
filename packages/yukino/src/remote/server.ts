@@ -199,12 +199,15 @@ type AskPayload = Extract<ServerMessage, { type: "ask_user" }>["data"];
 function formatPermissionDesc(
   args: Record<string, unknown>,
   decision: Decision,
+  patchSummary?: string,
 ): string {
   const parts: string[] = [];
   if (decision.reason) {
     parts.push(decision.reason);
   }
-  if (args.command) {
+  if (patchSummary !== undefined) {
+    parts.push(patchSummary);
+  } else if (args.command) {
     parts.push(`Command: ${strArg(args, "command")}`);
   } else if (args.file_path) {
     parts.push(`File: ${strArg(args, "file_path")}`);
@@ -3570,10 +3573,19 @@ export class RemoteServer {
       signal?: AbortSignal,
       source?: { agentName: string; cwd: string },
     ): Promise<"allow" | "deny" | "allowAlways"> => {
+      if (signal?.aborted || !this.agentHandle) {
+        return "deny";
+      }
       const id = nextRequestId("perm");
       const desc = [
         source ? `${source.agentName} · ${source.cwd}` : "",
-        formatPermissionDesc(args, decision),
+        formatPermissionDesc(
+          args,
+          decision,
+          toolName === "ApplyPatch"
+            ? this.agentHandle.checker.describeToolAction(toolName, args)
+            : undefined,
+        ),
       ]
         .filter(Boolean)
         .join("\n");

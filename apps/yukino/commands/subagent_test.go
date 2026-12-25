@@ -3,17 +3,20 @@ package commands
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/hangtiancheng/yukino-code/apps/yukino/agent"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/conversation"
+	"github.com/hangtiancheng/yukino-code/apps/yukino/permissions"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/session"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/tools"
 )
 
 type fakeAgentTool struct {
-	result  tools.ToolResult
-	gotArgs map[string]any
-	gotID   string
+	result     tools.ToolResult
+	gotArgs    map[string]any
+	gotID      string
+	permission tools.PermissionHandler
 }
 
 func (f *fakeAgentTool) Name() string                          { return "Agent" }
@@ -26,6 +29,7 @@ func (f *fakeAgentTool) Execute(ctx context.Context, args map[string]any) tools.
 	f.gotArgs = args
 	if execution, ok := tools.RuntimeContext(ctx); ok {
 		f.gotID = execution.ToolCallID
+		f.permission = execution.RequestPermission
 	}
 	return f.result
 }
@@ -53,7 +57,7 @@ func TestRunSubagentCommandEventSequence(t *testing.T) {
 	registry.Register(fake)
 	conv := conversation.NewManager()
 
-	events := drainEvents(RunSubagentCommand(context.Background(), "general-purpose", "do the thing", "/agent do the thing", registry, nil, conv, wd, sessionID, nil))
+	events := drainEvents(RunSubagentCommand(context.Background(), "general-purpose", "do the thing", "/agent do the thing", registry, nil, conv, wd, sessionID, nil, nil))
 	if len(events) != 5 {
 		t.Fatalf("got %d events: %#v", len(events), events)
 	}
@@ -111,7 +115,7 @@ func TestRunSubagentCommandErrorStopReason(t *testing.T) {
 	wd := t.TempDir()
 	registry := tools.NewRegistry()
 	registry.Register(&fakeAgentTool{result: tools.ToolResult{Output: "boom", IsError: true}})
-	events := drainEvents(RunSubagentCommand(context.Background(), "general-purpose", "prompt", "/agent prompt", registry, nil, conversation.NewManager(), wd, session.NewID(), nil))
+	events := drainEvents(RunSubagentCommand(context.Background(), "general-purpose", "prompt", "/agent prompt", registry, nil, conversation.NewManager(), wd, session.NewID(), nil, nil))
 	loop, ok := events[len(events)-1].(agent.LoopComplete)
 	if !ok || loop.StopReason != "error" || loop.PlanReady {
 		t.Fatalf("last event = %#v", events[len(events)-1])
@@ -122,11 +126,57 @@ func TestRunSubagentCommandErrorStopReason(t *testing.T) {
 // error when the registry has no Agent tool.
 func TestRunSubagentCommandUnavailable(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	events := drainEvents(RunSubagentCommand(context.Background(), "general-purpose", "prompt", "/agent prompt", tools.NewRegistry(), nil, conversation.NewManager(), t.TempDir(), session.NewID(), nil))
+	events := drainEvents(RunSubagentCommand(context.Background(), "general-purpose", "prompt", "/agent prompt", tools.NewRegistry(), nil, conversation.NewManager(), t.TempDir(), session.NewID(), nil, nil))
 	if len(events) != 1 {
 		t.Fatalf("events = %#v", events)
 	}
 	if failure, ok := events[0].(agent.ErrorEvent); !ok || failure.Message != SubagentCommandUnavailable {
 		t.Fatalf("event = %#v", events[0])
+	}
+}
+
+type approvalAgentTool struct{ fakeAgentTool }
+
+func (f *approvalAgentTool) RunBuiltin(ctx context.Context, name, prompt string) tools.ToolResult {
+	return f.Execute(ctx, nil)
+}
+
+func (f *approvalAgentTool) Execute(ctx context.Context, args map[string]any) tools.ToolResult {
+	f.fakeAgentTool.Execute(ctx, args)
+	got := f.permission(ctx, tools.PermissionRequest{ToolName: "ReadFile", ToolCallID: "read", Reason: "Outside workspace"})
+	return tools.ToolResult{Output: "read", IsError: got != int(agent.PermAllow)}
+}
+
+func TestSubagentCommandPermissions(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, role := range []string{"review", "plan"} {
+		t.Run(role, func(t *testing.T) {
+			cwd := t.TempDir()
+			registry := tools.NewRegistry()
+			fake := &approvalAgentTool{}
+			registry.Register(fake)
+			checker := permissions.NewChecker(permissions.NewPathSandbox(cwd, true), permissions.NewRuleEngine(cwd), permissions.ModeDefault)
+			host := func(context.Context, agent.PermissionRequestEvent) agent.PermissionReply {
+				return agent.PermissionReply{Response: agent.PermAllowAlways}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			events := RunSubagentCommand(ctx, role, "prompt", "/"+role, registry, checker, conversation.NewManager(), cwd, session.NewID(), nil, host)
+			if _, ok := (<-events).(agent.ToolUseEvent); !ok {
+				t.Fatal("expected Agent tool use")
+			}
+			req, ok := (<-events).(agent.PermissionRequestEvent)
+			if !ok || req.ToolID != "read" || req.Decision.Reason != "Outside workspace" {
+				t.Fatal("missing delegated approval", req)
+			}
+			req.ResponseCh <- agent.PermissionReply{Response: agent.PermAllow}
+			rest := drainEvents(events)
+			if result, ok := rest[0].(agent.ToolResultEvent); !ok || result.IsError {
+				t.Fatal(rest)
+			}
+			if got := fake.permission(ctx, tools.PermissionRequest{Background: true}); got != int(agent.PermAllowAlways) {
+				t.Fatal("lost host callback after command completion")
+			}
+		})
 	}
 }

@@ -65,16 +65,24 @@ func (m *Model) closePermDialog() {
 func (m Model) renderPermDialog() string {
 	width := max(1, m.width-boolColumn(m.width > 2)*2)
 	agentName := "main"
-	cwd, summary, reason := "", "", m.permDesc
+	var cwd, summary, reason string
 	var patterns []string
 	if request := m.permissionCurrent; request != nil {
 		if request.AgentName != "" {
 			agentName = request.AgentName
 		}
 		cwd = request.Cwd
-		summary = utils.FormatToolArgs(request.Args)
-		if request.Decision.Reason != "" {
-			reason = request.Decision.Reason
+		reason = request.Decision.Reason
+		if request.ToolName == "ApplyPatch" {
+			summary = request.Desc
+			if summary == "" {
+				summary = permissions.DescribeToolAction(request.ToolName, request.Args)
+			}
+		} else {
+			summary = utils.FormatToolArgs(request.Args)
+			if summary == "" && request.Desc != reason {
+				summary = request.Desc
+			}
 		}
 		patterns = request.Decision.RememberPatterns
 	}

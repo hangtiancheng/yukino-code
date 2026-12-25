@@ -709,6 +709,7 @@ export function App({
   const requestPermission = useMemo<PermissionRequestHandler>(
     () =>
       createPermissionRequestHandler({
+        checker: checkerRef,
         resolver: permissionResolveRef,
         queue: permissionQueueRef,
         present: setPermissionRequest,

@@ -838,6 +838,25 @@ describe("terminal-independent SDK", () => {
     }
   });
 
+  it("skips the approval handler when a tool-use subscriber cancels the run", async () => {
+    const controller = new AbortController();
+    const tool = echo("write");
+    const approve = vi.fn(() => Promise.resolve("allow" as const));
+    const { session } = await make(new MockClient([toolCall()]), {
+      tools: [tool],
+      onPermissionRequest: approve,
+    });
+    session.subscribe((event) => {
+      if (event.type === "tool_use") {
+        controller.abort();
+      }
+    });
+    const result = await session.prompt("write", { signal: controller.signal });
+    expect(result.status).toBe("aborted");
+    expect(approve).not.toHaveBeenCalled();
+    expect(tool.execute).not.toHaveBeenCalled();
+  });
+
   it("denies ask without a permission callback and permits explicitly approved requests", async () => {
     const denied = echo("write");
     const { session } = await make(new MockClient([toolCall()]), {

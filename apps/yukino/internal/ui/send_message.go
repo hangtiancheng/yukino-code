@@ -117,7 +117,7 @@ func (m Model) sendPromptCommand(displayText, prompt, agentRole string, input hi
 	m.startingAgent = true
 	startAgentCmd := func() tea.Msg {
 		if agentRole != "" {
-			return agentReadyMsg{ch: commands.RunSubagentCommand(ctx, agentRole, prompt, displayText, m.registry, ag.Checker, conv, wd, m.sessionID, &input)}
+			return agentReadyMsg{ch: commands.RunSubagentCommand(ctx, agentRole, prompt, displayText, m.registry, ag.Checker, conv, wd, m.sessionID, &input, m.permissionCallback())}
 		}
 		return agentReadyMsg{ch: ag.Run(ctx, conv)}
 	}

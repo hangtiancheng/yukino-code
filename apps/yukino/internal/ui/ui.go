@@ -139,7 +139,6 @@ type Model struct {
 
 	permDialog   bool
 	permToolName string
-	permDesc     string
 	permRespCh   chan<- agent.PermissionReply
 	permCursor   int
 

@@ -13,10 +13,11 @@ import (
 	"github.com/hangtiancheng/yukino-code/apps/yukino/tools"
 )
 
-func RunSubagentCommand(ctx context.Context, name, prompt, input string, registry *tools.Registry, checker *permissions.Checker, conv *conversation.Manager, cwd, sessionID string, inputEntry *history.InputEntry) <-chan agent.AgentEvent {
-	events := make(chan agent.AgentEvent, 32)
+func RunSubagentCommand(ctx context.Context, name, prompt, input string, registry *tools.Registry, checker *permissions.Checker, conv *conversation.Manager, cwd, sessionID string, inputEntry *history.InputEntry, onPermission agent.PermissionCallback) <-chan agent.AgentEvent {
+	run := agent.NewRunEvents(onPermission)
+	events := run.Ch
 	go func() {
-		defer close(events)
+		defer run.Close()
 		if ctx.Err() != nil {
 			return
 		}
@@ -42,20 +43,7 @@ func RunSubagentCommand(ctx context.Context, name, prompt, input string, registr
 		id := uuid.NewString()
 		args := map[string]any{"kind": "subagent", "subagent_type": name, "fork": name == "plan", "description": input, "prompt": prompt, "run_in_background": false}
 		events <- agent.ToolUseEvent{ToolID: id, ToolName: "Agent", Args: args}
-		runtime := tools.ExecutionContext{WorkDir: cwd, SessionID: sessionID, ToolCallID: id, RequestPermission: func(requestCtx context.Context, request tools.PermissionRequest) int {
-			response := make(chan agent.PermissionReply, 1)
-			select {
-			case events <- agent.PermissionRequestEvent{Context: requestCtx, AgentName: request.AgentName, Cwd: request.Cwd, ToolName: request.ToolName, ToolID: request.ToolCallID, Args: request.Args, Desc: request.Desc, Decision: permissions.Decision{RememberPatterns: request.RememberPatterns}, ResponseCh: response}:
-			case <-requestCtx.Done():
-				return int(agent.PermDeny)
-			}
-			select {
-			case reply := <-response:
-				return int(reply.Response)
-			case <-requestCtx.Done():
-				return int(agent.PermDeny)
-			}
-		}}
+		runtime := tools.ExecutionContext{WorkDir: cwd, SessionID: sessionID, ToolCallID: id, RequestPermission: run.RequestPermission}
 		if checker != nil {
 			runtime.Plan = &tools.PlanContext{Owner: checker, IsPlanMode: func() bool { return checker.Mode() == permissions.ModePlan }, EnterPlanMode: func() { checker.EnterPlanMode() }, IsSubagent: checker.IsSubagent(), IsTeammate: checker.Teammate}
 		}

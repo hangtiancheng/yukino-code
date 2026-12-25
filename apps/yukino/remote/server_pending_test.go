@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hangtiancheng/yukino-code/apps/yukino/agent"
+	"github.com/hangtiancheng/yukino-code/apps/yukino/permissions"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/tools"
 )
 
@@ -159,5 +160,80 @@ func TestPlanDeferral(t *testing.T) {
 	}
 	if msg := readJSON(t, client); msg["type"] != "system" || s.hasExitedPlanMode || s.planApprovalID != "" {
 		t.Fatal(msg)
+	}
+}
+
+func TestForegroundPermissionFollowsToolUse(t *testing.T) {
+	s := newPendingServer()
+	client := dialClient(t, s)
+	run := agent.NewRunEvents(s.handleAgentPermission)
+	s.agentCh = run.Ch
+	run.Ch <- agent.ToolUseEvent{ToolID: "review", ToolName: "Agent"}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan int, 1)
+	go func() {
+		done <- run.RequestPermission(ctx, tools.PermissionRequest{
+			AgentName: "review", Cwd: "/project", ToolName: "ReadFile",
+			Args: map[string]any{"file_path": "../file"}, Reason: "Outside workspace",
+		})
+		run.Close()
+	}()
+	drained := make(chan struct{})
+	go func() {
+		defer close(drained)
+		s.consumeAgentEvents()
+	}()
+	if msg := readJSON(t, client); msg["type"] != "tool_use" {
+		t.Fatal(msg)
+	}
+	msg := readJSON(t, client)
+	data := msg["data"].(map[string]any)
+	if msg["type"] != "permission_request" || data["description"] != "review · /project\nOutside workspace\nFile: ../file" {
+		t.Fatal(msg)
+	}
+	s.handlePermissionResponse(permResponseData{ID: data["id"].(string), Response: "allow"})
+	<-drained
+	if reply := <-done; reply != int(agent.PermAllow) {
+		t.Fatal(reply)
+	}
+}
+
+func TestCanceledPermissionSkippedWhenDrainingEvents(t *testing.T) {
+	s := newPendingServer()
+	client := dialClient(t, s)
+	ctx, cancel := context.WithCancel(t.Context())
+	response := make(chan agent.PermissionReply, 1)
+	events := make(chan agent.AgentEvent, 3)
+	events <- agent.ToolUseEvent{ToolID: "write", ToolName: "WriteFile"}
+	events <- agent.PermissionRequestEvent{Context: ctx, ToolID: "write", ToolName: "WriteFile", ResponseCh: response}
+	events <- agent.TurnComplete{Turn: 1}
+	close(events)
+	cancel()
+	s.agentCh = events
+	s.consumeAgentEvents()
+	for _, want := range []string{"tool_use", "turn_complete"} {
+		if msg := readJSON(t, client); msg["type"] != want {
+			t.Fatalf("expected %s, got %v", want, msg)
+		}
+	}
+	select {
+	case reply := <-response:
+		if reply.Response != agent.PermDeny {
+			t.Fatal(reply)
+		}
+	default:
+		t.Fatal("canceled request was not denied")
+	}
+	if len(s.pendingPerms) != 0 || len(s.pendingPermPayloads) != 0 || len(s.pendingPermTimers) != 0 {
+		t.Fatal("registered an obsolete permission")
+	}
+}
+
+func TestPermissionDescriptionUsesPatchTargets(t *testing.T) {
+	args := map[string]any{"patch": "--- old.txt\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old\n", "file_path": "misleading.txt"}
+	got := formatPermissionDesc("ApplyPatch", args, permissions.Decision{Reason: "Mode: default"})
+	if got != "Mode: default\nDelete old.txt" {
+		t.Fatal(got)
 	}
 }

@@ -991,7 +991,7 @@ runner.Checker = permissions.NewChecker(
 )
 ```
 
-Respond to `agent.PermissionRequestEvent` by sending an `agent.PermissionReply` on `ResponseCh`. Pending requests wait until the host responds or the context is canceled. Register custom implementations of `tools.Tool` with `Registry.Register` and dispose the registry when the runner stops. The [consumer test](sdk/testdata/consumer/consumer_test.go) exercises the public API from a separate module.
+Respond to `agent.PermissionRequestEvent` by sending an `agent.PermissionReply` on `ResponseCh`. Foreground requests follow their tool-use events. Set `runner.OnPermissionRequest` to handle background approvals even after the run ends. Without this callback, background requests use the run stream and unresolved requests are denied when it closes. Register custom implementations of `tools.Tool` with `Registry.Register` and dispose the registry when the runner stops. The [consumer test](sdk/testdata/consumer/consumer_test.go) exercises the public API from a separate module.
 
 ## Testing
 

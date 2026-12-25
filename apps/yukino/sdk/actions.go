@@ -101,18 +101,15 @@ func (s *Session) authorize(name, toolID string, input map[string]any, decision 
 	case permissions.Allow:
 		return ctx.Err()
 	case permissions.Ask:
-		response := make(chan agent.PermissionReply, 1)
-		s.handlePermission(ctx, agent.PermissionRequestEvent{ToolID: toolID, ToolName: name, Args: input, Decision: decision, ResponseCh: response})
-		select {
-		case reply := <-response:
-			if reply.Response == agent.PermAllowAlways {
-				return s.checker.AllowAlways(name, input, decision.RememberPatterns)
-			}
-			if reply.Response == agent.PermAllow {
-				return ctx.Err()
-			}
-		case <-ctx.Done():
+		reply := s.handlePermission(ctx, agent.PermissionRequestEvent{ToolID: toolID, ToolName: name, Args: input, Decision: decision})
+		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if reply.Response == agent.PermAllowAlways {
+			return s.checker.AllowAlways(name, input, decision.RememberPatterns)
+		}
+		if reply.Response == agent.PermAllow {
+			return nil
 		}
 	}
 	return errors.New("permission denied")

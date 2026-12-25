@@ -161,7 +161,7 @@ func (r *remoteMcpApps) Request(ctx context.Context, request mcp.McpAppRequest, 
 	}
 	if decision.Effect == permissions.Ask {
 		patterns := handle.Checker.RememberPatterns(toolName, args)
-		desc := formatMcpPermissionDesc(args, decision)
+		desc := formatPermissionDesc(toolName, args, decision)
 		response := onPermission(ctx, tools.PermissionRequest{ToolName: toolName, Desc: desc, Args: args, RememberPatterns: patterns, ToolCallID: request.RequestID})
 		if _, validateErr := validate(); validateErr != nil {
 			return nil, validateErr
@@ -187,12 +187,14 @@ const (
 	permissionsResponseAllowAlways
 )
 
-func formatMcpPermissionDesc(args map[string]any, decision permissions.Decision) string {
+func formatPermissionDesc(toolName string, args map[string]any, decision permissions.Decision) string {
 	var parts []string
 	if decision.Reason != "" {
 		parts = append(parts, decision.Reason)
 	}
-	if command, ok := args["command"].(string); ok && command != "" {
+	if toolName == "ApplyPatch" {
+		parts = append(parts, permissions.DescribeToolAction(toolName, args))
+	} else if command, ok := args["command"].(string); ok && command != "" {
 		parts = append(parts, "Command: "+command)
 	} else if path, ok := args["file_path"].(string); ok && path != "" {
 		parts = append(parts, "File: "+path)

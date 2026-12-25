@@ -15,7 +15,7 @@ func newPermDialogModel(t *testing.T) (Model, chan agent.PermissionReply) {
 	t.Helper()
 	m := newChatModel(t)
 	ch := make(chan agent.PermissionReply, 1)
-	m.enqueuePermission(agent.PermissionRequestEvent{ToolName: "Bash", Desc: "rm -rf build", ResponseCh: ch})
+	m, _ = m.handleAgentEvent(agent.PermissionRequestEvent{ToolName: "Bash", Desc: "rm -rf build", ResponseCh: ch})
 	return m, ch
 }
 func pressKey(m Model, key tea.KeyMsg) Model { next, _ := m.handlePermDialog(key); return next.(Model) }
@@ -78,13 +78,51 @@ func TestPermissionFrameShowsScopeAndKeepsFocusVisible(t *testing.T) {
 }
 
 func TestPermissionDialogShowsSourceAndArgs(t *testing.T) {
-	m := newChatModel(t)
+	m := newReadyChatModel(t)
+	callback := m.newRunAgent(t.Context()).OnPermissionRequest
 	ch := make(chan agent.PermissionReply, 1)
-	m.enqueuePermission(agent.PermissionRequestEvent{AgentName: "plan", Cwd: "/tmp/project", ToolName: "Bash", Args: map[string]any{"command": "go test"}, Decision: permissions.Decision{Reason: "Approval required"}, Desc: "ignored", ResponseCh: ch})
+	go func() {
+		ch <- callback(t.Context(), agent.PermissionRequestEvent{
+			AgentName: "plan", Cwd: "/tmp/project", ToolName: "Bash", Args: map[string]any{"command": "go test"},
+			Decision: permissions.Decision{Reason: "Approval required", RememberPatterns: []string{"Bash(go test*)"}}, Desc: "ignored",
+		})
+	}()
+	next, _ := m.Update(m.listenForHostPermission()())
+	m = asModel(t, next)
 	m.width = 80
 	m.height = 24
 	rendered := plainTerminalText(m.renderPermDialog())
 	if !strings.Contains(rendered, "Allow Bash? (plan)") || !strings.Contains(rendered, "/tmp/project") || !strings.Contains(rendered, "go test") {
 		t.Fatalf("source/args missing: %q", rendered)
+	}
+	if !strings.Contains(rendered, "Approval required") || !strings.Contains(rendered, "Bash(go test*)") {
+		t.Fatalf("approval context missing: %q", rendered)
+	}
+	m = pressKey(m, tea.KeyMsg{Type: tea.KeyDown})
+	pressKey(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if reply := <-ch; reply.Response != agent.PermAllowAlways {
+		t.Fatal(reply)
+	}
+}
+
+func TestPermissionDialogShowsPatchTargetsAndReason(t *testing.T) {
+	args := map[string]any{"patch": "--- old.txt\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old\n--- source.txt\n+++ destination.txt\n@@ -1,1 +1,1 @@\n-old\n+new\n"}
+	for _, extraPath := range []string{"", "misleading.txt"} {
+		desc := permissions.DescribeToolAction("ApplyPatch", args)
+		if extraPath != "" {
+			args["file_path"] = extraPath
+			desc = ""
+		}
+		m := newChatModel(t)
+		m, _ = m.handleAgentEvent(agent.PermissionRequestEvent{
+			ToolName: "ApplyPatch", Args: args, Desc: desc,
+			Decision: permissions.Decision{Reason: "Mode: default", RememberPatterns: []string{"ApplyPatch(src/*)"}},
+		})
+		rendered := plainTerminalText(m.renderPermDialog())
+		for _, detail := range []string{"Delete old.txt", "Move source.txt → destination.txt", "Mode: default", "ApplyPatch(src/*)"} {
+			if !strings.Contains(rendered, detail) || strings.Contains(rendered, "misleading.txt") {
+				t.Fatalf("incorrect patch details: %q", rendered)
+			}
+		}
 	}
 }

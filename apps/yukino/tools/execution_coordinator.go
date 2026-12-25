@@ -22,6 +22,8 @@ type PlanContext struct {
 }
 
 type PermissionRequest struct {
+	Reason           string
+	Background       bool
 	ToolName         string
 	Desc             string
 	AgentName        string

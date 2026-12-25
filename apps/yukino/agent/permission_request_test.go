@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 
 	"github.com/hangtiancheng/yukino-code/apps/yukino/conversation"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/llm"
@@ -13,6 +14,7 @@ import (
 
 type writeMockTool struct {
 	executions int
+	request    tools.PermissionHandler
 }
 
 func (t *writeMockTool) Name() string                 { return "WriteFile" }
@@ -26,6 +28,8 @@ func (t *writeMockTool) Schema() map[string]any {
 }
 func (t *writeMockTool) Execute(ctx context.Context, args map[string]any) tools.ToolResult {
 	t.executions++
+	runtime, _ := tools.RuntimeContext(ctx)
+	t.request = runtime.RequestPermission
 	return tools.ToolResult{Output: "written"}
 }
 
@@ -158,12 +162,12 @@ func TestPendingAuthorizationRechecked(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			tool := &writeMockTool{}
 			a, path := newAskAgent(t, &mockClient{}, tool)
-			events := make(chan AgentEvent)
+			events := NewRunEvents(nil)
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
 				select {
-				case event := <-events:
+				case event := <-events.Ch:
 					req := event.(PermissionRequestEvent)
 					switch change {
 					case "replace":
@@ -207,32 +211,80 @@ func TestDeferredInvocationRecheckedBeforeExecution(t *testing.T) {
 	}
 }
 
-// TestBackgroundPermissionAfterRunChannelClosed pins the teammate crash fix:
-// background teammates outlive the foreground run, so a permission request
-// arriving after the run channel closed must resolve (deny without a host
-// callback, host reply with one) instead of panicking on a closed channel.
 func TestBackgroundPermissionAfterRunChannelClosed(t *testing.T) {
-	tool := &writeMockTool{}
-	a, path := newAskAgent(t, &mockClient{}, tool)
-	events := make(chan AgentEvent, 1)
+	for _, withHost := range []bool{false, true} {
+		client := &mockClient{}
+		tool := &writeMockTool{}
+		a, path := newAskAgent(t, client, tool)
+		client.responses = writeCallResponses(path, 1)
+		want := PermDeny
+		if withHost {
+			want = PermAllow
+			a.OnPermissionRequest = func(ctx context.Context, event PermissionRequestEvent) PermissionReply {
+				if event.ToolID != "bg" || event.Decision.Reason != "Outside workspace" || event.AgentName != "worker" {
+					t.Errorf("unexpected host callback: %+v", event)
+				}
+				return PermissionReply{Response: PermAllow}
+			}
+		}
+		conv := conversation.NewManager()
+		conv.AddUserMessage("write")
+		var used, asked bool
+		for event := range a.Run(t.Context(), conv) {
+			switch e := event.(type) {
+			case ToolUseEvent:
+				used = e.ToolID == "w1"
+			case PermissionRequestEvent:
+				asked = used && e.ToolID == "w1" && e.Decision.Reason != ""
+				e.ResponseCh <- PermissionReply{Response: PermAllow}
+			}
+		}
+		if !asked || tool.request == nil {
+			t.Fatal("expected tool use followed by approval and execution")
+		}
+		request := tools.PermissionRequest{Background: true, AgentName: "worker", ToolName: tool.Name(), ToolCallID: "bg", Reason: "Outside workspace"}
+		if got := tool.request(t.Context(), request); got != int(want) {
+			t.Fatalf("background permission = %d, want %d", got, want)
+		}
+	}
+}
+
+func TestPermissionConcurrentRunClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		events := NewRunEvents(nil)
+		// Fill the stream with pending requests and block one more sender.
+		count := cap(events.Ch) + 1
+		replies := make(chan int, count)
+		for range count {
+			go func() {
+				replies <- events.RequestPermission(t.Context(), tools.PermissionRequest{Background: true})
+			}()
+		}
+		synctest.Wait()
+		if len(events.Ch) != cap(events.Ch) || len(replies) != 0 {
+			t.Fatal("expected pending requests and a blocked sender")
+		}
+		events.Close()
+		for range count {
+			if got := <-replies; got != int(PermDeny) {
+				t.Fatalf("permission = %d, want deny", got)
+			}
+		}
+	})
+}
+
+func BenchmarkPermissionRequest(b *testing.B) {
+	events := NewRunEvents(nil)
+	done := make(chan struct{})
 	go func() {
-		req := (<-events).(PermissionRequestEvent)
-		req.ResponseCh <- PermissionReply{Response: PermAllow}
+		defer close(done)
+		for event := range events.Ch {
+			event.(PermissionRequestEvent).ResponseCh <- PermissionReply{Response: PermAllow}
+		}
 	}()
-	tc := toolCallInfo{toolName: tool.Name(), toolID: "w1", arguments: map[string]any{"file_path": path, "content": "x"}}
-	prep, result := a.prepareToolCall(t.Context(), events, tc)
-	if prep == nil || result != nil {
-		t.Fatal(prep, result)
+	for b.Loop() {
+		events.RequestPermission(b.Context(), tools.PermissionRequest{ToolName: "WriteFile"})
 	}
-	close(events)
-	request := tools.PermissionRequest{ToolName: tool.Name(), ToolCallID: "bg", Args: map[string]any{"file_path": path, "content": "x"}}
-	if got := prep.execution.RequestPermission(t.Context(), request); got != int(PermDeny) {
-		t.Fatalf("closed-channel fallback = %d, want deny", got)
-	}
-	a.OnPermissionRequest = func(context.Context, PermissionRequestEvent) PermissionReply {
-		return PermissionReply{Response: PermAllow}
-	}
-	if got := prep.execution.RequestPermission(t.Context(), request); got != int(PermAllow) {
-		t.Fatalf("host callback = %d, want allow", got)
-	}
+	events.Close()
+	<-done
 }

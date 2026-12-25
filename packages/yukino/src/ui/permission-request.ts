@@ -1,3 +1,4 @@
+import type { PermissionChecker } from "@/permissions/index.js";
 import type { PermissionRequestHandler } from "@/tools/types.js";
 import type { PermissionAction } from "@/ui/permission-dialog.js";
 import { formatToolArgs } from "@/utils/index.js";
@@ -18,6 +19,7 @@ interface QueuedPermission {
 }
 
 export function createPermissionRequestHandler(deps: {
+  checker: { current: PermissionChecker | null };
   resolver: { current: ((action: PermissionAction) => void) | null };
   queue: { current: QueuedPermission[] };
   present: (request: PermissionRequest | null) => void;
@@ -25,10 +27,13 @@ export function createPermissionRequestHandler(deps: {
   let nextId = 0;
   return (toolName, args, decision, _toolCallId, signal, source) =>
     new Promise((resolve) => {
-      if (signal?.aborted) {
+      if (signal?.aborted || !deps.checker.current) {
         resolve("deny");
         return;
       }
+      const summary = toolName === "ApplyPatch" ? "" : formatToolArgs(args);
+      const argsSummary =
+        summary || deps.checker.current.describeToolAction(toolName, args);
       const requestId = `permission-${String(++nextId)}`;
       let settled = false;
       const finish = (action: PermissionAction) => {
@@ -47,7 +52,7 @@ export function createPermissionRequestHandler(deps: {
             cwd: source?.cwd ?? "",
             requestId,
             toolName,
-            argsSummary: formatToolArgs(args),
+            argsSummary,
             reason: decision.reason,
             rememberPatterns: decision.rememberPatterns,
           });

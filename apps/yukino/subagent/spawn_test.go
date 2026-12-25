@@ -7,9 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hangtiancheng/yukino-code/apps/yukino/agent"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/config"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/conversation"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/llm"
+	"github.com/hangtiancheng/yukino-code/apps/yukino/permissions"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/session"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/storage"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/tools"
@@ -149,5 +151,27 @@ func TestAgentToolSharesForegroundAndBackgroundExecution(t *testing.T) {
 		if !slices.Equal(statuses, []string{"running", "completed"}) {
 			t.Fatal(statuses)
 		}
+	}
+}
+
+func TestTeammateForwardsPermissionDecision(t *testing.T) {
+	cwd := childHome(t)
+	client := &scriptedChild{turns: [][]llm.StreamEvent{
+		{llm.ToolCallComplete{ToolID: "write", ToolName: "WriteFile", Arguments: map[string]any{"file_path": "a.txt", "content": "x"}}, llm.StreamEnd{StopReason: "tool_use"}},
+		{llm.TextDelta{Text: "done"}, llm.StreamEnd{StopReason: "end_turn"}},
+	}}
+	registry := tools.NewRegistry()
+	registry.Register(&tools.WriteFileTool{})
+	checker := permissions.NewChecker(permissions.NewPathSandbox(cwd, true), permissions.NewRuleEngine(cwd), permissions.ModeDefault)
+	checker.Teammate = true
+	var got tools.PermissionRequest
+	ctx := tools.WithExecutionContext(t.Context(), tools.ExecutionContext{RequestPermission: func(_ context.Context, request tools.PermissionRequest) int {
+		got = request
+		return int(agent.PermDeny)
+	}})
+	opts := SubagentRunOptions{AgentName: "worker", Conversation: conversation.NewManager(), NoPersist: true}
+	_, err := SpawnSubagent(ctx, &AgentDefinition{AgentType: "test"}, "write", client, registry, &config.ProviderConfig{Protocol: "anthropic"}, cwd, nil, nil, "", checker, opts)
+	if err != nil || !got.Background || got.AgentName != "worker" || got.ToolCallID != "write" || got.Reason == "" || len(got.RememberPatterns) == 0 {
+		t.Fatal(got, err)
 	}
 }

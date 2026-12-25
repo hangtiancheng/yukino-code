@@ -66,7 +66,8 @@ func (a *Agent) storageTarget() (session.StorageTarget, bool) {
 }
 
 func (a *Agent) Run(ctx context.Context, conv *conversation.Manager) <-chan AgentEvent {
-	ch := make(chan AgentEvent, 32)
+	events := NewRunEvents(a.OnPermissionRequest)
+	ch := events.Ch
 	// Store the run context so emitHook can pass it as the hooks' abort signal,
 	// mirroring the reference Agent's stored abortSignal.
 	a.runCtx = ctx
@@ -82,7 +83,7 @@ func (a *Agent) Run(ctx context.Context, conv *conversation.Manager) <-chan Agen
 				Scope:     llm.ExecutionScope{SessionID: a.SessionID},
 			}, conv)
 		}
-		defer close(ch)
+		defer events.Close()
 		defer func() {
 			outcome := state.outcome
 			if ctx.Err() != nil {
@@ -151,7 +152,7 @@ func (a *Agent) Run(ctx context.Context, conv *conversation.Manager) <-chan Agen
 				ch <- ErrorEvent{Message: fmt.Sprintf("Agent reached maximum iterations (%d)", a.MaxIterations)}
 				return
 			}
-			if !a.runTurn(ctx, ch, conv, iteration, &state) {
+			if !a.runTurn(ctx, events, conv, iteration, &state) {
 				return
 			}
 		}
@@ -203,7 +204,8 @@ func (a *Agent) persistLast(ch chan AgentEvent, conv *conversation.Manager, stat
 	return true
 }
 
-func (a *Agent) runTurn(ctx context.Context, ch chan AgentEvent, conv *conversation.Manager, iteration int, state *runState) bool {
+func (a *Agent) runTurn(ctx context.Context, runEvents *RunEvents, conv *conversation.Manager, iteration int, state *runState) bool {
+	ch := runEvents.Ch
 	var schemas []map[string]any
 	if !state.summarizingGoal {
 		schemas = a.currentToolSchemas()
@@ -543,7 +545,7 @@ func (a *Agent) runTurn(ctx context.Context, ch chan AgentEvent, conv *conversat
 	} else {
 		state.outputRecoveries = 0
 	}
-	executor := NewStreamingExecutor(a.Registry, ch, state.telemetry)
+	executor := NewStreamingExecutor(a.Registry, runEvents, state.telemetry)
 	var uses []conversation.ToolUseBlock
 	for _, call := range calls {
 		if stopReason == "max_tokens" {

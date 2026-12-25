@@ -350,9 +350,7 @@ func (s *Session) buildAgent() *agent.Agent {
 	ag.TaskManager = s.taskMgr
 	ag.GoalManager = s.goalManager
 	ag.Checker = s.checker
-	ag.OnPermissionRequest = func(ctx context.Context, ev agent.PermissionRequestEvent) agent.PermissionReply {
-		return s.handlePermission(ctx, ev)
-	}
+	ag.OnPermissionRequest = s.handlePermission
 	if s.registry.Get("LoadSkill") != nil {
 		ag.SkillSection = skills.BuildSkillSection(s.catalog)
 	}
@@ -517,6 +515,8 @@ func (s *Session) prompt(ctx context.Context, text string, attachments []map[str
 				data["contentBlocks"] = e.ContentBlocks
 			}
 			s.publish("tool_result", data)
+		case agent.PermissionRequestEvent:
+			e.ResponseCh <- s.handlePermission(e.Context, e)
 		case agent.AskUserQuestionEvent:
 			s.handleAsk(runCtx, e)
 		case agent.UsageEvent:
@@ -574,6 +574,9 @@ func (s *Session) prompt(ctx context.Context, text string, attachments []map[str
 
 func (s *Session) handlePermission(ctx context.Context, e agent.PermissionRequestEvent) agent.PermissionReply {
 	reply := agent.PermissionReply{Response: agent.PermDeny}
+	if ctx.Err() != nil {
+		return reply
+	}
 	if s.interact != nil {
 		payload := map[string]any{"toolName": e.ToolName, "args": e.Args, "reason": e.Decision.Reason, "toolCallId": e.ToolID}
 		validate := func(v any) (any, error) {
@@ -591,10 +594,6 @@ func (s *Session) handlePermission(ctx context.Context, e agent.PermissionReques
 				reply.Response = agent.PermAllowAlways
 			}
 		}
-	}
-	select {
-	case e.ResponseCh <- reply:
-	case <-ctx.Done():
 	}
 	return reply
 }

@@ -297,6 +297,44 @@ describe("delegated lifecycle regressions", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it.each(["", "misleading.txt"])(
+    "shows patch operations and the approval reason regardless of file_path=%s",
+    async (file_path) => {
+      const present = vi.fn();
+      const ask = createPermissionRequestHandler({
+        checker: { current: new PermissionChecker(directory) },
+        resolver: { current: null },
+        queue: { current: [] },
+        present,
+      });
+      const controller = new AbortController();
+      const result = ask(
+        "ApplyPatch",
+        {
+          file_path,
+          patch:
+            "--- old.txt\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old\n--- source.txt\n+++ destination.txt\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+        },
+        {
+          effect: "ask",
+          reason: "Mode: default",
+          rememberPatterns: ["ApplyPatch(src/*)"],
+        },
+        "patch",
+        controller.signal,
+      );
+      expect(present).toHaveBeenCalledWith(
+        expect.objectContaining({
+          argsSummary: "Delete old.txt\nMove source.txt → destination.txt",
+          reason: "Mode: default",
+          rememberPatterns: ["ApplyPatch(src/*)"],
+        }),
+      );
+      controller.abort();
+      await expect(result).resolves.toBe("deny");
+    },
+  );
+
   it("removes cancelled queued approvals and advances past a cancelled active dialog", async () => {
     const resolver: {
       current: ((action: "allow" | "deny" | "allowAlways") => void) | null;
@@ -306,6 +344,7 @@ describe("delegated lifecycle regressions", () => {
     };
     const shown: (PermissionRequest | null)[] = [];
     const ask = createPermissionRequestHandler({
+      checker: { current: new PermissionChecker(directory) },
       resolver,
       queue,
       present: (request) => {

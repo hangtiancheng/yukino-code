@@ -26,14 +26,14 @@ func TestCodeMode(t *testing.T) {
 	if got := a.currentToolSchemas(); len(got) != 2 || !a.hasToolSchema(got, "Workflow") || !a.hasToolSchema(got, "CodeMode") {
 		t.Fatal(got)
 	}
-	ch := make(chan AgentEvent, 30)
+	events := NewRunEvents(nil)
 	metrics := telemetry.StartAgentTelemetry("", nil)
 	defer telemetry.EndAgentTelemetry(metrics, "completed")
-	if _, result := a.prepareToolCall(t.Context(), ch, toolCallInfo{toolName: "Read"}); result == nil || !result.isError {
+	if _, result := a.prepareToolCall(t.Context(), events, toolCallInfo{toolName: "Read"}); result == nil || !result.isError {
 		t.Fatal("direct call in only mode")
 	}
 	run := func(code string, timeout int) toolExecResult {
-		e := NewStreamingExecutor(reg, ch, metrics)
+		e := NewStreamingExecutor(reg, events, metrics)
 		e.Submit(toolCallInfo{toolID: "outer", toolName: "CodeMode", arguments: map[string]any{"code": code, "timeout_ms": timeout}})
 		return e.ExecuteAll(t.Context(), a)[0]
 	}

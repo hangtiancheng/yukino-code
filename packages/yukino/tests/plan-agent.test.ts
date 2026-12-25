@@ -69,6 +69,7 @@ function fixture(client: LLMClient) {
           contextSnapshot,
           background,
           abortSignal: context?.abortSignal,
+          onPermissionRequest: context?.onPermissionRequest,
           sessionId: context?.subagentSessionId,
         },
       ),
@@ -182,6 +183,7 @@ describe("foreground planning", () => {
       );
       context.registry.replaceTools([replacement.name], [replacement]);
       const controller = new AbortController();
+      const onPermissionRequest = vi.fn(() => Promise.resolve("deny" as const));
       let settled = false;
       const run = async () => {
         if (entry === "command") {
@@ -198,6 +200,7 @@ describe("foreground planning", () => {
             {
               ...context,
               permissionChecker: context.checker,
+              onPermissionRequest,
               sessionId: newSessionId(),
               abortSignal: controller.signal,
               onEvent: (event) => {
@@ -209,6 +212,7 @@ describe("foreground planning", () => {
           const agent = new Agent({
             ...context,
             client: { stream, setSystemPrompt: vi.fn() },
+            onPermissionRequest,
             abortSignal: controller.signal,
           });
           for await (const event of agent.run()) {
@@ -232,6 +236,7 @@ describe("foreground planning", () => {
       );
       expect(background).toBe(false);
       expect(execution?.abortSignal).toBe(controller.signal);
+      expect(execution?.onPermissionRequest).toBe(onPermissionRequest);
       expect(execution?.subagentSessionId).toBeTruthy();
       expect(snapshot).not.toBe(context.conversation);
       expect(JSON.stringify(snapshot?.getMessages())).toContain(

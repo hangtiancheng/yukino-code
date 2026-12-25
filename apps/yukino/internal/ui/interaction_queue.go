@@ -5,7 +5,6 @@ import (
 
 	"github.com/charmbracelet/bubbletea"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/agent"
-	"github.com/hangtiancheng/yukino-code/apps/yukino/permissions"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/tools"
 )
 
@@ -45,7 +44,6 @@ func (m *Model) presentNextPermission() {
 			m.selectorScrolls["perm"] = 0
 		}
 		m.permToolName = request.ToolName
-		m.permDesc = request.Desc
 		m.permRespCh = request.ResponseCh
 		return
 	}
@@ -160,22 +158,29 @@ func (m *Model) pruneInteractions() {
 }
 
 func (m Model) requestHostPermission(ctx context.Context, request tools.PermissionRequest) int {
+	callback := m.permissionCallback()
+	return int(callback(ctx, agent.NewPermissionRequestEvent(ctx, request)).Response)
+}
+
+func (m *Model) permissionCallback() agent.PermissionCallback {
 	ch, life := m.hostPermissionCh, m.lifeCtx
-	response := make(chan agent.PermissionReply, 1)
-	event := agent.PermissionRequestEvent{Context: ctx, AgentName: request.AgentName, Cwd: request.Cwd, ToolName: request.ToolName, ToolID: request.ToolCallID, Args: request.Args, Desc: request.Desc, Decision: permissions.Decision{RememberPatterns: request.RememberPatterns}, ResponseCh: response}
-	select {
-	case ch <- event:
-	case <-ctx.Done():
-		return int(agent.PermDeny)
-	case <-life.Done():
-		return int(agent.PermDeny)
-	}
-	select {
-	case reply := <-response:
-		return int(reply.Response)
-	case <-ctx.Done():
-		return int(agent.PermDeny)
-	case <-life.Done():
-		return int(agent.PermDeny)
+	return func(ctx context.Context, event agent.PermissionRequestEvent) agent.PermissionReply {
+		deny := agent.PermissionReply{Response: agent.PermDeny}
+		response := make(chan agent.PermissionReply, 1)
+		event.Context, event.ResponseCh = ctx, response
+		select {
+		case ch <- event:
+		case <-ctx.Done():
+			return deny
+		case <-life.Done():
+			return deny
+		}
+		select {
+		case reply := <-response:
+			return reply
+		case <-ctx.Done():
+		case <-life.Done():
+		}
+		return deny
 	}
 }
