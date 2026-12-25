@@ -162,7 +162,12 @@ func TestSwitchProjectRechecksTrustAndRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	wd, err := os.Getwd()
-	if err != nil || wd != mode.Cwd || mode.Cwd != other || mode.Resume != id || mode.Print.TrustProject || mode.Print.explicitProvider() {
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Restoration canonicalizes symlinked paths (macOS TMPDIR is /var -> /private/var).
+	canonical, err := filepath.EvalSymlinks(other)
+	if err != nil || wd != mode.Cwd || mode.Cwd != canonical || mode.Resume != id || mode.Print.TrustProject || mode.Print.explicitProvider() {
 		t.Fatal(err, mode)
 	}
 }
