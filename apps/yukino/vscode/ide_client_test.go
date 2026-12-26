@@ -61,19 +61,6 @@ func newMockIde(t *testing.T) *mockIde {
 				mock.mu.Unlock()
 				method, _ := msg["method"].(string)
 				id, hasID := msg["id"]
-				if method == "server/discover" && hasID {
-					// The extension predates SEP-2575; a method-not-found error
-					// makes the SDK fall back to the legacy initialize.
-					out, _ := json.Marshal(map[string]any{
-						"jsonrpc": "2.0",
-						"id":      id,
-						"error":   map[string]any{"code": -32601, "message": "Method not found"},
-					})
-					mock.writeMu.Lock()
-					_ = conn.WriteMessage(websocket.TextMessage, out)
-					mock.writeMu.Unlock()
-					continue
-				}
 				if method == "initialize" && hasID {
 					params, _ := msg["params"].(map[string]any)
 					protocolVersion, _ := params["protocolVersion"].(string)

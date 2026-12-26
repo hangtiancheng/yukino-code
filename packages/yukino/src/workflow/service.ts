@@ -10,7 +10,6 @@ import { loadAgentDefinitions } from "@/subagent/loader.js";
 import { TaskFailure, type TaskManager } from "@/subagent/task-manager.js";
 import type { ToolContext } from "@/tools/types.js";
 import { asErrorString } from "@/utils/index.js";
-import { AgentAdapterRegistry } from "@/workflow/agent-adapter.js";
 import {
   createYukinoBackend,
   YukinoWorkflowHost,
@@ -211,9 +210,7 @@ export class WorkflowService {
               runId,
               workflowName,
               ports: {
-                agentAdapterRegistry: new AgentAdapterRegistry()
-                  .register(createYukinoBackend(this.options))
-                  .default("yukino"),
+                agentAdapter: createYukinoBackend(this.options),
                 progressEmitter: {
                   emit: (event) => {
                     this.store.apply(event);

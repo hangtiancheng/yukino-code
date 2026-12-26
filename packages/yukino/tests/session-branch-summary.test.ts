@@ -46,15 +46,6 @@ const provider = {
   protocol: "openai" as const,
   model: "fixture",
   base_url: "https://example.invalid",
-  price: {
-    currency: "USD",
-    input: 1,
-    output: 2,
-    cache_read: 0.1,
-    cache_write: 1.2,
-    source: "explicit fixture",
-    effective_at: "2026-01-01T00:00:00Z",
-  },
 };
 type Script = (
   signal?: AbortSignal,

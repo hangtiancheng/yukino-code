@@ -22,9 +22,9 @@ For shared contracts, change the source and regenerate the tracked outputs with 
 
 - Use English for UI copy, logs, comments and documentation.
 - Fix all ESLint errors. Ignore all ESLint warnings.
-- ZERO backward compatibility. Breaking changes are expected, acceptable, and preferred over legacy support.
-- NEVER maintain conditional logic for older versions, dead code, deprecated APIs, or shim layers. Remove them aggressively.
-- If fixing a bug or updating/implementing a valuable feature causes old tests to fail, follow ZERO backward compatibility: implement the correct behavior, update or remove obsolete tests, and update all outdated comments. NEVER preserve defective behavior or add compatibility logic merely to satisfy old tests.
+- Maintain **zero backward compatibility** across the entire repository. Implement only the current contract. Breaking changes are expected.
+- Keep every implementation clean and direct. Remove obsolete paths, deprecated APIs, aliases, shims, dead code and redundant abstractions. Do not add version checks, migrations or fallback behavior for previous releases.
+- Update callers, tests, generated artifacts and documentation in the same change. Delete obsolete tests and comments. Never retain an old behavior to satisfy a test.
 - Only add comments where the code is not self-explanatory. Usage of these comments should be rare.
 - C++ libraries, native Node.js addons, prebuilt binaries and cgo are permitted. Document platform requirements, commit the matching lockfile changes and test the installed artifacts on the affected targets. Preserve the caller's Go toolchain settings.
 

@@ -49,7 +49,6 @@ type WarmingCandidate struct {
 	InputTokens    int
 	CachedAt       int64
 	LastActivityAt int64
-	Price          *Price
 	ParentRunID    string
 }
 
@@ -58,47 +57,14 @@ func snapshotCandidate(candidate WarmingCandidate) (WarmingCandidate, error) {
 	if err != nil {
 		return candidate, err
 	}
-	if err := assertBoundedJSON(candidate.Price); err != nil {
-		return candidate, err
-	}
 	out := candidate
 	out.WarmingRequest = request
-	out.Price = clonePrice(candidate.Price)
 	return out, nil
 }
 
 type WarmingDecision struct {
-	Allowed    bool     `json:"allowed"`
-	Reason     string   `json:"reason,omitempty"`
-	Currency   string   `json:"currency,omitempty"`
-	NetBenefit *float64 `json:"netBenefit,omitempty"`
-	WarmCost   *float64 `json:"warmCost,omitempty"`
-}
-
-func withDecisionReason(decision WarmingDecision, reason string) WarmingDecision {
-	decision.Allowed = false
-	decision.Reason = reason
-	return decision
-}
-
-// warmingBenefit is the pure policy: unknown money is not free and currencies
-// are never converted.
-func warmingBenefit(probability float64, miss, hit, warm PriceEstimate, threshold float64) WarmingDecision {
-	if miss.Currency == "" || miss.Currency != hit.Currency || miss.Currency != warm.Currency ||
-		miss.Amount == nil || hit.Amount == nil || warm.Amount == nil {
-		return WarmingDecision{Allowed: false, Reason: "unknown_price_or_currency"}
-	}
-	netBenefit := probability*(*miss.Amount-*hit.Amount) - *warm.Amount
-	decision := WarmingDecision{
-		Allowed:    netBenefit > threshold,
-		Currency:   miss.Currency,
-		NetBenefit: &netBenefit,
-		WarmCost:   warm.Amount,
-	}
-	if !decision.Allowed {
-		decision.Reason = "below_threshold"
-	}
-	return decision
+	Allowed bool   `json:"allowed"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 type WarmingStatus struct {
@@ -212,31 +178,7 @@ func (s *CacheWarmingScheduler) decide(candidate WarmingCandidate) WarmingDecisi
 	if candidate.CachedAt <= 0 || candidate.CachedAt > now || now-candidate.CachedAt >= int64(ttlSeconds)*1000 {
 		return WarmingDecision{Allowed: false, Reason: "expired_or_unknown_cache"}
 	}
-	price := candidate.Price
-	if price != nil {
-		if at, ok := priceInstant(price.EffectiveAt); !ok || now < at {
-			price = nil
-		} else if until, ok := priceInstant(price.EffectiveUntil); ok && now >= until {
-			price = nil
-		}
-	}
-	var miss, hit UsageInfo
-	if cache.Mapping == "anthropic_ephemeral" {
-		miss.CacheCreationTokens = candidate.InputTokens
-	} else {
-		miss.InputTokens = candidate.InputTokens
-	}
-	hit.CacheReadTokens = candidate.InputTokens
-	warm := hit
-	warm.OutputTokens = WarmingMaxOutputTokens
-	missCurrency, missAmount := EstimateUsage(miss, price, ttlSeconds)
-	hitCurrency, hitAmount := EstimateUsage(hit, price, 0)
-	warmCurrency, warmAmount := EstimateUsage(warm, price, 0)
-	return warmingBenefit(warming.ReuseProbability,
-		PriceEstimate{Currency: missCurrency, Amount: missAmount},
-		PriceEstimate{Currency: hitCurrency, Amount: hitAmount},
-		PriceEstimate{Currency: warmCurrency, Amount: warmAmount},
-		warming.NetBenefitThreshold)
+	return WarmingDecision{Allowed: true}
 }
 
 func (s *CacheWarmingScheduler) Schedule(candidate WarmingCandidate, trigger string) WarmingDecision {
@@ -284,13 +226,13 @@ func (s *CacheWarmingScheduler) Schedule(candidate WarmingCandidate, trigger str
 		if s.status.State == "scheduled" {
 			s.candidate = &candidate
 		}
-		return withDecisionReason(decision, "deduplicated")
+		return WarmingDecision{Reason: "deduplicated"}
 	}
 	if s.running != nil {
 		if s.abortRun != nil {
 			s.abortRun.cancel()
 		}
-		return withDecisionReason(decision, "cancelling_previous")
+		return WarmingDecision{Reason: "cancelling_previous"}
 	}
 	if s.cancelTimer != nil {
 		s.cancelTimer()

@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"regexp"
 	"slices"
-	"time"
 
 	"github.com/hangtiancheng/yukino-code/apps/yukino/storage"
 )
@@ -31,7 +29,6 @@ type LevelOverride struct {
 
 type ProviderConfig struct {
 	Cache    *ProviderCache
-	Price    *ProviderPrice
 	Warming  *ProviderWarming
 	Name     string
 	Protocol string
@@ -231,6 +228,9 @@ func GetMaxOutputTokens(provider *ProviderConfig) int {
 
 func parseProviderConfig(raw map[string]any) (ProviderConfig, error) {
 	var p ProviderConfig
+	if _, ok := raw["price"]; ok {
+		return p, fmt.Errorf("remove the unsupported provider price field")
+	}
 	var err error
 	for key, value := range raw {
 		if !providerKnownKeys[key] {
@@ -243,14 +243,6 @@ func parseProviderConfig(raw map[string]any) (ProviderConfig, error) {
 		p.Cache, err = parseProviderCache(v)
 		if err != nil {
 			return p, fmt.Errorf("cache: %w", err)
-		}
-	}
-	if v, ok, err := optionalValue(raw, "price"); err != nil {
-		return p, err
-	} else if ok {
-		p.Price, err = parseProviderPrice(v)
-		if err != nil {
-			return p, fmt.Errorf("price: %w", err)
 		}
 	}
 	if v, ok, err := optionalValue(raw, "warming"); err != nil {
@@ -360,7 +352,7 @@ func parseProviderConfig(raw map[string]any) (ProviderConfig, error) {
 }
 
 var providerKnownKeys = map[string]bool{
-	"cache": true, "price": true, "warming": true,
+	"cache": true, "warming": true,
 	"name": true, "protocol": true, "base_url": true, "model": true,
 	"api_key": true, "thinking": true, "reasoning": true,
 	"thinking_level_map": true, "thinking_mode": true,
@@ -372,235 +364,10 @@ const (
 	DefaultWarmingMaxIdleMS   = 300_000
 )
 
-// CacheCreationRate prices one explicit cache-write TTL bucket. A nil Rate is
-// an unknown price, never free.
-type CacheCreationRate struct {
-	TTLSeconds int      `json:"ttl_seconds" yaml:"ttl_seconds"`
-	Rate       *float64 `json:"rate" yaml:"rate"`
-}
-
-// TokenRates holds currency units per million tokens; nil means unknown.
-type TokenRates struct {
-	Input            *float64            `json:"input,omitempty" yaml:"input,omitempty"`
-	Output           *float64            `json:"output,omitempty" yaml:"output,omitempty"`
-	CacheRead        *float64            `json:"cache_read,omitempty" yaml:"cache_read,omitempty"`
-	CacheWrite       *float64            `json:"cache_write,omitempty" yaml:"cache_write,omitempty"`
-	CacheCreationTTL []CacheCreationRate `json:"cache_creation_ttl,omitempty" yaml:"cache_creation_ttl,omitempty"`
-}
-
-type PriceTier struct {
-	AboveInputTokens int `json:"above_input_tokens" yaml:"above_input_tokens"`
-	TokenRates
-}
-
-// ProviderPrice mirrors ProviderPriceSchema. Currency is empty when null.
-type ProviderPrice struct {
-	TokenRates
-	Currency       string      `json:"currency" yaml:"currency"`
-	Source         string      `json:"source" yaml:"source"`
-	EffectiveAt    string      `json:"effective_at" yaml:"effective_at"`
-	EffectiveUntil string      `json:"effective_until,omitempty" yaml:"effective_until,omitempty"`
-	Tiers          []PriceTier `json:"tiers,omitempty" yaml:"tiers,omitempty"`
-}
-
 type ProviderWarming struct {
-	Mode                string  `json:"mode" yaml:"mode"`
-	ReuseProbability    float64 `json:"reuse_probability" yaml:"reuse_probability"`
-	NetBenefitThreshold float64 `json:"net_benefit_threshold" yaml:"net_benefit_threshold"`
-	FrequencyMS         int     `json:"frequency_ms" yaml:"frequency_ms"`
-	MaxIdleMS           int     `json:"max_idle_ms" yaml:"max_idle_ms"`
-}
-
-var priceRateKeys = map[string]bool{
-	"input": true, "output": true, "cache_read": true, "cache_write": true,
-	"cache_creation_ttl": true,
-}
-
-var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
-
-func parseISODatetime(value string) (time.Time, error) {
-	t, err := time.Parse(time.RFC3339Nano, value)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("invalid ISO datetime '%s'", value)
-	}
-	return t, nil
-}
-
-func parseNullableRate(v any) (*float64, error) {
-	if v == nil {
-		return nil, nil
-	}
-	n, err := asNumber(v)
-	if err != nil {
-		return nil, err
-	}
-	if n < 0 || math.IsNaN(n) || math.IsInf(n, 0) {
-		return nil, fmt.Errorf("rate must be a nonnegative number")
-	}
-	return &n, nil
-}
-
-func parseTokenRates(raw map[string]any) (TokenRates, error) {
-	var rates TokenRates
-	for key := range raw {
-		if !priceRateKeys[key] {
-			return rates, fmt.Errorf("unrecognized key '%s'", key)
-		}
-	}
-	var err error
-	if v, ok := raw["input"]; ok {
-		if rates.Input, err = parseNullableRate(v); err != nil {
-			return rates, fmt.Errorf("input: %w", err)
-		}
-	}
-	if v, ok := raw["output"]; ok {
-		if rates.Output, err = parseNullableRate(v); err != nil {
-			return rates, fmt.Errorf("output: %w", err)
-		}
-	}
-	if v, ok := raw["cache_read"]; ok {
-		if rates.CacheRead, err = parseNullableRate(v); err != nil {
-			return rates, fmt.Errorf("cache_read: %w", err)
-		}
-	}
-	if v, ok := raw["cache_write"]; ok {
-		if rates.CacheWrite, err = parseNullableRate(v); err != nil {
-			return rates, fmt.Errorf("cache_write: %w", err)
-		}
-	}
-	if v, ok := raw["cache_creation_ttl"]; ok {
-		list, ok := v.([]any)
-		if !ok {
-			return rates, fmt.Errorf("cache_creation_ttl: expected a list, got %T", v)
-		}
-		rates.CacheCreationTTL = make([]CacheCreationRate, 0, len(list))
-		for _, item := range list {
-			entry, ok := item.(map[string]any)
-			if !ok {
-				return rates, fmt.Errorf("cache_creation_ttl: expected a mapping, got %T", item)
-			}
-			for key := range entry {
-				if key != "ttl_seconds" && key != "rate" {
-					return rates, fmt.Errorf("cache_creation_ttl: unrecognized key '%s'", key)
-				}
-			}
-			ttl, err := asNumber(entry["ttl_seconds"])
-			if err != nil || ttl <= 0 || ttl != math.Trunc(ttl) {
-				return rates, fmt.Errorf("cache_creation_ttl: ttl_seconds must be a positive integer")
-			}
-			rateValue, present := entry["rate"]
-			if !present {
-				return rates, fmt.Errorf("cache_creation_ttl: rate is required")
-			}
-			rate, err := parseNullableRate(rateValue)
-			if err != nil {
-				return rates, fmt.Errorf("cache_creation_ttl: rate: %w", err)
-			}
-			rates.CacheCreationTTL = append(rates.CacheCreationTTL, CacheCreationRate{TTLSeconds: int(ttl), Rate: rate})
-		}
-	}
-	return rates, nil
-}
-
-func parseProviderPrice(input any) (*ProviderPrice, error) {
-	raw, ok := input.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("expected a mapping, got %T", input)
-	}
-	for key := range raw {
-		if !priceRateKeys[key] && key != "currency" && key != "source" && key != "effective_at" && key != "effective_until" && key != "tiers" {
-			return nil, fmt.Errorf("unrecognized key '%s'", key)
-		}
-	}
-	price := &ProviderPrice{}
-	currency, present := raw["currency"]
-	if !present {
-		return nil, fmt.Errorf("currency is required")
-	}
-	if currency != nil {
-		value, err := asString(currency)
-		if err != nil || !currencyRe.MatchString(value) {
-			return nil, fmt.Errorf("currency must be a three-letter uppercase code or null")
-		}
-		price.Currency = value
-	}
-	source, err := asString(raw["source"])
-	if err != nil || source == "" {
-		return nil, fmt.Errorf("source must be a nonempty string")
-	}
-	price.Source = source
-	effectiveAt, err := asString(raw["effective_at"])
-	if err != nil {
-		return nil, fmt.Errorf("effective_at: %w", err)
-	}
-	at, err := parseISODatetime(effectiveAt)
-	if err != nil {
-		return nil, fmt.Errorf("effective_at: %w", err)
-	}
-	price.EffectiveAt = effectiveAt
-	if v, ok := raw["effective_until"]; ok {
-		untilValue, err := asString(v)
-		if err != nil {
-			return nil, fmt.Errorf("effective_until: %w", err)
-		}
-		until, err := parseISODatetime(untilValue)
-		if err != nil {
-			return nil, fmt.Errorf("effective_until: %w", err)
-		}
-		if !until.After(at) {
-			return nil, fmt.Errorf("Invalid price effective interval")
-		}
-		price.EffectiveUntil = untilValue
-	}
-	ratesRaw := make(map[string]any)
-	for key, value := range raw {
-		if priceRateKeys[key] {
-			ratesRaw[key] = value
-		}
-	}
-	if price.TokenRates, err = parseTokenRates(ratesRaw); err != nil {
-		return nil, err
-	}
-	if v, ok := raw["tiers"]; ok {
-		list, ok := v.([]any)
-		if !ok {
-			return nil, fmt.Errorf("tiers: expected a list, got %T", v)
-		}
-		seen := map[int]bool{}
-		price.Tiers = make([]PriceTier, 0, len(list))
-		for _, item := range list {
-			entry, ok := item.(map[string]any)
-			if !ok {
-				return nil, fmt.Errorf("tiers: expected a mapping, got %T", item)
-			}
-			for key := range entry {
-				if !priceRateKeys[key] && key != "above_input_tokens" {
-					return nil, fmt.Errorf("tiers: unrecognized key '%s'", key)
-				}
-			}
-			above, err := asNumber(entry["above_input_tokens"])
-			if err != nil || above < 0 || above != math.Trunc(above) {
-				return nil, fmt.Errorf("tiers: above_input_tokens must be a nonnegative integer")
-			}
-			threshold := int(above)
-			if seen[threshold] {
-				return nil, fmt.Errorf("Duplicate price tier threshold")
-			}
-			seen[threshold] = true
-			ratesRaw := make(map[string]any, len(entry))
-			for key, value := range entry {
-				if key != "above_input_tokens" {
-					ratesRaw[key] = value
-				}
-			}
-			rates, err := parseTokenRates(ratesRaw)
-			if err != nil {
-				return nil, fmt.Errorf("tiers: %w", err)
-			}
-			price.Tiers = append(price.Tiers, PriceTier{AboveInputTokens: threshold, TokenRates: rates})
-		}
-	}
-	return price, nil
+	Mode        string `json:"mode" yaml:"mode"`
+	FrequencyMS int    `json:"frequency_ms" yaml:"frequency_ms"`
+	MaxIdleMS   int    `json:"max_idle_ms" yaml:"max_idle_ms"`
 }
 
 func parseProviderWarming(input any) (*ProviderWarming, error) {
@@ -609,7 +376,7 @@ func parseProviderWarming(input any) (*ProviderWarming, error) {
 		return nil, fmt.Errorf("expected a mapping, got %T", input)
 	}
 	known := map[string]bool{
-		"mode": true, "reuse_probability": true, "net_benefit_threshold": true,
+		"mode":         true,
 		"frequency_ms": true, "max_idle_ms": true,
 	}
 	for key := range raw {
@@ -628,20 +395,6 @@ func parseProviderWarming(input any) (*ProviderWarming, error) {
 			return nil, fmt.Errorf("mode: invalid enum value '%v'", v)
 		}
 		warming.Mode = mode
-	}
-	if v, ok := raw["reuse_probability"]; ok {
-		n, err := asNumber(v)
-		if err != nil || n < 0 || n > 1 {
-			return nil, fmt.Errorf("reuse_probability must be between 0 and 1")
-		}
-		warming.ReuseProbability = n
-	}
-	if v, ok := raw["net_benefit_threshold"]; ok {
-		n, err := asNumber(v)
-		if err != nil || n < 0 {
-			return nil, fmt.Errorf("net_benefit_threshold must be nonnegative")
-		}
-		warming.NetBenefitThreshold = n
 	}
 	for _, entry := range []struct {
 		key  string
@@ -678,14 +431,6 @@ func (p ProviderConfig) Clone() ProviderConfig {
 			p.Cache.Capabilities.Long = cloneWindow(c.Long)
 		}
 	}
-	if p.Price != nil {
-		p.Price = new(*p.Price)
-		p.Price.TokenRates = p.Price.TokenRates.clone()
-		p.Price.Tiers = slices.Clone(p.Price.Tiers)
-		for i, tier := range p.Price.Tiers {
-			p.Price.Tiers[i].TokenRates = tier.TokenRates.clone()
-		}
-	}
 	return p
 }
 
@@ -701,14 +446,4 @@ func cloneWindow(w *CacheWindow) *CacheWindow {
 		return nil
 	}
 	return &CacheWindow{TTLSeconds: w.TTLSeconds, MinTokens: copyValue(w.MinTokens)}
-}
-
-func (r TokenRates) clone() TokenRates {
-	r.Input, r.Output = copyValue(r.Input), copyValue(r.Output)
-	r.CacheRead, r.CacheWrite = copyValue(r.CacheRead), copyValue(r.CacheWrite)
-	r.CacheCreationTTL = slices.Clone(r.CacheCreationTTL)
-	for i, rate := range r.CacheCreationTTL {
-		r.CacheCreationTTL[i].Rate = copyValue(rate.Rate)
-	}
-	return r
 }

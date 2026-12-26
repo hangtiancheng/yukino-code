@@ -18,16 +18,14 @@ function ghEnvironment(): NodeJS.ProcessEnv {
     GH_PROMPT_DISABLED: "1",
     GH_PAGER: "cat",
   };
-  const hostname =
-    config.hostname || (config.baseUrl ? new URL(config.baseUrl).host : "");
+  const { hostname } = config;
   if (hostname) {
-    env["GH_HOST"] = hostname === "api.github.com" ? "github.com" : hostname;
+    env["GH_HOST"] = hostname;
   }
   if (config.token) {
     if (
       hostname &&
       hostname !== "github.com" &&
-      hostname !== "api.github.com" &&
       !hostname.endsWith(".ghe.com")
     ) {
       if (!env["GH_ENTERPRISE_TOKEN"] && !env["GITHUB_ENTERPRISE_TOKEN"]) {

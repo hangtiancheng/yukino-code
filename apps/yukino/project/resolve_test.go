@@ -67,6 +67,34 @@ func TestResolvePersistedGrantReuse(t *testing.T) {
 	}
 }
 
+func TestProjectShellTrust(t *testing.T) {
+	for _, key := range []string{"shell_path", "shell_command_prefix"} {
+		t.Run(key, func(t *testing.T) {
+			isolateHome(t)
+			cwd := canonical(t, t.TempDir())
+			path := filepath.Join(cwd, ".yukino", "config.yaml")
+			global := testGlobalConfig()
+			global.ShellCommandPrefix = "global"
+			settings := "shell_path: bash\nshell_command_prefix: ''\n"
+			writeFile(t, path, settings)
+			first, err := ResolveProjectConfig(cwd, global, ResolveOptions{Trust: TrustPersistent})
+			if err != nil || first.Config.ShellPath != "bash" || first.Config.ShellCommandPrefix != "" {
+				t.Fatalf("trusted project did not override shell settings: %v", err)
+			}
+			if key == "shell_path" {
+				settings = strings.Replace(settings, "bash", "sh", 1)
+			} else {
+				settings = strings.Replace(settings, "''", "set -e", 1)
+			}
+			writeFile(t, path, settings)
+			next, err := ResolveProjectConfig(cwd, global, ResolveOptions{})
+			if err != nil || next.Project.Trusted() || next.Config.ShellPath != "" || next.Config.ShellCommandPrefix != "global" {
+				t.Fatalf("changed shell settings must require fresh trust: %v", err)
+			}
+		})
+	}
+}
+
 func TestResolveTrustDecisions(t *testing.T) {
 	for _, decision := range []TrustDecision{TrustOnce, TrustPersistent, TrustDeny} {
 		t.Run(string(decision), func(t *testing.T) {

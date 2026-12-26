@@ -17,7 +17,7 @@ import { SessionManager } from "@/session/manager.js";
 import { SESSION_ID_RE } from "@/storage/constants.js";
 import type { Asker } from "@/tools/ask-user.js";
 
-export const SessionMaintenanceTargetSchema = z.strictObject({
+const SessionMaintenanceTargetSchema = z.strictObject({
   id: z.string().min(1).max(128).regex(SESSION_ID_RE),
   cwd: z
     .string()

@@ -47,12 +47,6 @@ export const RuntimeStatusSchema = z.strictObject({
         .strictObject({
           allowed: z.boolean(),
           reason: z.string().optional(),
-          currency: z
-            .string()
-            .regex(/^[A-Z]{3}$/u)
-            .optional(),
-          netBenefit: z.number().optional(),
-          warmCost: z.number().nonnegative().optional(),
         })
         .optional(),
     }),

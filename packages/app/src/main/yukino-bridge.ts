@@ -124,8 +124,8 @@ import { z } from "zod";
 
 const DEFAULT_THINKING = DEFAULT_THINKING_LEVEL;
 
-export const EVENT_CHANNEL = "yukino:event";
-export const THEME_CHANNEL = "yukino:theme";
+const EVENT_CHANNEL = "yukino:event";
+const THEME_CHANNEL = "yukino:theme";
 
 let workspaceRenderer: WebContents | undefined;
 

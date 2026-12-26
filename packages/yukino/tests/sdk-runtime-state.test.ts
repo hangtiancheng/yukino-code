@@ -358,20 +358,13 @@ describe("SDK branch runtime state", () => {
     expect(configuredClientFactory).toHaveBeenCalledTimes(3);
   });
 
-  it("does not reuse price or cache metadata from a different configured model", async () => {
+  it("does not reuse cache metadata from a different configured model", async () => {
     const target = provider("B", "https://example.invalid/v1");
     const config = AppConfigSchema.parse({
       providers: [
         {
           ...target,
           api_key: "current-secret",
-          price: {
-            currency: "USD",
-            input: 10,
-            output: 20,
-            source: "B-only",
-            effective_at: "2026-01-01T00:00:00Z",
-          },
           cache: {
             mode: "short",
             capabilities: {
@@ -387,7 +380,6 @@ describe("SDK branch runtime state", () => {
     const manager = SessionManager.create(cwd, { persist: false });
     manager.appendRuntimeState(state({ ...target, model: "A" }));
     const { session } = await make({ config, sessionManager: manager });
-    expect(session.getModel().price).toBeUndefined();
     expect(session.getModel().cache?.capabilities).toBeUndefined();
     expect(session.getModel().cache).toBeUndefined();
     expect(configuredClientFactory).toHaveBeenCalledWith(

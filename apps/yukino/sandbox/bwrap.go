@@ -34,6 +34,6 @@ func (s *BwrapSandbox) Prepare(ctx context.Context, command string, config Confi
 	if !config.NetworkEnabled {
 		args = append(args, "--unshare-net")
 	}
-	args = append(args, "--proc", "/proc", "--", utils.DefaultShell(), "-c", command)
+	args = append(args, "--proc", "/proc", "--", config.shell(), "-c", command)
 	return PreparedCommand{Executable: "bwrap", Args: args}, nil
 }

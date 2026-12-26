@@ -127,7 +127,7 @@ func settingsModel(t *testing.T) Model {
 	t.Chdir(t.TempDir())
 	t.Cleanup(func() { _ = storage.CloseDatabase() })
 	m := newChatModel(t)
-	m.ConfigureRuntime(config.DefaultRuntimePreferences(), ProjectResources{})
+	m.ConfigureRuntime(&config.AppConfig{RuntimePreferences: config.DefaultRuntimePreferences()}, ProjectResources{})
 	m.ag = agent.New(nil, m.registry, "anthropic")
 	t.Cleanup(func() { _ = m.Dispose() })
 	return m

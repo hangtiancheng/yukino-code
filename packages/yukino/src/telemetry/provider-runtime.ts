@@ -48,7 +48,6 @@ import {
   ATTRIBUTE_ERROR_TYPE,
   ATTRIBUTE_MODE,
   DEFAULT_EXPORT_INTERVAL_MS,
-  DEFAULT_OTLP_PROTOCOL,
   EXPORTER_CONSOLE,
   EXPORTER_OTLP,
   EXPORTER_PROMETHEUS,
@@ -96,7 +95,7 @@ function getProtocol(signal: "logs" | "metrics" | "traces"): OtlpProtocol {
   const configured =
     process.env[signalKey]?.trim() ||
     process.env.OTEL_EXPORTER_OTLP_PROTOCOL?.trim();
-  const protocol = configured || DEFAULT_OTLP_PROTOCOL;
+  const protocol = configured || OTLP_PROTOCOL_HTTP_PROTOBUF;
   if (
     protocol === OTLP_PROTOCOL_GRPC ||
     protocol === OTLP_PROTOCOL_HTTP_JSON ||

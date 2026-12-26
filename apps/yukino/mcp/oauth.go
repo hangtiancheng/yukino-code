@@ -1004,11 +1004,11 @@ func (p *OAuthProvider) Logout() error {
 	if callback != nil {
 		callback.cancel()
 	}
-	p.persistMu.Lock()
-	p.persistMu.Unlock()
 	if flight != nil {
 		<-flight.done
 	}
+	p.persistMu.Lock()
+	defer p.persistMu.Unlock()
 	if err := p.store.Clear(); err != nil {
 		return err
 	}

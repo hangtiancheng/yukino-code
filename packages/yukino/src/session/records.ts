@@ -40,7 +40,6 @@ import {
   MAX_METADATA_TEXT,
   MAX_SESSION_BYTES,
   MAX_SESSION_RECORD_BYTES,
-  MAX_SESSION_STREAM_BYTES,
   MAX_SESSION_STRING_BYTES,
   SESSION_TRANSPORT_CHUNK_BYTES,
   SESSION_TRANSPORT_TEXT_CHARS,
@@ -807,7 +806,7 @@ function validateRecords(
     document.records.push(record);
     if (encodedBytes === undefined) {
       bytes += sessionRecordByteLength(record);
-      if (bytes > MAX_SESSION_STREAM_BYTES) {
+      if (bytes > MAX_SESSION_BYTES) {
         throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
       }
     }
@@ -1316,7 +1315,7 @@ export function* sessionTextParts(text: string): Generator<string> {
 
 export function* sessionUtf8Chunks(
   parts: Iterable<string>,
-  limit = MAX_SESSION_STREAM_BYTES,
+  limit = MAX_SESSION_BYTES,
 ): Generator<Buffer> {
   let buffer = Buffer.allocUnsafe(SESSION_TRANSPORT_CHUNK_BYTES);
   let used = 0;
@@ -1432,7 +1431,7 @@ export function* sessionJsonlChunks(
   for (const record of records()) {
     for (const bytes of sessionJsonlRecordChunks(record)) {
       total += bytes.length;
-      if (total > MAX_SESSION_STREAM_BYTES) {
+      if (total > MAX_SESSION_BYTES) {
         throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
       }
       yield bytes;
@@ -1499,7 +1498,7 @@ export class SessionJsonlParser {
       throw new Error(INVALID_SESSION_RECORD);
     }
     this.total += chunk.byteLength;
-    if (this.total > MAX_SESSION_STREAM_BYTES) {
+    if (this.total > MAX_SESSION_BYTES) {
       throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
     }
     const bytes = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
@@ -1586,7 +1585,7 @@ export function parseSessionJsonl(
   serialized: string,
   options: { completeTools?: boolean } = {},
 ): SessionDocument {
-  if (Buffer.byteLength(serialized) > MAX_SESSION_STREAM_BYTES) {
+  if (Buffer.byteLength(serialized) > MAX_SESSION_BYTES) {
     throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
   }
   let lines = 0;
@@ -1652,7 +1651,7 @@ export function readSessionDocument(
     if (!index) {
       return null;
     }
-    if (index.size > MAX_SESSION_STREAM_BYTES) {
+    if (index.size > MAX_SESSION_BYTES) {
       throw new Error(
         `${INVALID_SESSION_RECORD}: transcript byte limit exceeded.`,
       );
@@ -1698,7 +1697,7 @@ export function readSessionDocument(
       if (
         !(payload instanceof Uint8Array) ||
         payload.byteLength >= MAX_SESSION_RECORD_BYTES ||
-        (bytes += payload.byteLength + 1) > MAX_SESSION_STREAM_BYTES ||
+        (bytes += payload.byteLength + 1) > MAX_SESSION_BYTES ||
         records.length + 2 > MAX_SESSION_RECORDS ||
         revision !== (header ? records.length + 1 : 0)
       ) {
@@ -1792,7 +1791,7 @@ function writeSessionRecords(
             options.signal?.throwIfAborted();
             const payload = Buffer.from(JSON.stringify(record));
             row.size += payload.byteLength + 1;
-            if (row.size > MAX_SESSION_STREAM_BYTES) {
+            if (row.size > MAX_SESSION_BYTES) {
               throw new Error(INVALID_SESSION_RECORD);
             }
             insert.run({ revision: record.revision, payload });

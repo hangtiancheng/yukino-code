@@ -36,11 +36,6 @@ func cacheIdentityHash(provider, endpoint, model, system string, tools []map[str
 	return hex.EncodeToString(hash[:])
 }
 
-// CreateCacheIdentity exposes the identity hash for the warming scheduler.
-func CreateCacheIdentity(provider, endpoint, model, system string, tools []map[string]any, project, branch string) string {
-	return cacheIdentityHash(provider, endpoint, model, system, tools, project, branch)
-}
-
 func cacheIdentityFor(ctx context.Context, cfg *config.ProviderConfig, system string, tools []map[string]any) (string, bool) {
 	if identity, ok := ctx.Value(cacheIdentityKey{}).(string); ok && identity != "" {
 		return identity, true

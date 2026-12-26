@@ -233,7 +233,6 @@ reviews/merges, Actions, releases/assets, projects, REST and GraphQL.
 - **Setup** — install `gh` on PATH and authenticate with `gh auth login`, or set
   `GH_TOKEN`/`GITHUB_TOKEN`. Native gh environment settings are preserved,
   including `GH_HOST` and `GH_ENTERPRISE_TOKEN`/`GITHUB_ENTERPRISE_TOKEN`.
-  Legacy `GITHUB_BASE_URL` supplies its hostname when `GH_HOST` is unset.
   Missing CLI/authentication is reported per call and never prevents startup.
 
 Use `--help` to discover subcommands, `--json`/`--jq` to focus results, and
@@ -499,7 +498,7 @@ client privileges. Choose an `operation`: `produce`, `consume`, `list_topics`,
 `describe_topics`, `describe_cluster`, `create_topic`, `delete_topic`,
 `create_partitions`, `watermark_offsets` and `committed_offsets`. Client options are passed through `config`, including nested `tls` and `sasl`
 objects, `requestTimeout`, `retries`, `acks` (-1, 0 or 1) and `compression`.
-Legacy librdkafka configuration keys are rejected.
+Use nested objects for client options. Dotted keys are rejected.
 
 - **Input** — `operation` plus operation-specific fields: `topic`/`topics`,
   `messages` (`{key?, value, partition?, timestamp?, headers?}`; a `null` value
@@ -536,6 +535,8 @@ Legacy librdkafka configuration keys are rejected.
 
 ## Configuration
 
+The Yukino client reads `shell_path`, `shell_command_prefix` and `sandbox.enable_network` from its YAML configuration. They apply to the client’s Bash tool. Configure the MCP server separately in its JSON file.
+
 See the [full JSON template](config.example.json) and [field mapping](src/shared/settings.json). Use the same document collection and embedding model when sharing the default SQLite database between servers. For different collections, use separate index paths. A dimension change rebuilds the document index. To keep using an existing database at a different location, specify `index.db_path` or `YUKINO_INDEX_DB`.
 
 | Environment variable      | Description                                                        | Default                  |
@@ -551,7 +552,6 @@ See the [full JSON template](config.example.json) and [field mapping](src/shared
 | `YUKINO_INDEX_DB`         | SQLite file holding the docs vector index                          | `~/.yukino/yukino.db`    |
 | `GITHUB_TOKEN`            | Optional GitHub CLI token (gh also supports stored login)          | —                        |
 | `GH_TOKEN`                | Native GitHub CLI token; takes precedence over `GITHUB_TOKEN`      | —                        |
-| `GITHUB_BASE_URL`         | Legacy API URL; its hostname is used when `GH_HOST` is unset       | —                        |
 | `POSTGRES_URL`            | PostgreSQL connection URL for `postgres_tool`                      | —                        |
 | `POSTGRESQL_URL`          | Fallback for `POSTGRES_URL`                                        | —                        |
 | `DATABASE_URL`            | Final PostgreSQL connection URL fallback                           | —                        |

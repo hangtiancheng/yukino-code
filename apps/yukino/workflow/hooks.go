@@ -252,12 +252,6 @@ func (h *Hooks) runAgent(agentID int, key string, params *AgentRunParams, label,
 
 	h.emit(ProgressEvent{Type: "agent_started", RunID: ctx.RunID, AgentID: agentID, Label: label, Phase: phase})
 
-	adapter, err := ctx.Ports.AgentAdapterRegistry.Resolve(params)
-	if err != nil {
-		h.postReject(resolve, reject, "AdapterNotFoundError", err.Error())
-		return
-	}
-
 	if journal := ctx.Ports.JournalStore; journal != nil {
 		if err := journal.Start(ctx.RunID, agentID, key); err != nil {
 			h.postReject(resolve, reject, "Error", err.Error())
@@ -266,7 +260,7 @@ func (h *Hooks) runAgent(agentID int, key string, params *AgentRunParams, label,
 	}
 	result := DeadResult("unknown", "")
 	for attempt := 0; attempt < 2; attempt++ {
-		runResult, runErr := runAdapterSafely(adapter, params, &AgentAdapterContext{
+		runResult, runErr := runAdapterSafely(ctx.Ports.AgentAdapter, params, &AgentAdapterContext{
 			Host:    ctx.Host,
 			Ctx:     agentCtx,
 			RunID:   ctx.RunID,

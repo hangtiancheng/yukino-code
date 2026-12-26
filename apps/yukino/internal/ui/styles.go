@@ -17,8 +17,6 @@ func SetThemeMode(mode ThemeMode) {
 	greenText = lipgloss.Color(Theme.Success)
 	redText = lipgloss.Color(Theme.Error)
 	yellowText = lipgloss.Color(Theme.Warning)
-	errorStyle = lipgloss.NewStyle().Foreground(redText).PaddingLeft(2)
-	promptStyle = lipgloss.NewStyle().Foreground(accentColor).Bold(true)
 }
 
 func activityStatusColor(status string) lipgloss.Color {
@@ -44,6 +42,4 @@ var (
 	greenText   = lipgloss.Color(Theme.Success)
 	redText     = lipgloss.Color(Theme.Error)
 	yellowText  = lipgloss.Color(Theme.Warning)
-	errorStyle  = lipgloss.NewStyle().Foreground(redText).PaddingLeft(2)
-	promptStyle = lipgloss.NewStyle().Foreground(accentColor).Bold(true)
 )

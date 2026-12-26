@@ -130,7 +130,7 @@ async function run(): Promise<void> {
   assert.ok(address && typeof address !== "string");
   await writeFile(
     join(home, ".yukino", "config.yaml"),
-    `providers:\n  - name: Native fixture\n    protocol: anthropic\n    base_url: http://127.0.0.1:${address.port}\n    api_key: fixture-key\n    model: native-fixture\ncode_mode:\n  mode: on\nenable_memory: false\nsandbox:\n  enabled: false\nshellCommandPrefix: export YUKINO_DESKTOP_SMOKE=ready\n`,
+    `providers:\n  - name: Native fixture\n    protocol: anthropic\n    base_url: http://127.0.0.1:${address.port}\n    api_key: fixture-key\n    model: native-fixture\ncode_mode:\n  mode: on\nenable_memory: false\nsandbox:\n  enabled: false\nshell_command_prefix: export YUKINO_DESKTOP_SMOKE=ready\n`,
   );
   const launcher = join(fixture, "main.cjs");
   await writeFile(

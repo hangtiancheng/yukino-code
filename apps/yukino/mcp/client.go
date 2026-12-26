@@ -26,8 +26,6 @@ import (
 
 var log = logger.CreateChildLogger("mcp")
 
-const legacyProtocolVersion = "2025-11-25"
-
 type MCPTool struct {
 	Name        string
 	Description string
@@ -339,7 +337,8 @@ func (c *Client) Connect(ctx context.Context) error {
 		return fmt.Errorf("MCP server '%s': needs either 'command' (stdio) or 'url' (Streamable HTTP)", c.Name)
 	}
 
-	session, err := client.Connect(ctx, c.transport, &mcp.ClientSessionOptions{ProtocolVersion: legacyProtocolVersion})
+	// Match the TypeScript SDK's handshake. Discovery would retry a denied request.
+	session, err := client.Connect(ctx, c.transport, &mcp.ClientSessionOptions{ProtocolVersion: yukino.MCPProtocolVersion})
 	if err != nil {
 		return connectFailure(c.config, err)
 	}

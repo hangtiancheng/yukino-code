@@ -28,7 +28,7 @@ const starter = {
   code_mode: { mode: "off", inline_budget: 12000 },
   mcp_servers: [],
   hooks: [],
-  sandbox: { enabled: false, auto_allow: false, network_enabled: true },
+  sandbox: { enabled: false, auto_allow: false, enable_network: true },
 };
 const installers = [
   {

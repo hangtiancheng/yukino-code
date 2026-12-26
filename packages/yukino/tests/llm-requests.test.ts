@@ -39,15 +39,6 @@ function config(
     protocol,
     base_url: "https://example.invalid",
     api_key: "mock",
-    price: {
-      currency: "USD",
-      input: 1,
-      output: 2,
-      cache_read: 0.1,
-      cache_write: 1.2,
-      source: "explicit fixture",
-      effective_at: "2025-01-01T00:00:00Z",
-    },
   });
 }
 function sse(events: Record<string, unknown>[]): Response {

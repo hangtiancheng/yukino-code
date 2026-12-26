@@ -64,9 +64,9 @@ For a multi-target check on a Unix host, use `env -u CGO_ENABLED -u CC -u CXX ma
 
 The Node [Bash tool](packages/yukino/src/tools/bash.ts) and `!`/`!!` commands share the same interpreter selection. The [Go harness](apps/yukino/README.md#differences-from-the-node-harness) and local Android sessions use system shells.
 
-1. Discover Bash and then `sh` on absolute PATH entries. If neither can start, launch [the Node helper](packages/yukino/src/tools/bash-worker.ts) with `just-bash`. An explicit `shellPath` or a configured OS sandbox disables automatic JavaScript fallback. Hooks and PowerShell use separate paths.
+1. Discover Bash and then `sh` on absolute PATH entries. If neither can start, launch [the Node helper](packages/yukino/src/tools/bash-worker.ts) with `just-bash`. An explicit `shell_path` or a configured OS sandbox disables automatic JavaScript fallback. Hooks and PowerShell use separate paths.
 2. Retry only a missing or unlaunchable interpreter. Once a PID exists the command may have modified files. Return its status, including 126 and 127. Permission errors on the command, cancellation, timeouts and sandbox failures never trigger a retry.
-3. Apply `shellCommandPrefix` and command permissions before launch. The helper maps the working directory to `ReadWriteFs`, blocks symlink traversal and checks paths with the parent over IPC before reading or writing. Approved changes persist on disk. The helper exposes built-in commands with networking disabled.
+3. Apply `shell_command_prefix` and command permissions before launch. The helper maps the working directory to `ReadWriteFs`, blocks symlink traversal and checks paths with the parent over IPC before reading or writing. Approved changes persist on disk. The helper exposes built-in commands with networking disabled.
 4. Use the [shell process manager](packages/yukino/src/tools/shell-process.ts) for background tasks, cancellation and output limits. The helper identifies itself on startup and returns command output when execution finishes.
 
 [Regression tests](packages/yukino/tests/bash-fallback.test.ts) isolate PATH and cover interpreter launch errors, command replay, file access and task management.

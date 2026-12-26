@@ -27,7 +27,6 @@
   },
   "github": {
     "token": "",
-    "base_url": "",
     "hostname": ""
   },
   "prometheus": {

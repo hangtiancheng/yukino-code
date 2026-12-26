@@ -220,8 +220,8 @@ export function mergeProjectConfig(
   let config = AppConfigSchema.parse(cloneAppConfig(globalConfig));
   const sourceMap = new Map<string, ProjectSource>();
   const explicitFields = getConfigExplicitFields(globalConfig);
-  for (const field of Object.keys(config)) {
-    if (config[field] === undefined) {
+  for (const [field, value] of Object.entries(config)) {
+    if (value === undefined) {
       continue;
     }
     const explicit = explicitFields
@@ -458,9 +458,7 @@ function providerForTarget(
   return provider;
 }
 
-export function credentialFreeProvider(
-  provider: ProviderConfig,
-): ProviderConfig {
+function credentialFreeProvider(provider: ProviderConfig): ProviderConfig {
   // An explicit empty key also blocks the ambient environment fallback.
   return { ...providerIdentity(provider), api_key: "" };
 }

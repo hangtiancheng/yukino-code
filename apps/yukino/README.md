@@ -219,7 +219,7 @@ Use `/help` to list commands in your active session. Trusted resources can add m
 | `/help [command]`            | Show available commands, or details for a single command                                                                                                                                    |
 | `/settings`                  | Filter settings by name or value. Use ← and → to change a value. Ctrl+S switches between session and global save scope.                                                                     |
 | `/retry [action]`            | Show retry status, turn automatic retries on or off, or abort the pending retry.                                                                                                            |
-| `/warming [action]`          | Show prompt cache warming status, stop warming or resume it.                                                                                                                                |
+| `/warming [action]`          | Inspect, stop or resume [cache warming](../../packages/yukino/README.md#cache-warming).                                                                                                     |
 | `/reload`                    | Reload project settings, prompts, skills, hooks and MCP servers. Changes to executable declarations require a new trust decision.                                                           |
 | `/tree`                      | Navigate the session tree.                                                                                                                                                                  |
 | `/mcp login <server>`        | Sign in to an MCP server with OAuth.                                                                                                                                                        |
@@ -405,6 +405,8 @@ Yukino reads `~/.yukino/config.yaml` by default. Use `--config <path>` in the te
 
 The terminal and browser offer a login form when no provider is configured. Configure a provider before using print, RPC or A2A mode. The examples below read `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` from the environment. Replace the example model and endpoint with those of your provider.
 
+Use snake_case keys in YAML. Unknown top-level keys and sandbox options are rejected. Set `shell_path` to choose the Bash executable and `shell_command_prefix` to run initialization commands in the same shell before each command. Changing either setting in a project requires a new trust decision. Set `sandbox.enable_network` to `false` to disable networking while the sandbox is active.
+
 ### Providers and session defaults
 
 ```yaml
@@ -540,6 +542,12 @@ mcp_servers:
     headers:
       Authorization: "Bearer ${YUKINO_MCP_API_KEY}"
 
+# Optional executable path or command on PATH for Bash and !/!!.
+# shell_path: /opt/custom/bash
+# Run these lines once before each command in the same shell.
+# shell_command_prefix: |
+#   export APP_ENV=development
+
 # OS-level sandbox wrapping Bash commands in isolated execution
 # (seatbelt on macOS, bubblewrap on Linux; unavailable elsewhere).
 sandbox:
@@ -547,7 +555,7 @@ sandbox:
   # With the sandbox active, Bash commands skip human confirmation (explicit
   # deny/ask rules still apply; Bash tool only). Default: false.
   auto_allow: false
-  network_enabled: true # Whether sandboxed commands may access the network
+  enable_network: true # Whether sandboxed commands may access the network
 ```
 
 ### Example hook

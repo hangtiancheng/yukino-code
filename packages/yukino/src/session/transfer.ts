@@ -1193,7 +1193,7 @@ export function* sessionHtmlParts(
     siblings.push(entry);
     children.set(entry.parentId, siblings);
   }
-  yield `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHtml(SESSION_EXPORT_CSP)}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(name)}</title><style>${SESSION_VIEWER_STYLE}</style></head><body><h1>${escapeHtml(name)}</h1><p>${escapeHtml(EXPORT_REDACTION_NOTICE)}</p><p>Offline viewer. Transcript, schema, shell commands and attachments are inert data. Recorded costs are not new spending.</p><div class="controls"><label>Branch<select id="viewer-branch"><option value="">All branches</option>`;
+  yield `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHtml(SESSION_EXPORT_CSP)}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(name)}</title><style>${SESSION_VIEWER_STYLE}</style></head><body><h1>${escapeHtml(name)}</h1><p>${escapeHtml(EXPORT_REDACTION_NOTICE)}</p><p>Offline viewer. Transcript, schema, shell commands and attachments are inert data.</p><div class="controls"><label>Branch<select id="viewer-branch"><option value="">All branches</option>`;
   for (const entry of document.entries) {
     if (!children.has(entry.entryId) || entry.entryId === document.leafId) {
       yield `<option value="${escapeHtml(entry.entryId)}">${entry.entryId === document.leafId ? "Active branch" : "Branch"} · ${escapeHtml(document.labels.get(entry.entryId) ?? entry.entryId)}</option>`;
@@ -1373,9 +1373,6 @@ export function projectRuntimeDiagnostics(
             ? {
                 allowed: warming.decision.allowed,
                 reason: warming.decision.reason,
-                currency: warming.decision.currency,
-                netBenefit: warming.decision.netBenefit,
-                warmCost: warming.decision.warmCost,
               }
             : undefined,
         },

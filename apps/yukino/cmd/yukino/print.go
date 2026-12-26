@@ -298,6 +298,7 @@ func runPrint(mode cliMode, cfg *config.AppConfig, hookCfgs []config.HookConfig)
 		permissions.NewRuleEngine(wd),
 		permissions.PermissionMode(cfg.PermissionMode),
 	)
+	bootstrap.ConfigureBashShell(registry, cfg)
 	bootstrap.ConfigureBashSandbox(registry, wd, cfg.Sandbox, checker)
 	teamMgr.SetPermissionChecker(checker)
 

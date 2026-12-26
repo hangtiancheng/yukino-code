@@ -190,7 +190,7 @@ describe("remote execution boundaries", () => {
     const sandboxConfig = {
       enabled: true,
       auto_allow: true,
-      network_enabled: false,
+      enable_network: false,
     };
     const agentFactory = vi.fn(() =>
       Promise.reject(new Error("expected test failure")),
@@ -351,7 +351,7 @@ describe("remote execution boundaries", () => {
     mkdirSync(skillDir, { recursive: true });
     writeFileSync(
       join(skillDir, "SKILL.md"),
-      "---\nname: remote-fork\ndescription: test\ncontext: fork\n---\n\nDo work.",
+      "---\nname: remote-fork\ndescription: test\nmode: fork\n---\n\nDo work.",
     );
     const captured: PermissionChecker[] = [];
     const run = vi.spyOn(Agent.prototype, "run").mockImplementation(function (
@@ -415,7 +415,7 @@ describe("remote execution boundaries", () => {
     mkdirSync(skillDir, { recursive: true });
     writeFileSync(
       join(skillDir, "SKILL.md"),
-      "---\nname: remote-fork\ndescription: test\ncontext: fork\n---\n\nDo work.",
+      "---\nname: remote-fork\ndescription: test\nmode: fork\n---\n\nDo work.",
     );
     const provider: ProviderConfig = {
       name: "test",

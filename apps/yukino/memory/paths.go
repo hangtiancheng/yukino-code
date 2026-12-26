@@ -15,20 +15,8 @@ func GetAutoMemPath(projectRoot string) string {
 	return dir
 }
 
-func GetAutoMemEntrypoint(projectRoot string) string {
-	dir := GetAutoMemPath(projectRoot)
-	if dir == "" {
-		return ""
-	}
-	return filepath.Join(dir, MemoryIndexName)
-}
-
 func GetUserAutoMemPath() string {
 	return storage.YukinoPath(MemoryDirName)
-}
-
-func GetUserAutoMemEntrypoint() string {
-	return filepath.Join(GetUserAutoMemPath(), MemoryIndexName)
 }
 
 func IsAutoMemPath(absolutePath, projectRoot string) bool {
@@ -42,13 +30,4 @@ func IsAutoMemPath(absolutePath, projectRoot string) bool {
 		}
 	}
 	return false
-}
-
-func IsUserAutoMemPath(absolutePath string) bool {
-	dir := GetUserAutoMemPath()
-	if dir == "" {
-		return false
-	}
-	abs := filepath.Clean(absolutePath)
-	return abs == filepath.Clean(dir) || strings.HasPrefix(abs, filepath.Clean(dir)+string(filepath.Separator))
 }

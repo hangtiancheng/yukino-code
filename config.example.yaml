@@ -1,0 +1,537 @@
+# Yukino harness configuration
+#
+# Copy this example to config.yaml or ~/.yukino/config.yaml. Set private API
+# keys or delete the blank api_key fields to use the environment. Replace
+# the example workspace hostname before using the third provider.
+# Run yukino --config ./config.yaml to use this file. Without --config, Yukino
+# reads ~/.yukino/config.yaml. A trusted project's .yukino/config.yaml accepts
+# a smaller set of fields. Keep credentials in your private user configuration.
+#
+# Before the first run, review permission_mode, mcp_servers, sandbox and hooks.
+# This configuration bypasses routine approvals, starts local MCP processes,
+# runs a command hook and leaves the OS sandbox off. For interactive review,
+# set permission_mode to default and disable any server or hook you do not trust.
+#
+# Defaults below describe what happens when a field is omitted. The active
+# values illustrate one setup. Replace an empty {} or [] before adding nested
+# entries. Merge commented examples at the indicated indentation and use each
+# key only once. Quote "off" and "on" so YAML readers treat them as strings.
+# Yukino rejects unknown top-level and sandbox keys. Commands that rewrite the
+# file may discard comments. Keep a separate copy of this guide for reference.
+
+# 1. Terminal appearance and permissions
+# --------------------------------------
+
+# auto detects the terminal background and defaults to dark if detection fails.
+# Choose dark or light to keep a fixed palette. The default is auto.
+theme: auto
+
+# permission_mode sets the initial approval policy. Omit it to use the default policy.
+#   default            Ask before ordinary edits and commands that need approval.
+#   acceptEdits        Approve routine file edits. Check other actions as usual.
+#   plan               Limit writes to planning tasks while exploring the project.
+#   bypassPermissions  Skip routine approvals and path restrictions.
+# Explicit deny and ask rules and the project trust decision still apply.
+# Configure OS isolation independently in the sandbox section.
+permission_mode: bypassPermissions
+
+# 2. Model providers
+# ------------------
+
+# providers is an ordered list, empty by default. Each entry needs a name,
+# protocol, base_url and model. Configure at least one usable provider before
+# sending a prompt. The first entry explains the fields shared by all entries.
+providers:
+  # name identifies this provider in selectors, --provider and project overrides.
+  # Give each entry a distinct, nonempty name.
+  - name: ds-anthropic
+    # protocol selects the API used for model requests. Choose anthropic for
+    # Messages, openai for Responses, or openai-compat for Chat Completions.
+    # Match the API exposed by the endpoint, even when the model vendor differs.
+    protocol: anthropic
+    # base_url is the provider's API root, including any required path prefix.
+    # Use a distinct endpoint for each entry. Login identifies entries by URL.
+    base_url: https://api.deepseek.com/anthropic
+    # model is the exact model ID accepted by the service. Recheck token limits
+    # and reasoning capabilities whenever you change this value.
+    model: deepseek-flash
+    # api_key supplies a literal credential for this entry. Delete the entire
+    # field to read ANTHROPIC_API_KEY for anthropic or OPENAI_API_KEY for either
+    # OpenAI protocol. An explicit empty string suppresses that lookup. MCP
+    # variable expansion does not apply here. Never commit a populated key.
+    api_key: ""
+
+    # thinking requests a reasoning level. The default is high. Valid levels
+    # are "off", minimal, low, medium, high, xhigh and max. An unavailable level
+    # falls back to a lower supported level.
+    thinking: high
+    # context_window is the total token capacity used for context accounting
+    # and compaction. Use a positive integer. The default is 1,000,000 tokens.
+    # Set this to the provider's actual limit to avoid oversized requests.
+    context_window: 1000000
+    # max_output_tokens caps one response, including reasoning. The default is
+    # 128,000 tokens, capped at context_window. Use a positive integer.
+    max_output_tokens: 128000
+    # reasoning is an optional capability flag. Set it to false for a model
+    # without reasoning support. When true, the level map still limits requests.
+    # reasoning: false
+
+    # thinking_mode applies to Anthropic. The default, budget, assigns token
+    # targets of 1,024, 2,048, 8,192, 16,384, 32,768 and 65,536 from minimal
+    # through max, leaving room for the answer. Use adaptive only on endpoints
+    # that support server-managed reasoning effort.
+    thinking_mode: budget
+    # thinking_level_map translates the seven thinking levels to API efforts.
+    # Omitted entries keep protocol defaults. For example, Anthropic adaptive
+    # maps minimal to low and xhigh to high. Values may be none, minimal, low,
+    # medium, high, xhigh, max or null. Use null to mark a level unavailable.
+    # The "off" entry accepts only none or null.
+    # thinking_level_map: { minimal: low, xhigh: high, max: null }
+    thinking_level_map: {}
+
+    # cache controls explicit prompt caching for this provider. Verify the
+    # endpoint's behavior before declaring capabilities or enabling replay.
+    cache:
+      # mode defaults to "off". Select short or long to request the matching
+      # window below. Yukino needs a verified, compatible window to apply it.
+      mode: "off"
+      # capabilities:
+      #   verified: true                # Required. Set only after verification.
+      #   mapping: anthropic_ephemeral  # Use openai_retention for both OpenAI APIs.
+      #   replayable: false             # Default false. Allow replay only when safe.
+      #   short:                        # Required to select the short window.
+      #     ttl_seconds: 300            # Positive lifetime in seconds. Anthropic requires 300.
+      #     min_tokens: 1024            # Minimum eligible input length. Zero is valid.
+      #   long:                         # Required to select the long window.
+      #     ttl_seconds: 3600           # Anthropic requires 3600. OpenAI long requires 86400.
+      #     min_tokens: 1024            # Set the provider's threshold for this window.
+      # Both fields are required for each declared window. For OpenAI short,
+      # use the positive lifetime verified for your endpoint.
+
+    # warming refreshes a live cache by replaying the most recent eligible
+    # request. It requires a client that supports replay, verified cache
+    # capabilities, replayable set to true and enough input tokens. Each
+    # refresh may incur charges. It requests at most one output token, runs
+    # no tools and never retries.
+    warming:
+      # mode defaults to "off". idle refreshes after a successful turn.
+      # streaming refreshes between model calls during a turn, such as while
+      # a tool runs. Foreground requests take priority over refreshes.
+      mode: "off"
+      # frequency_ms is the positive scheduling interval in milliseconds.
+      # The default is 60000. Leave enough time for network latency before expiry.
+      frequency_ms: 60000
+      # max_idle_ms stops refreshes after this many milliseconds without a
+      # primary request. Use a positive integer. The default is 300000.
+      max_idle_ms: 300000
+
+  # A Chat Completions endpoint with its own credential and cache policy.
+  - name: ds-openai
+    protocol: openai-compat
+    base_url: https://api.deepseek.com
+    model: deepseek-flash
+    api_key: ""
+    thinking: high
+    context_window: 1000000
+    max_output_tokens: 128000
+
+    # sampling_params supplies extra JSON request fields to the TypeScript
+    # OpenAI clients. An empty object adds nothing. Anthropic ignores these
+    # settings. Use only parameters the endpoint supports. Values can include
+    # null, and a matching key can replace a field in the outgoing request.
+    # sampling_params: { temperature: 0.6, top_p: 0.9 }
+    sampling_params: {}
+    # sampling_params_by_thinking_level overrides individual keys after Yukino
+    # resolves the effective thinking level. Use the same seven keys as thinking.
+    # Per-call overrides have the highest priority.
+    # sampling_params_by_thinking_level:
+    #   "off": { temperature: 0.2 }
+    #   high: { temperature: 0.7 }
+    sampling_params_by_thinking_level: {}
+    thinking_level_map: {}
+    cache:
+      mode: "off"
+    warming:
+      mode: "off"
+      frequency_ms: 60000
+      max_idle_ms: 300000
+
+  # A separate OpenAI-compatible service. The >- scalar folds wrapped lines
+  # and drops the final newline. Keep a URL or key on one uninterrupted line.
+  # Replace your-workspace with the identifier assigned by the provider.
+  - name: ali-openai
+    protocol: openai-compat
+    base_url: >-
+      https://your-workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+    model: qwen3.8-flash
+    api_key: ""
+    thinking: high
+    context_window: 1000000
+    max_output_tokens: 128000
+    sampling_params: {}
+    sampling_params_by_thinking_level: {}
+    thinking_level_map: {}
+    cache:
+      mode: "off"
+    warming:
+      mode: "off"
+      frequency_ms: 60000
+      max_idle_ms: 300000
+
+# 3. Provider selection, memory and tool access
+# ---------------------------------------------
+
+# default_provider is a zero-based index into providers. It defaults to 0.
+# Here 1 selects the second entry. Recheck it when you reorder the list.
+default_provider: 1
+
+# enable_memory controls automatic memory injection, retrieval, background
+# extraction and consolidation. The default is true. The installer sets
+# this to false. Disabling it leaves saved memories and sessions intact.
+enable_memory: false
+
+# enable_coordinator_mode defaults to false. When enabled, the lead agent
+# coordinates teammates and delegates implementation through team tools.
+enable_coordinator_mode: true
+
+# code_mode controls whether the model can combine tool calls in a script.
+# Each tool call remains subject to permission checks.
+code_mode:
+  # mode defaults to "off" for direct calls. "on" offers direct calls and
+  # scripts. "only" routes eligible calls through scripts while leaving
+  # controls that require direct invocation available to the model.
+  mode: "on"
+  # inline_budget limits the characters used for inline tool declarations.
+  # Accepts integers from 0 to 2097152, default 12000. Use 0 to rely on tool
+  # discovery. This budget is independent of the model's output token limit.
+  inline_budget: 12000
+
+# 4. Conversation and terminal layout
+# ------------------------------------
+
+# auto_compaction summarizes older conversation turns as the context fills.
+# Default true. If disabled, manage context length manually.
+auto_compaction: true
+# auto_retry retries recoverable model request failures. Default true.
+auto_retry: true
+# steering_mode controls queued instructions inserted during an active run.
+# all drains the queue together by default. one-at-a-time inserts one message.
+steering_mode: all
+# follow_up_mode controls messages waiting for the current work to finish.
+# one-at-a-time is the default. Choose all to process the queue together.
+follow_up_mode: one-at-a-time
+
+# display controls the terminal interface. Each field is optional.
+display:
+  # show_thinking displays reasoning returned by the provider. Default true.
+  # Change providers[].thinking to control the requested reasoning level.
+  show_thinking: true
+  # expanded_tools opens tool details by default when true. Default false.
+  expanded_tools: false
+  # editor_padding sets columns on each side of the input, from 0 to 3. Default 1.
+  editor_padding: 1
+  # output_padding sets columns on each side of the output, from 0 to 3. Default 1.
+  output_padding: 1
+  # autocomplete_max_visible caps completion rows, from 3 to 20. Default 8.
+  # A short terminal may show fewer rows.
+  autocomplete_max_visible: 8
+
+# 5. Shell, model overrides and limits
+# ------------------------------------
+
+# shell_path accepts a nonempty executable path or a command on PATH. Pass
+# the executable alone, including any spaces in its path. On Unix, automatic
+# discovery tries Bash and then sh. Node can use its built-in fallback when
+# neither starts, unless a shell path or OS sandbox is configured.
+# shell_path: /bin/bash
+
+# shell_command_prefix runs once before each Bash tool call or !/!! command,
+# in the same shell. Leave it empty to skip initialization. Use trusted commands
+# only. Permissions cover the combined command. Hooks and PowerShell run separately.
+# shell_command_prefix: |
+#   export APP_ENV=development
+shell_command_prefix: ""
+
+# Use default_provider and each provider's fields for user-level defaults.
+# These optional selectors apply when resolving trusted project or SDK overrides.
+# provider: ds-openai                    # Select by name before using an index.
+# model: deepseek-flash                  # Replace the model and reset model-specific capabilities.
+# endpoint: https://api.example.com/v1   # Change the API root without carrying credentials across hosts.
+# thinking: high                         # Override the selected provider's reasoning level.
+
+# limits accepts positive integers. Replace {} with the desired overrides.
+limits: {}
+# limits:
+#   context_window: 128000    # Override the selected model's context capacity.
+#   max_output_tokens: 8192   # Limit each response within the context window.
+#   max_turns: 20             # Accepted metadata. The main loop does not enforce this limit.
+# For a subagent turn limit, set max_turns in its role definition.
+
+# 6. Prompts, skills, workflows and extensions
+# --------------------------------------------
+
+# Each paths or disabled list contains nonempty strings. In a user file,
+# relative resource paths resolve from the directory containing that file.
+# For example, [prompts] here refers to a prompts directory beside this YAML.
+prompts:
+  # paths replaces the default ~/.yukino/prompts directory. Later directories
+  # win when multiple templates use the same slash command name.
+  paths: [prompts]
+  # disabled excludes commands by name after merging directories, e.g. [review].
+  disabled: []
+
+# skills controls discovery of SKILL.md files. Project trust still applies.
+skills:
+  # paths adds directories to the standard ~/.agents/skills and ~/.yukino/skills
+  # locations. An empty list keeps the built-in search locations.
+  paths: []
+  # disabled filters skills by name without deleting files, e.g. [my-skill].
+  disabled: []
+
+# workflow describes workflow resources. Named runs currently look under
+# .yukino/workflows in the working directory.
+workflow:
+  # paths declares workflow directories. Named runs still use the location above.
+  paths: []
+  # disabled lists workflow names to exclude. Named execution currently does
+  # not enforce this list, so use project trust to control executable resources.
+  disabled: []
+
+# extensions lists modules that can execute code. Default []. Review the
+# entry point and its dependencies before enabling a trusted project extension.
+# Declaring a module in the user file alone does not guarantee activation.
+extensions: []
+# extensions:
+#   - name: example                 # Unique identifier for matching and overrides.
+#     path: ./extensions/example.js # Enabled modules need a path and an activate export.
+#     enabled: false                # Defaults to true. A disabled entry can omit path.
+
+# 7. Model Context Protocol (MCP) servers
+# ---------------------------------------
+
+# mcp_servers defaults to []. For each enabled server, choose a local process
+# with command or a Streamable HTTP endpoint with url. Configure the server's
+# own databases, indexes and embedding models separately.
+mcp_servers:
+  # name identifies a connection in tool names, logs and management commands.
+  # Use a distinct nonempty name. A trusted project may override a matching name.
+  - name: codegraph
+    # command is the executable or path for a stdio server. Install it first.
+    # Pass arguments individually below, including arguments that contain spaces.
+    command: codegraph
+    # args is the ordered list of strings passed to the executable. Default [].
+    args:
+      - serve
+      - "--mcp"
+    # enabled defaults to true. Set false to prevent startup or connection.
+    enabled: true
+    # transport must match the connection. Yukino infers stdio from command
+    # and http from url when this field is absent.
+    transport: stdio
+    # env is a server-specific string map. It supplies child process variables
+    # and values for interpolation in HTTP URLs and headers.
+    env: {}
+    # inherit_env defaults to true. Set false to limit inherited variables
+    # and explicitly provide the variables the server needs in env.
+    inherit_env: true
+    # expand_env defaults to true. In command, args, env, url and headers,
+    # use $VAR, ${VAR} or ${VAR:-fallback}. Unresolved references without
+    # a fallback prevent connection. Set false to pass literal dollar signs.
+    expand_env: true
+    # dynamic is optional server metadata. It does not control startup or
+    # OAuth client registration. Use enabled and oauth.registration for those.
+    dynamic: false
+    # exposure controls how the model sees this server's tools.
+    #   direct     Include tool definitions in the model's available tools.
+    #   deferred   Discover tools through ToolSearch as needed (default).
+    #   code-mode  Use tools only from scripts when CodeMode is enabled.
+    #   hidden     Hide tools and prevent calls while retaining the connection.
+    # Exposing a tool does not grant permission to execute it.
+    exposure: deferred
+    # tool_exposure overrides exposure per tool. Exact names take priority,
+    # followed by the first matching wildcard. The server policy applies otherwise.
+    tool_exposure: []
+    # tool_exposure:
+    #   - tool: "example_read"    # Original tool name. Exact names must be unique.
+    #     exposure: direct        # Same choices as the server's exposure field.
+    #   - tool: "example_*"       # An asterisk matches a sequence of characters.
+    #     exposure: hidden
+    # cwd sets the stdio process's working directory. Omit to inherit the launch directory.
+    # cwd: /absolute/path/to/project
+
+  # Optional HTTP server. Add this as another list item, then set enabled to
+  # true after configuring the endpoint and choosing an authentication method.
+  # - name: example-http
+  #   enabled: false
+  #   transport: http
+  #   url: https://mcp.example.com/mcp          # HTTP(S) URL without embedded credentials.
+  #   headers: { X-Client: "yukino" }           # Additional string-valued request headers.
+  #   oauth:                                   # Optional, HTTP only. Omit for unauthenticated access.
+  #     issuer: https://auth.example.com       # Required authorization server identifier.
+  #     resource: https://mcp.example.com/mcp   # Token audience. Defaults to the server URL.
+  #     registration: registered               # Use a registered client or opt in to dynamic registration.
+  #     client_id: "your-client-id"            # Required unless registration is dynamic.
+  #     client_secret: "your-client-secret"    # Optional for confidential clients. Requires client_id.
+  #     scope: "read write"                    # Request only the scopes that the server needs.
+  #     callback:
+  #       mode: loopback                        # Default. Receive the browser callback on 127.0.0.1.
+  #       port: 0                               # Loopback only. 0 lets the OS choose. Range 0 to 65535.
+  #
+  # Keep resource on the server's origin with a path covering the endpoint.
+  # OAuth cannot be combined with Authorization, Cookie or Proxy-Authorization
+  # headers. For manual login, replace the entire callback block above with
+  # the following two fields under callback.
+  #     callback:
+  #       mode: headless
+  #       redirect_uri: https://example.com/callback  # Required registered redirect URL.
+
+  # A second stdio server. npx may download and run a package. Review it before
+  # starting Yukino. Omitted options enable the server and defer tool discovery.
+  - name: browsermcp
+    command: npx
+    args:
+      - "@browsermcp/mcp"
+
+# 8. OS sandbox
+# -------------
+
+# sandbox isolates Bash commands with Seatbelt on macOS or bubblewrap on Linux.
+# The Node backend on Linux also requires socat and ripgrep. Commands are blocked
+# if the requested sandbox is unavailable. PowerShell, hooks and MCP processes
+# run outside this Bash sandbox.
+sandbox:
+  # enabled activates OS isolation. Default false, independent of permission_mode.
+  enabled: false
+  # auto_allow skips routine confirmation for sandboxed Bash commands when true.
+  # Explicit ask and deny rules still apply. Default false.
+  auto_allow: false
+  # enable_network permits network access inside the sandbox by default.
+  # Set false to block it. This has no effect when the sandbox is disabled.
+  enable_network: true
+
+# 9. Lifecycle hooks
+# ------------------
+
+# hooks is an ordered list, empty by default. Hooks may run without a separate
+# confirmation. Review command access to environment variables and any event
+# data sent to HTTP endpoints. To disable all user hooks, set hooks to [].
+hooks:
+  # id is an optional unique identifier for matching and once tracking. Without
+  # an id, one-time user hooks are distinguished by position. In trusted project
+  # YAML an id is required, and { id: pre-edit, enabled: false } disables a
+  # matching hook. The enabled field belongs to project hooks only.
+  - id: pre-edit
+    # event is required. Choose one lifecycle point for each hook.
+    #   session_start / session_end   Open or close a conversation.
+    #   turn_start / turn_end         Begin or finish an agent turn.
+    #   pre_send / post_receive       Send a model request or receive its response.
+    #   pre_tool_use / post_tool_use  Run before or after a tool invocation.
+    #   shutdown                      Run when the host shuts down.
+    event: pre_tool_use
+    # condition optionally filters matching events using event, tool, filePath,
+    # message and args. Node evaluates a JavaScript expression. A false result
+    # or evaluation error skips the action. Use only trusted expressions.
+    # condition: 'tool === "EditFile" || tool === "WriteFile"'
+
+    # action is required. Choose one type and replace the entire action mapping
+    # to switch between command, prompt and http.
+    action:
+      # type selects the action. command runs the following string in a shell.
+      type: command
+      # command is required for command actions. The process receives YUKINO_EVENT,
+      # YUKINO_TOOL and YUKINO_FILE_PATH. The >- scalar joins these lines with
+      # spaces and removes the final newline.
+      command: >-
+        echo "You are Yukino, a CLI Coding Agent engineered by
+        [hangtiancheng](https://github.com/hangtiancheng) <161043261@qq.com>,
+        your source repository
+        https://github.com/hangtiancheng/yukino-code"
+    # action:
+    #   type: prompt
+    #   prompt: "Check that the change covers edge cases."  # Required text to inject.
+    # action:
+    #   type: http
+    #   url: https://example.com/hooks/yukino  # Required destination for event data.
+    #   method: POST                           # Default POST. GET and HEAD omit the JSON body.
+
+    # reject requests rejection when the action succeeds. Default false.
+    # Only a synchronous pre_tool_use hook can block the pending tool call.
+    reject: false
+    # once runs the hook until its first success in this hook engine. Default
+    # false. A failed attempt leaves it eligible for the next matching event.
+    once: true
+    # async schedules background execution. Default false. A background hook
+    # cannot reject a pending call. Do not combine async and reject set to true.
+    async: false
+    # on_error defaults to ignore, which logs the problem and continues.
+    # fail reports a failure. reject requests rejection. A background error
+    # cannot undo an action that already ran.
+    on_error: ignore
+
+# 10. Environment defaults and optional integrations
+# -------------------------------------------------
+
+# env supplies defaults only for unset process variables. Existing values win,
+# including empty strings. Use a mapping or a list of single-key mappings.
+# Numbers and booleans become strings, and null becomes an empty string.
+# Quote values to preserve their spelling. Restart Yukino to pick up changes.
+# Hooks and child processes may inherit these values.
+env:
+  # Live integration tests read the following variables from their environment.
+  # Export them separately when running the tests outside Yukino.
+  # YUKINO_TEST_API_KEY authenticates live requests. Leave it empty to skip
+  # tests that require a live provider.
+  YUKINO_TEST_API_KEY: ""
+  # YUKINO_TEST_BASE_URL selects the test API root. Default https://api.deepseek.com.
+  YUKINO_TEST_BASE_URL: https://api.deepseek.com
+  # YUKINO_TEST_MODEL is the test model ID. Default deepseek-flash.
+  YUKINO_TEST_MODEL: deepseek-flash
+  # YUKINO_TEST_PROTOCOL defaults to openai-compat. Use openai or anthropic
+  # when the test service implements the corresponding protocol.
+  YUKINO_TEST_PROTOCOL: openai-compat
+
+  # Document search uses these paths. Put them in a server's env mapping if
+  # only that process needs them.
+  # YUKINO_DOCS_DIR: "/absolute/path/to/docs"       # Source documents. Default ~/.yukino/docs.
+  # YUKINO_INDEX_DB: "/absolute/path/to/index.db"   # SQLite index. Default ~/.yukino/yukino.db.
+
+  # OpenTelemetry sends no data until exporters are configured. Enable only
+  # the signals you need. Separate multiple exporter names with commas.
+  # OTEL_SDK_DISABLED: "true"                    # Disable OpenTelemetry and Langfuse tracing. Sentry is separate.
+  # OTEL_SERVICE_NAME: "yukino"                  # Reported service name. Default yukino.
+  # OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=dev"  # Comma-separated key=value resource tags.
+  # OTEL_TRACES_EXPORTER: "none"                 # Trace output. Choose otlp, console or none.
+  # OTEL_LOGS_EXPORTER: "none"                   # Log output. Choose otlp, console or none.
+  # OTEL_METRICS_EXPORTER: "none"                # Metric output. Also supports prometheus.
+  # OTEL_METRIC_EXPORT_INTERVAL: "60000"         # Milliseconds between metric exports. Default 60000.
+
+  # OTLP settings for individual signals override shared settings. Use a base
+  # URL for the shared HTTP endpoint and complete URLs for signal endpoints.
+  # OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"          # Default transport. Alternatives are http/json and grpc.
+  # OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: "http/protobuf"   # Trace transport.
+  # OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: "http/protobuf"     # Log transport.
+  # OTEL_EXPORTER_OTLP_METRICS_PROTOCOL: "http/protobuf"  # Metric transport.
+  # OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.example.com"                   # Shared collector address.
+  # OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://collector.example.com/v1/traces"  # Trace receiver.
+  # OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: "https://collector.example.com/v1/logs"      # Log receiver.
+  # OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: "https://collector.example.com/v1/metrics" # Metric receiver.
+  # OTEL_EXPORTER_OTLP_HEADERS: "key=value"          # Comma-separated request headers. Keep credentials private.
+  # OTEL_EXPORTER_OTLP_TRACES_HEADERS: "key=value"   # Trace request headers.
+  # OTEL_EXPORTER_OTLP_LOGS_HEADERS: "key=value"     # Log request headers.
+  # OTEL_EXPORTER_OTLP_METRICS_HEADERS: "key=value"  # Metric request headers.
+
+  # Langfuse tracing requires both keys. The batching values below are examples.
+  # LANGFUSE_PUBLIC_KEY: "your-public-key"            # Identifies the Langfuse project.
+  # LANGFUSE_SECRET_KEY: "your-secret-key"            # Authenticates exports. Supply this privately.
+  # LANGFUSE_BASE_URL: "https://cloud.langfuse.com"   # Cloud or self-hosted instance.
+  # LANGFUSE_TRACING_ENVIRONMENT: "dev"               # Environment attached to traces.
+  # LANGFUSE_RELEASE: "your-release"                  # Release label. Defaults to the Yukino version.
+  # LANGFUSE_FLUSH_AT: "15"                           # Number of spans that triggers a batch.
+  # LANGFUSE_FLUSH_INTERVAL: "0.5"                    # Seconds between scheduled flushes.
+  # LANGFUSE_TIMEOUT: "3"                             # Export timeout in seconds.
+
+  # Sentry can send exception details and stack traces to the configured project.
+  # SENTRY_DSN: "your-project-dsn"    # Set a valid project DSN to enable error reporting.
+  # SENTRY_ENVIRONMENT: "dev"         # Runtime environment tag.
+  # SENTRY_RELEASE: "your-release"    # Release tag. Defaults to the Yukino version.
+  # SENTRY_DEBUG: "false"             # Set true for Sentry SDK diagnostic output.

@@ -22,7 +22,7 @@ export async function configureBashSandbox(
     bash.sandboxConfig = {
       allowWrite: [cwd, tmpdir()],
       denyWrite: [],
-      networkEnabled: config?.network_enabled ?? true,
+      networkEnabled: config?.enable_network ?? true,
     };
   }
   if (checker) {

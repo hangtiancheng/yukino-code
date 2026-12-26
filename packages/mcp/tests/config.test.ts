@@ -58,6 +58,10 @@ describe("MCP startup configuration", () => {
     expect(loadConfig(selected).mysql.url).toBe("mysql://other/db");
     for (const value of [
       { port: 0 },
+      { shell_path: "/bin/sh" },
+      { shell_command_prefix: "set -e" },
+      { sandbox: { enable_network: false } },
+      { embedding: { price: { input: 1 } } },
       { mysql: { host: "db" } },
       { mysql: { url: false } },
       { transport: "sse" },
@@ -251,13 +255,7 @@ describe("github config", () => {
   it("defaults to unconfigured when the environment is empty", () => {
     const config = loadConfig({});
     expect(config.github.token).toBe("");
-    expect(config.github.baseUrl).toBe("");
     expect(config.github.hostname).toBe("");
-  });
-
-  it("treats empty strings as unset", () => {
-    const config = loadConfig({ GITHUB_BASE_URL: "" });
-    expect(config.github.baseUrl).toBe("");
   });
 
   it("prefers GITHUB_TOKEN over GH_TOKEN", () => {
@@ -271,13 +269,6 @@ describe("github config", () => {
 
   it("treats a blank GITHUB_TOKEN as unset", () => {
     expect(loadConfig({ GITHUB_TOKEN: "   " }).github.token).toBe("");
-  });
-
-  it("strips trailing slashes from the base URL", () => {
-    const config = loadConfig({
-      GITHUB_BASE_URL: "https://ghe.example.com/api/v3//",
-    });
-    expect(config.github.baseUrl).toBe("https://ghe.example.com/api/v3");
   });
 
   it("loads the gh Enterprise host", () => {

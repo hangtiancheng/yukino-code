@@ -162,9 +162,3 @@ func (se *StreamingExecutor) HasPending() bool {
 	defer se.mu.Unlock()
 	return len(se.calls) > 0
 }
-
-func (se *StreamingExecutor) Reset() {
-	se.mu.Lock()
-	defer se.mu.Unlock()
-	se.calls = nil
-}

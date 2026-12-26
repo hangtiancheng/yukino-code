@@ -61,7 +61,7 @@ export function quickCommands(): QuickCommand[] {
   ];
 }
 
-export type NavLinkId =
+type NavLinkId =
   | "features"
   | "modes"
   | "workflow"
@@ -88,7 +88,7 @@ export const navLinks: NavLink[] = [
   { id: "docs", href: DOCS_URL },
 ];
 
-export type FeatureId =
+type FeatureId =
   | "multiProvider"
   | "terminalUi"
   | "toolbelt"
@@ -110,7 +110,7 @@ export type FeatureId =
   | "goals"
   | "automation"
   | "projectResources"
-  | "costs";
+  | "cacheWarming";
 
 export interface Feature {
   id: FeatureId;
@@ -166,7 +166,7 @@ export const features: Feature[] = [
   { id: "goals", icon: icons.target, accent: "brand" },
   { id: "automation", icon: icons.workflow, accent: "accent" },
   { id: "projectResources", icon: icons.folderTree, accent: "neutral" },
-  { id: "costs", icon: icons.activity, accent: "brand" },
+  { id: "cacheWarming", icon: icons.activity, accent: "brand" },
 ];
 
 export interface ObsBadge {
@@ -206,7 +206,7 @@ export const runModes: RunMode[] = [
   { id: "a2a", icon: icons.network, command: "yukino --a2a" },
 ];
 
-export type ToolGroup =
+type ToolGroup =
   "Files" | "Shell" | "Search" | "Orchestrate" | "Teams" | "Integrate";
 
 export interface ToolItem {
@@ -321,7 +321,7 @@ export const slashCommands = [
   "help",
 ] as const;
 
-export type WorkflowStepId = "connect" | "describe" | "approve" | "ship";
+type WorkflowStepId = "connect" | "describe" | "approve" | "ship";
 
 export interface WorkflowStep {
   step: string;
@@ -336,7 +336,7 @@ export const workflowSteps: WorkflowStep[] = [
   { step: "04", id: "ship", icon: icons.gitBranch },
 ];
 
-export type ShortcutId =
+type ShortcutId =
   "ctrlC" | "ctrlO" | "downArrow" | "ctrlB" | "ctrlV" | "shiftTab";
 
 export interface Shortcut {
@@ -353,7 +353,7 @@ export const shortcuts: Shortcut[] = [
   { id: "shiftTab", term: "Shift+Tab" },
 ];
 
-export type AgentCardId = "generalPurpose" | "plan" | "explore" | "review";
+type AgentCardId = "generalPurpose" | "plan" | "explore" | "review";
 
 export interface AgentCard {
   name: string;
@@ -386,9 +386,7 @@ export const faqIds = [
   "a2a",
 ] as const;
 
-export type FaqId = (typeof faqIds)[number];
-
-export type ProtocolId = "anthropic" | "openai" | "openaiCompat";
+type ProtocolId = "anthropic" | "openai" | "openaiCompat";
 
 export interface Protocol {
   id: ProtocolId;
@@ -402,9 +400,9 @@ export const providerList: Protocol[] = [
   { id: "openaiCompat", icon: icons.sparkle, name: "openai-compat" },
 ];
 
-export type FooterColumnId = "product" | "developers" | "resources";
+type FooterColumnId = "product" | "developers" | "resources";
 
-export interface FooterLink {
+interface FooterLink {
   labelKey: MessageKey;
   href: string;
 }

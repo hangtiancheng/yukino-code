@@ -114,7 +114,7 @@ hooks: []
 sandbox:
   enabled: false
   auto_allow: false
-  network_enabled: true
+  enable_network: true
 EOF
 	)
 	ok "Wrote default config to $CONFIG_FILE"

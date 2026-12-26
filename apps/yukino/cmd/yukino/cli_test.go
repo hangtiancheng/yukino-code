@@ -155,12 +155,12 @@ func TestInvocationRelativeConfigPersistsAfterDirectoryChange(t *testing.T) {
 }
 
 func TestInvocationModelOverrideKeepsOnlySelectedCredentials(t *testing.T) {
-	selected := config.ProviderConfig{Name: "selected", Protocol: "openai", BaseURL: "https://local.invalid/v1", APIKey: "selected-key", Model: "old", ContextWindow: 500, Reasoning: new(false), Price: &config.ProviderPrice{}}
+	selected := config.ProviderConfig{Name: "selected", Protocol: "openai", BaseURL: "https://local.invalid/v1", APIKey: "selected-key", Model: "old", ContextWindow: 500, Reasoning: new(false)}
 	other := selected
 	other.Name, other.APIKey, other.Model = "other", "other-key", "new"
 	opts := printOptions{Provider: selected.Name, Model: other.Model}
 	p, err := opts.provider(&config.AppConfig{Providers: []config.ProviderConfig{selected, other}})
-	if err != nil || p.APIKey != selected.APIKey || p.Model != other.Model || p.Name != selected.Name || p.ContextWindow == 500 || p.Price != nil || p.Reasoning != nil {
+	if err != nil || p.APIKey != selected.APIKey || p.Model != other.Model || p.Name != selected.Name || p.ContextWindow == 500 || p.Reasoning != nil {
 		t.Fatal(p, err)
 	}
 }

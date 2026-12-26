@@ -146,7 +146,7 @@ test("IPC rejects malformed controls before mutating the SDK", async () => {
     { type: "auto_retry", enabled: "false" },
     {
       type: "settings",
-      patch: { shellCommandPrefix: "unrequested" },
+      patch: { shell_command_prefix: "unrequested" },
       persist: true,
     },
     { type: "cycle_model", direction: 0 },

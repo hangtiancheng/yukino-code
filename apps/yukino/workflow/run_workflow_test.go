@@ -35,13 +35,6 @@ type fakeAdapter struct {
 	usage    int
 }
 
-func (a *fakeAdapter) ID() string { return "fake" }
-func (a *fakeAdapter) Capabilities() AgentAdapterCapabilities {
-	return AgentAdapterCapabilities{StructuredOutput: true}
-}
-func (a *fakeAdapter) Initialize() error { return nil }
-func (a *fakeAdapter) Dispose() error    { return nil }
-
 func (a *fakeAdapter) Run(params *AgentRunParams, ctx *AgentAdapterContext) (AgentRunResult, error) {
 	a.mu.Lock()
 	a.calls = append(a.calls, params.Prompt)
@@ -119,12 +112,11 @@ func (l *recordingLogger) Warn(message string) {
 }
 
 func newTestPorts(adapter AgentAdapter, emitter *recordingEmitter, runsDir string, log *recordingLogger) WorkflowPorts {
-	registry := NewAgentAdapterRegistry().Register(adapter).Default(adapter.ID())
 	return WorkflowPorts{
-		AgentAdapterRegistry: registry,
-		ProgressEmitter:      emitter,
-		JournalStore:         NewJournalStore(runsDir),
-		Logger:               log,
+		AgentAdapter:    adapter,
+		ProgressEmitter: emitter,
+		JournalStore:    NewJournalStore(runsDir),
+		Logger:          log,
 	}
 }
 

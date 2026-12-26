@@ -28,7 +28,7 @@ const ResolveInput = z.object({
   fallbackTitle: z.string(),
 });
 
-export const AppDocumentSchema = z.object({
+const AppDocumentSchema = z.object({
   html: NonEmptyString,
   title: z.string(),
 });

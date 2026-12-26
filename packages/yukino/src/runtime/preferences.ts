@@ -1,11 +1,10 @@
-import type { AppConfig } from "@/config/index.js";
 import {
   RuntimePreferencesSchema,
   PreferencesPatchSchema,
   mergePreferences,
   type PreferencesPatch,
 } from "@/config/preferences.js";
-import type { AgentRuntime } from "@/runtime/types.js";
+import type { AgentRuntime, CreateRuntimeOptions } from "@/runtime/types.js";
 import { BashTool } from "@/tools/bash.js";
 import { CodeModeTool } from "@/tools/code-mode.js";
 
@@ -46,7 +45,7 @@ export function applyRuntimePreferences(
 
 export function configureRuntimeShell(
   runtime: AgentRuntime,
-  config: Pick<AppConfig, "shellPath" | "shellCommandPrefix">,
+  config: Pick<CreateRuntimeOptions, "shellPath" | "shellCommandPrefix">,
 ): void {
   const shell = runtime.registry.getInstanceOf("Bash", BashTool);
   if (shell) {

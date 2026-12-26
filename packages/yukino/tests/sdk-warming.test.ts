@@ -51,15 +51,6 @@ function provider(mode: "idle" | "streaming" | "off" = "idle"): ProviderConfig {
     model: "fixture",
     base_url: "https://example.invalid",
     api_key: "mock",
-    price: {
-      currency: "USD",
-      input: 10,
-      output: 2,
-      cache_read: 0.1,
-      cache_write: 12,
-      source: "fixture",
-      effective_at: "2025-01-01T00:00:00Z",
-    },
     cache: {
       mode: "short",
       capabilities: {
@@ -74,8 +65,6 @@ function provider(mode: "idle" | "streaming" | "off" = "idle"): ProviderConfig {
       mode,
       frequency_ms: 10,
       max_idle_ms: 1000,
-      reuse_probability: 1,
-      net_benefit_threshold: 0,
     },
   });
 }
@@ -461,9 +450,7 @@ describe("true SDK request replay", () => {
     });
 
     expect(warm.options?.cacheScope).toEqual(calls[2].options?.cacheScope);
-    expect(session.getWarmingState().decision?.warmCost).toBeCloseTo(
-      (105 * 0.1 + 2) / 1_000_000,
-    );
+    expect(session.getWarmingState().decision).toEqual({ allowed: true });
 
     expect(session.getMessages().at(-1)?.content).toBe("reply 3");
     expect(fetch).not.toHaveBeenCalled();
@@ -584,15 +571,12 @@ describe("true SDK request replay", () => {
     expect(calls).toHaveLength(3);
   });
 
-  it.each(["off", "unknown_price", "unverified"])(
+  it.each(["off", "unverified"])(
     "does not make warming calls for %s",
     async (variant) => {
       vi.useFakeTimers();
       vi.setSystemTime(epoch);
       const config = provider(variant === "off" ? "off" : "streaming");
-      if (variant === "unknown_price") {
-        config.price = undefined;
-      }
       if (variant === "unverified") {
         config.cache = undefined;
       }
@@ -757,7 +741,7 @@ describe("true SDK request replay", () => {
 });
 
 describe("session-local request tracking and scheduler clock", () => {
-  it("keeps original replay options, start/end times, price, and final per-request usage", async () => {
+  it("keeps original replay options, start/end times, and final per-request usage", async () => {
     const calls: Call[] = [];
     const started = gate(),
       finish = gate();
@@ -801,7 +785,6 @@ describe("session-local request tracking and scheduler clock", () => {
       startedAt: epoch,
       completedAt: epoch + 7,
       usage: { inputTokens: 4, cacheReadInputTokens: 500 },
-      price: provider().price,
     });
 
     conv.addAssistantFull("reply must not be replayed", [], []);

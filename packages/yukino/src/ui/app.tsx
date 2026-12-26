@@ -493,7 +493,7 @@ export function App({
   );
   const sandboxEnabledRef = useRef(sandboxYaml?.enabled ?? false);
   const sandboxAutoAllowRef = useRef(sandboxYaml?.auto_allow ?? false);
-  const sandboxNetworkEnabled = sandboxYaml?.network_enabled ?? true;
+  const sandboxNetworkEnabled = sandboxYaml?.enable_network ?? true;
   useEffect(() => {
     sandboxEnabledRef.current = sandboxEnabled;
   }, [sandboxEnabled]);

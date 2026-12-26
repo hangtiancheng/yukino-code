@@ -371,6 +371,9 @@ func (s *Server) resolveProjectTrust(ctx context.Context) {
 	defer s.snapshotMu.Unlock()
 	if err != nil {
 		s.resolvedProject = nil
+		if s.registry != nil {
+			bootstrap.ConfigureBashShell(s.registry, s.globalConfig)
+		}
 		s.mcpConfigs = s.globalConfig.MCPServers
 		s.hookCfgs = s.globalConfig.Hooks
 		s.projectTrusted.Store(false)
@@ -392,6 +395,7 @@ func (s *Server) resolveProjectTrust(ctx context.Context) {
 	s.CodeMode = s.preferences.CodeMode
 	if s.ag != nil {
 		s.applyPreferences()
+		bootstrap.ConfigureBashShell(s.registry, cfg)
 		code_mode.Configure(s.registry, s.CodeMode)
 	}
 }
@@ -961,6 +965,11 @@ func (s *Server) registerTools(client llm.Client, p *config.ProviderConfig, wd s
 	s.registry = s.defaultTools.Registry
 	s.registry.RegisterBorrowed(&skills.LoadSkillTool{Catalog: s.skillCatalog, Host: s, ForkHost: s})
 	s.registry.Register(&tools.AskUserQuestionTool{RequestCh: s.askUserCh})
+	if s.resolvedProject != nil {
+		bootstrap.ConfigureBashShell(s.registry, s.resolvedProject.Config)
+	} else if s.globalConfig != nil {
+		bootstrap.ConfigureBashShell(s.registry, s.globalConfig)
+	}
 	bootstrap.ConfigureBashSandbox(s.registry, wd, s.sandboxCfg, nil)
 	s.defaultTools.EditFile.FileHistory = s.fileHistory
 	s.defaultTools.WriteFile.FileHistory = s.fileHistory
@@ -2617,16 +2626,12 @@ func (s *Server) handleSandboxCommand(args string) {
 		sb := s.sandboxRuntime.Get()
 		available := sb != nil && sb.Available()
 		if bashTool != nil {
-			networkEnabled := true
-			if s.sandboxCfg != nil && s.sandboxCfg.NetworkEnabled != nil {
-				networkEnabled = *s.sandboxCfg.NetworkEnabled
-			}
 			bashTool.Sandbox = sb
 			bashTool.SandboxRequired = true
 			bashTool.SandboxConfig = sandbox.Config{
 				AllowWrite:     []string{wd, os.TempDir()},
 				DenyWrite:      nil,
-				NetworkEnabled: networkEnabled,
+				NetworkEnabled: s.sandboxCfg.SandboxNetworkEnabled(),
 			}
 		}
 		s.ag.Checker.SandboxEnabled = true

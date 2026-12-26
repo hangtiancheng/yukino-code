@@ -101,7 +101,10 @@ export async function runWorkflow(
       budgetTotal: opts.budgetTotal,
       declarations:
         opts.declarationFingerprint ??
-        workflowFingerprint(opts.ports.agentAdapterRegistry.declarations()),
+        workflowFingerprint({
+          id: opts.ports.agentAdapter.id,
+          capabilities: opts.ports.agentAdapter.capabilities,
+        }),
     };
     const execute = async (
       source: string,

@@ -51,19 +51,14 @@ func TestEnableCacheWarmingIntegration(t *testing.T) {
 	ag.SessionID = "s1"
 	ag.WorkDir = t.TempDir()
 	persistTestInput(t, ag)
-	input, output, cacheRead, cacheWrite := 3.0, 15.0, 0.3, 3.75
 	minTokens := 0
 	provider := &config.ProviderConfig{
 		Name: "test", Protocol: "anthropic", BaseURL: "https://api.anthropic.com", Model: "claude",
-		Price: &config.ProviderPrice{
-			Currency: "USD", Source: "test", EffectiveAt: "2025-01-01T00:00:00Z",
-			TokenRates: config.TokenRates{Input: &input, Output: &output, CacheRead: &cacheRead, CacheWrite: &cacheWrite},
-		},
 		Cache: &config.ProviderCache{Mode: "short", Capabilities: &config.CacheCapabilities{
 			Verified: true, Mapping: "anthropic_ephemeral", Replayable: true,
 			Short: &config.CacheWindow{TTLSeconds: 300, MinTokens: &minTokens},
 		}},
-		Warming: &config.ProviderWarming{Mode: "idle", ReuseProbability: 1, FrequencyMS: 60_000, MaxIdleMS: 300_000},
+		Warming: &config.ProviderWarming{Mode: "idle", FrequencyMS: 60_000, MaxIdleMS: 300_000},
 	}
 	ag.EnableCacheWarming(provider, "sys")
 	if ag.Cache == nil || !llm.IsTrackedRequestClient(ag.Client) {

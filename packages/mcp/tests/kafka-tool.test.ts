@@ -249,7 +249,7 @@ describe("kafka_tool", () => {
     expect(firstText(result)).toContain("unknown partition");
     expect(state.closed).toBe(1);
   });
-  it("uses nested client options and rejects legacy keys", async () => {
+  it("uses nested client options and rejects dotted keys", async () => {
     await call({
       operation: "produce",
       topic: "events",
@@ -272,7 +272,7 @@ describe("kafka_tool", () => {
       config: { "security.protocol": "SSL" },
     });
     expect(result.isError).toBe(true);
-    expect(firstText(result)).toContain("legacy Kafka config");
+    expect(firstText(result)).toContain("Invalid Kafka config key");
   });
   it("commits only returned records after a bounded consume", async () => {
     state.consumed = [0, 1, 2].map((offset) => ({

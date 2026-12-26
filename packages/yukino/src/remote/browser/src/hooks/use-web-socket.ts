@@ -22,7 +22,7 @@ interface UseWebSocketOptions {
 }
 
 /** Whether an offline send was delivered, held for replay, or dropped. */
-export type SendStatus = "sent" | "queued" | "dropped";
+type SendStatus = "sent" | "queued" | "dropped";
 
 interface UseWebSocketResult {
   send: (message: ClientMessage) => SendStatus;

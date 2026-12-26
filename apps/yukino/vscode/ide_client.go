@@ -130,7 +130,7 @@ func ConnectToIde(ctx context.Context, opts ConnectToIdeOptions) (*IdeConnection
 	}
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "yukino", Version: yukino.Version()}, nil)
-	session, err := client.Connect(ctx, transport, nil)
+	session, err := client.Connect(ctx, transport, &mcp.ClientSessionOptions{ProtocolVersion: yukino.MCPProtocolVersion})
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Error(map[string]any{"err": err, "url": ide.URL}, "failed to connect to IDE extension")

@@ -173,7 +173,6 @@ func CreateChildLogger(module string) *Logger {
 	return &Logger{bindings: map[string]any{"module": module}}
 }
 
-func (l *Logger) Trace(fields map[string]any, msg string) { l.log(levelTrace, fields, msg) }
 func (l *Logger) Debug(fields map[string]any, msg string) { l.log(levelDebug, fields, msg) }
 func (l *Logger) Info(fields map[string]any, msg string)  { l.log(levelInfo, fields, msg) }
 func (l *Logger) Warn(fields map[string]any, msg string)  { l.log(levelWarn, fields, msg) }

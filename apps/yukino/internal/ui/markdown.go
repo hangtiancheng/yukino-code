@@ -28,10 +28,6 @@ type markdownRenderer struct {
 	streaming bool
 }
 
-func (m Model) renderMarkdown(content string) string {
-	return renderMarkdownText(content, max(1, m.width-boolColumn(m.width > 2)*2), "assistant", false)
-}
-
 func renderMarkdownText(content string, width int, kind string, streaming bool) string {
 	source := []byte(plainTerminalText(content))
 	result := renderMarkdownSource(source, width, kind, streaming, true)
@@ -309,7 +305,7 @@ func (r markdownRenderer) node(n ast.Node) string {
 		label := string(v.Label(r.source))
 		return r.link(href, label, v.AutoLinkType == ast.AutoLinkEmail)
 	case *ast.Image:
-		label := string(v.Text(r.source))
+		label := r.children(n)
 		if len(v.Title) > 0 {
 			label += " – " + string(v.Title)
 		}

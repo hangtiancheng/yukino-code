@@ -58,7 +58,10 @@ async function applyResources(
   });
   runtime.activeSkills.clear();
   applyRuntimePreferences(runtime, RuntimePreferencesSchema.parse(config));
-  configureRuntimeShell(runtime, config);
+  configureRuntimeShell(runtime, {
+    shellPath: config.shell_path,
+    shellCommandPrefix: config.shell_command_prefix,
+  });
   await reloadRuntimeCommands(runtime, project);
   if (
     project.trusted &&

@@ -54,8 +54,6 @@ function globalConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     theme: "light",
     permission_mode: "default",
     sandbox: { enabled: true },
-    deny: ["Bash(rm:*)"],
-    sessionDir: "/global/session",
     ...overrides,
   });
 }
@@ -317,7 +315,6 @@ describe("trust-first project configuration", () => {
       expect(result.config.env).toBeUndefined();
       expect(result.config.hooks).toEqual([]);
       expect(result.config.mcp_servers).toEqual([]);
-      expect(result.config.sessionDir).toBe("/global/session");
       expect(process.env.PROJECT_ONLY).toBeUndefined();
       expect(existsSync(join(cwd, "imported"))).toBe(false);
       expect(existsSync(yukinoPath("project-trust"))).toBe(false);
@@ -353,7 +350,6 @@ describe("trust-first project configuration", () => {
       enable_memory: false,
       permission_mode: "default",
       sandbox: { enabled: true },
-      deny: ["Bash(rm:*)"],
     });
     expect(result.config.providers[0]).toMatchObject({
       thinking: "low",
@@ -366,6 +362,20 @@ describe("trust-first project configuration", () => {
     expect(base.theme).toBe("light");
     expect(base.providers[0].thinking).toBeUndefined();
   });
+
+  it.each(["shell_path", "shell_command_prefix"] as const)(
+    "requires fresh project trust when %s changes",
+    async (key) => {
+      const settings = { shell_path: "bash", shell_command_prefix: "set -e" };
+      writeConfig(settings);
+      const first = await resolve({ trust: "persistent" });
+      expect(first.config).toMatchObject(settings);
+      writeConfig({ ...settings, [key]: "changed" });
+      const next = await resolve();
+      expect(next.project.trusted).toBe(false);
+      expect(next.config[key]).toBeUndefined();
+    },
+  );
 
   it("merges trusted project sampling overrides per key and thinking level", async () => {
     const base = globalConfig();
@@ -415,7 +425,7 @@ describe("trust-first project configuration", () => {
   });
 
   it("rejects credentials and provider capability metadata in project provider declarations", async () => {
-    for (const field of ["api_key", "reasoning", "pricing", "headers"]) {
+    for (const field of ["api_key", "reasoning", "price", "headers"]) {
       writeConfig({
         providers: [{ name: "global", [field]: "SECRET_NOT_IN_ERRORS" }],
       });
@@ -572,14 +582,6 @@ describe("credential target boundaries", () => {
             sampling_params_by_thinking_level: { high: { top_k: 40 } },
             context_window: 32000,
             max_output_tokens: 2048,
-            price: {
-              currency: "USD",
-              source: "global",
-              effective_at: "2026-01-01T00:00:00Z",
-              input: 10,
-              output: 20,
-              cache_read: 1,
-            },
             cache: {
               mode: "long",
               capabilities: {
@@ -588,7 +590,7 @@ describe("credential target boundaries", () => {
                 long: { ttl_seconds: 3600, min_tokens: 1024 },
               },
             },
-            warming: { mode: "idle", reuse_probability: 1 },
+            warming: { mode: "idle" },
             future_model_metadata: { enabled: true },
           },
         ],
@@ -598,7 +600,6 @@ describe("credential target boundaries", () => {
 
   function expectResetModelMetadata(provider: ProviderConfig): void {
     for (const field of [
-      "price",
       "cache",
       "warming",
       "reasoning",
@@ -644,7 +645,7 @@ describe("credential target boundaries", () => {
       });
       expect(resolveAPIKey(provider)).toBe("global-secret");
       expectResetModelMetadata(provider);
-      expect(base.providers[0].price?.input).toBe(10);
+      expect(base.providers[0].cache?.mode).toBe("long");
       expect(base.providers[0].api_key).toBe("global-secret");
     },
   );
@@ -769,7 +770,6 @@ describe("credential target boundaries", () => {
       context_window: 64000,
       max_output_tokens: 4096,
     });
-    expect(result.config.providers[0].price).toBeUndefined();
     expect(result.config.providers[0].cache).toBeUndefined();
   });
 

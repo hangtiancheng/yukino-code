@@ -1745,7 +1745,7 @@ func RenderSessionHTML(doc *Document) (string, error) {
 		}
 		return nil
 	}
-	head := `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="` + escapeHTML(SessionExportCSP) + `"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>` + escapeHTML(name) + `</title><style>` + sessionViewerStyle + `</style></head><body><h1>` + escapeHTML(name) + `</h1><p>` + escapeHTML(exportRedactionNotice) + `</p><p>Offline viewer. Transcript, schema, shell commands and attachments are inert data. Recorded costs are not new spending.</p><div class="controls"><label>Branch<select id="viewer-branch"><option value="">All branches</option>`
+	head := `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="` + escapeHTML(SessionExportCSP) + `"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>` + escapeHTML(name) + `</title><style>` + sessionViewerStyle + `</style></head><body><h1>` + escapeHTML(name) + `</h1><p>` + escapeHTML(exportRedactionNotice) + `</p><p>Offline viewer. Transcript, schema, shell commands and attachments are inert data.</p><div class="controls"><label>Branch<select id="viewer-branch"><option value="">All branches</option>`
 	if err := write(head); err != nil {
 		return "", err
 	}

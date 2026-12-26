@@ -24,13 +24,13 @@ const directory = z
   .min(1)
   .max(SESSION_TREE_COMMAND_MAX_CHARS)
   .refine(isAbsolute);
-export const SessionResumeTargetSchema = z.strictObject({
+const SessionResumeTargetSchema = z.strictObject({
   id: z.string().min(1).max(128).regex(SESSION_ID_RE),
   cwd: directory.optional(),
   destination: directory.optional(),
   copy: z.boolean().optional(),
 });
-export type SessionResumeTarget = z.infer<typeof SessionResumeTargetSchema>;
+type SessionResumeTarget = z.infer<typeof SessionResumeTargetSchema>;
 export type SessionResumeCommand =
   | { action: "resume"; target: SessionResumeTarget }
   | {

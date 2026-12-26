@@ -3,7 +3,6 @@ package workflow
 import (
 	"context"
 	"errors"
-	"math"
 	"sync"
 )
 
@@ -64,7 +63,7 @@ func (s *Semaphore) release() {
 }
 
 func ClampMaxConcurrency(n *int) int {
-	if n == nil || math.IsNaN(float64(*n)) {
+	if n == nil {
 		return DefaultMaxConcurrency
 	}
 	return max(1, min(*n, MaxConcurrencyCap))

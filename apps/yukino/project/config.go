@@ -65,6 +65,8 @@ type ProjectConfig struct {
 	Thinking        *string
 	Limits          *Limits
 	config.PreferencesPatch
+	ShellPath             *string
+	ShellCommandPrefix    *string
 	EnableCoordinatorMode *bool
 	EnableMemory          *bool
 	Prompts               *config.ResourceSettings
@@ -137,10 +139,12 @@ func ParseProjectConfig(data []byte, path string) (*ProjectConfig, error) {
 			cfg.ExtensionsSet = true
 		case "env":
 			cfg.Env, err = parseEnvBlock(value)
-		case "shellPath":
-			_, err = nonEmptyString(value)
-		case "shellCommandPrefix":
-			_, err = stringValue(value)
+		case "shell_path":
+			cfg.ShellPath, err = nonEmptyString(value)
+		case "shell_command_prefix":
+			var prefix string
+			prefix, err = stringValue(value)
+			cfg.ShellCommandPrefix = &prefix
 		default:
 			err = fmt.Errorf("unrecognized key")
 		}
@@ -241,38 +245,6 @@ func positiveInt(value any) (*int, error) {
 		return nil, fmt.Errorf("must be positive")
 	}
 	return &n, nil
-}
-
-func stringList(value any) ([]string, error) {
-	list, ok := value.([]any)
-	if !ok {
-		return nil, fmt.Errorf("expected a list, got %T", value)
-	}
-	out := make([]string, 0, len(list))
-	for _, item := range list {
-		s, err := nonEmptyString(item)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *s)
-	}
-	return out, nil
-}
-
-func stringMap(value any) (map[string]string, error) {
-	record, ok := value.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("expected a mapping, got %T", value)
-	}
-	out := make(map[string]string, len(record))
-	for key, item := range record {
-		s, err := stringValue(item)
-		if err != nil {
-			return nil, fmt.Errorf("'%s': %w", key, err)
-		}
-		out[key] = s
-	}
-	return out, nil
 }
 
 func parseLimits(value any) (*Limits, error) {
@@ -822,6 +794,8 @@ type Overrides struct {
 	MCPServers            *[]config.MCPServerConfig
 	Hooks                 *[]config.HookConfig
 	Prompts               *config.ResourceSettings
+	ShellPath             *string
+	ShellCommandPrefix    *string
 	EnableCoordinatorMode *bool
 	EnableMemory          *bool
 	Sandbox               *config.SandboxYamlConfig
@@ -1047,6 +1021,12 @@ func MergeProjectConfig(global *config.AppConfig, discovery *ProjectDiscovery, o
 			cfg.Skills.Disabled = append(cfg.Skills.Disabled, project.Skills.Disabled...)
 		}
 		cfg.RuntimePreferences = config.MergePreferences(cfg.RuntimePreferences, &project.PreferencesPatch)
+		if project.ShellPath != nil {
+			cfg.ShellPath = *project.ShellPath
+		}
+		if project.ShellCommandPrefix != nil {
+			cfg.ShellCommandPrefix = *project.ShellCommandPrefix
+		}
 		if project.EnableCoordinatorMode != nil {
 			cfg.EnableCoordinatorMode = *project.EnableCoordinatorMode
 		}
@@ -1172,6 +1152,12 @@ func MergeProjectConfig(global *config.AppConfig, discovery *ProjectDiscovery, o
 		if overrides.Hooks != nil {
 			cfg.Hooks = append([]config.HookConfig(nil), *overrides.Hooks...)
 		}
+		if overrides.ShellPath != nil {
+			cfg.ShellPath = *overrides.ShellPath
+		}
+		if overrides.ShellCommandPrefix != nil {
+			cfg.ShellCommandPrefix = *overrides.ShellCommandPrefix
+		}
 		if overrides.EnableCoordinatorMode != nil {
 			cfg.EnableCoordinatorMode = *overrides.EnableCoordinatorMode
 		}
@@ -1242,6 +1228,8 @@ func globalConfigFields(cfg *config.AppConfig) []globalField {
 		{name: "mcp_servers", set: len(cfg.MCPServers) > 0},
 		{name: "hooks", set: len(cfg.Hooks) > 0},
 		{name: "sandbox", set: cfg.Sandbox != nil},
+		{name: "shell_path", set: cfg.ShellPath != ""},
+		{name: "shell_command_prefix", set: cfg.ShellCommandPrefix != ""},
 		{name: "enable_coordinator_mode", set: cfg.EnableCoordinatorMode},
 		{name: "enable_memory", set: cfg.EnableMemory != nil},
 		{name: "env", set: len(cfg.Env) > 0},
@@ -1296,6 +1284,12 @@ func overrideFields(overrides *Overrides) []string {
 	}
 	if overrides.Prompts != nil {
 		fields = append(fields, "prompts")
+	}
+	if overrides.ShellPath != nil {
+		fields = append(fields, "shell_path")
+	}
+	if overrides.ShellCommandPrefix != nil {
+		fields = append(fields, "shell_command_prefix")
 	}
 	if overrides.EnableCoordinatorMode != nil {
 		fields = append(fields, "enable_coordinator_mode")

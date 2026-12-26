@@ -52,7 +52,7 @@ export function makeHooks(
       release = await acquireQueueSlot(ctx.resources.queue, controller.signal);
       controller.signal.throwIfAborted();
       ctx.resources.budget.assertCanSpend();
-      const adapter = ctx.ports.agentAdapterRegistry.resolve(params);
+      const adapter = ctx.ports.agentAdapter;
       ctx.ports.progressEmitter.emit({
         type: "agent_started",
         runId: ctx.runId,

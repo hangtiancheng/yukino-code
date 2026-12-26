@@ -6,7 +6,6 @@
 package logger
 
 import (
-	"context"
 	"log/slog"
 	"os"
 	"sync"
@@ -53,7 +52,3 @@ func errString(err error) any {
 	}
 	return err.Error()
 }
-
-// WithContext returns the logger; context is accepted for API symmetry with
-// slog but the MCP server does not derive per-request loggers.
-func WithContext(_ context.Context) *slog.Logger { return L() }

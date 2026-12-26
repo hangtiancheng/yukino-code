@@ -739,7 +739,9 @@ func (m Model) handleChat(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m.handleComposerKey(msg)
 }
 
-func (m *Model) ConfigureRuntime(prefs config.RuntimePreferences, resources ProjectResources) {
+func (m *Model) ConfigureRuntime(cfg *config.AppConfig, resources ProjectResources) {
+	bootstrap.ConfigureBashShell(m.registry, cfg)
+	prefs := cfg.RuntimePreferences
 	m.ProjectResources = resources
 	m.settingSources = map[string]string{}
 	for _, source := range resources.sources {

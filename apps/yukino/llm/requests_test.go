@@ -103,8 +103,8 @@ func TestTrackerRecordsMainRequest(t *testing.T) {
 	if !latest.UsageComplete || latest.Usage == nil || latest.Usage.InputTokens != 100 || latest.CompletedAt == 0 {
 		t.Fatalf("bad latest snapshot: %+v", latest)
 	}
-	if latest.Price == nil || latest.Thinking != "high" {
-		t.Fatalf("expected price and thinking snapshot: %+v", latest)
+	if latest.Thinking != "high" {
+		t.Fatalf("expected thinking snapshot: %+v", latest)
 	}
 	if latest.Options.CacheScope == nil || latest.Options.CacheScope.Branch != "b" || latest.Options.CacheMode != "short" {
 		t.Fatalf("bad replay options: %+v", latest.Options)

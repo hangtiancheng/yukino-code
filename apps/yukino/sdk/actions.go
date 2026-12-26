@@ -46,7 +46,7 @@ func (s *Session) bash(args map[string]any) (any, error) {
 	command, excluded := str(args, "command"), args["excludeFromContext"] == true
 	ctx := s.runContext
 	toolID := uuid.NewString()
-	input := map[string]any{"command": command}
+	input := tool.PermissionArguments(map[string]any{"command": command})
 	if err := s.authorize("Bash", toolID, input, s.checker.Check(tool, input)); err != nil {
 		return nil, err
 	}

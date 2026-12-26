@@ -36,9 +36,9 @@ type WorkflowLogger interface {
 
 // WorkflowPorts bundles the host services the engine drives.
 type WorkflowPorts struct {
-	AgentAdapterRegistry *AgentAdapterRegistry
-	ProgressEmitter      ProgressEmitter
-	JournalStore         JournalStore
-	Logger               WorkflowLogger
-	TrackAgent           func(id int, cancel context.CancelFunc) func()
+	AgentAdapter    AgentAdapter
+	ProgressEmitter ProgressEmitter
+	JournalStore    JournalStore
+	Logger          WorkflowLogger
+	TrackAgent      func(id int, cancel context.CancelFunc) func()
 }

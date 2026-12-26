@@ -33,7 +33,7 @@ func (s *SeatbeltSandbox) Prepare(ctx context.Context, command string, config Co
 	if err != nil {
 		return PreparedCommand{}, err
 	}
-	return PreparedCommand{Executable: SandboxExecPath, Args: []string{"-p", profile, utils.DefaultShell(), "-c", command}}, nil
+	return PreparedCommand{Executable: SandboxExecPath, Args: []string{"-p", profile, config.shell(), "-c", command}}, nil
 }
 func pathVariants(path string) []string {
 	variants := []string{path}

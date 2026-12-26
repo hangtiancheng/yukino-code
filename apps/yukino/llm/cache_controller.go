@@ -235,7 +235,6 @@ func (c *RuntimeCacheController) schedule(request *MainRequestSnapshot, trigger 
 		InputTokens:    knownCache + usage.InputTokens,
 		CachedAt:       cachedAt,
 		LastActivityAt: request.StartedAt,
-		Price:          request.Price,
 		ParentRunID:    request.Context.RunID,
 	}, trigger)
 }

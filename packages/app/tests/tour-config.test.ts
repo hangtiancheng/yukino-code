@@ -22,7 +22,7 @@ default_provider: 1
 mcp_servers: ${servers}
 hooks: [{ command: user-hook }]
 permission_mode: bypassPermissions
-shellCommandPrefix: user-command
+shell_command_prefix: user-command
 extensions: [{ path: user-extension }]
 env: { PRIVATE: unrelated }
 `,
@@ -40,7 +40,7 @@ env: { PRIVATE: unrelated }
     expect(config.permission_mode).toBe("default");
     expect(config.hooks).toEqual([]);
     expect(config.extensions).toBeUndefined();
-    expect(config.shellCommandPrefix).toBeUndefined();
+    expect(config.shell_command_prefix).toBeUndefined();
     expect(config.env).toBeUndefined();
     expect(config.mcp_servers).toHaveLength(1);
     expect(config.mcp_servers[0]).toMatchObject({

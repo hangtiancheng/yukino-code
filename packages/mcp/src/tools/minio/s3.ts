@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 
-export interface S3Credentials {
+interface S3Credentials {
   accessKey: string;
   secretKey: string;
   region: string;

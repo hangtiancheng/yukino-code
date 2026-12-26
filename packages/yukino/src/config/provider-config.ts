@@ -54,58 +54,6 @@ const ThinkingLevelMapSchema = z.strictObject({
   max: ReasoningEffortSchema.nullable().optional(),
 });
 
-const TokenRatesSchema = z.strictObject({
-  input: z.number().nonnegative().nullable().optional(),
-  output: z.number().nonnegative().nullable().optional(),
-  cache_read: z.number().nonnegative().nullable().optional(),
-  cache_write: z.number().nonnegative().nullable().optional(),
-  cache_creation_ttl: z
-    .array(
-      z.strictObject({
-        ttl_seconds: z.number().int().positive(),
-        rate: z.number().nonnegative().nullable(),
-      }),
-    )
-    .optional(),
-});
-
-/** Rates are currency units per million tokens; tiers price the whole request. */
-export const ProviderPriceSchema = z
-  .strictObject({
-    ...TokenRatesSchema.shape,
-    currency: z
-      .string()
-      .regex(/^[A-Z]{3}$/)
-      .nullable(),
-    source: z.string().min(1),
-    effective_at: z.iso.datetime(),
-    effective_until: z.iso.datetime().optional(),
-    tiers: z
-      .array(
-        z.strictObject({
-          above_input_tokens: z.number().int().nonnegative(),
-          ...TokenRatesSchema.shape,
-        }),
-      )
-      .optional(),
-  })
-  .superRefine((price, ctx) => {
-    const thresholds =
-      price.tiers?.map((tier) => tier.above_input_tokens) ?? [];
-    if (new Set(thresholds).size !== thresholds.length) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Duplicate price tier threshold",
-      });
-    }
-    if (price.effective_until && price.effective_until <= price.effective_at) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Invalid price effective interval",
-      });
-    }
-  });
-
 const CacheWindowSchema = z.strictObject({
   ttl_seconds: z.number().int().positive(),
   min_tokens: z.number().int().nonnegative(),
@@ -126,8 +74,6 @@ export const ProviderCacheSchema = z.strictObject({
 
 export const ProviderWarmingSchema = z.strictObject({
   mode: z.enum(["off", "streaming", "idle"]).default("off"),
-  reuse_probability: z.number().min(0).max(1).default(0),
-  net_benefit_threshold: z.number().nonnegative().default(0),
   frequency_ms: z
     .number()
     .int()
@@ -143,31 +89,35 @@ const SamplingParamsByThinkingLevelSchema = z.partialRecord(
   SamplingParamsSchema,
 );
 
-export const ProviderConfigSchema = z.looseObject({
-  name: z.string(),
-  protocol: z.enum(["anthropic", "openai", "openai-compat"]),
-  base_url: z.string(),
-  model: z.string(),
-  api_key: z.string().optional(),
-  thinking: z.enum(THINKING_LEVELS).optional(),
-  sampling_params: SamplingParamsSchema.optional(),
-  sampling_params_by_thinking_level:
-    SamplingParamsByThinkingLevelSchema.optional(),
-  /** Explicit capability metadata, never inferred from model names. */
-  reasoning: z.boolean().optional(),
-  thinking_level_map: ThinkingLevelMapSchema.optional(),
-  /** Only Anthropic uses this mode; existing configurations use budgets. */
-  thinking_mode: z.enum(["budget", "adaptive"]).optional(),
-  context_window: z.coerce.number().optional(),
-  /**
-   * The model's output ceiling (PI's `model.maxTokens`). Clamped to the
-   * context window; reasoning shares this ceiling instead of raising it.
-   */
-  max_output_tokens: z.coerce.number().optional(),
-  price: ProviderPriceSchema.optional(),
-  cache: ProviderCacheSchema.optional(),
-  warming: ProviderWarmingSchema.optional(),
-});
+export const ProviderConfigSchema = z
+  .looseObject({
+    name: z.string(),
+    protocol: z.enum(["anthropic", "openai", "openai-compat"]),
+    base_url: z.string(),
+    model: z.string(),
+    api_key: z.string().optional(),
+    thinking: z.enum(THINKING_LEVELS).optional(),
+    sampling_params: SamplingParamsSchema.optional(),
+    sampling_params_by_thinking_level:
+      SamplingParamsByThinkingLevelSchema.optional(),
+    /** Explicit capability metadata, never inferred from model names. */
+    reasoning: z.boolean().optional(),
+    thinking_level_map: ThinkingLevelMapSchema.optional(),
+    /** Only Anthropic uses this mode; existing configurations use budgets. */
+    thinking_mode: z.enum(["budget", "adaptive"]).optional(),
+    context_window: z.coerce.number().optional(),
+    /**
+     * The model's output ceiling (PI's `model.maxTokens`). Clamped to the
+     * context window; reasoning shares this ceiling instead of raising it.
+     */
+    max_output_tokens: z.coerce.number().optional(),
+    cache: ProviderCacheSchema.optional(),
+    warming: ProviderWarmingSchema.optional(),
+  })
+  .refine((provider) => !Object.hasOwn(provider, "price"), {
+    path: ["price"],
+    error: "Remove the unsupported provider price field",
+  });
 
 export type ProviderConfig = z.infer<typeof ProviderConfigSchema>;
 

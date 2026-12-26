@@ -135,18 +135,3 @@ func nextPermissionMode(current permissions.PermissionMode) permissions.Permissi
 	i := slices.Index(PermissionModeCycle, string(current))
 	return permissions.PermissionMode(PermissionModeCycle[(i+1)%len(PermissionModeCycle)])
 }
-
-func permissionModeInfo(mode permissions.PermissionMode) (string, string) {
-	switch mode {
-	case permissions.ModeDefault:
-		return "Default", "Writes and commands require approval."
-	case permissions.ModeAcceptEdits:
-		return "Accept Edits", "File edits auto-approved; commands still require approval."
-	case permissions.ModePlan:
-		return "Plan", "Read-only mode. No writes or commands executed."
-	case permissions.ModeBypass:
-		return "YOLO", "All tools auto-approved. Use with caution."
-	default:
-		return string(mode), ""
-	}
-}

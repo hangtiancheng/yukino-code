@@ -36,8 +36,8 @@ func TestParseSkillFile(t *testing.T) {
 	}
 
 	contextSkill, _, ok := ParseSkillFile("---\nname: x\ncontext: fork\n---\nbody")
-	if !ok || contextSkill.Meta.Mode != "fork" {
-		t.Fatalf("context: fork should resolve to fork mode: %+v ok=%v", contextSkill.Meta, ok)
+	if !ok || contextSkill.Meta.Mode != "inline" {
+		t.Fatalf("only mode should control execution: %+v ok=%v", contextSkill.Meta, ok)
 	}
 
 	for _, content := range []string{

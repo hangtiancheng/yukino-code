@@ -66,13 +66,6 @@ describe("config", () => {
             thinking_level_map: { high: "low" },
             context_window: 32000,
             max_output_tokens: 2048,
-            price: {
-              currency: "USD",
-              source: "global",
-              effective_at: "2026-01-01T00:00:00Z",
-              input: 10,
-              output: 20,
-            },
             cache: {
               mode: "long",
               capabilities: {
@@ -81,7 +74,7 @@ describe("config", () => {
                 long: { ttl_seconds: 3600, min_tokens: 1024 },
               },
             },
-            warming: { mode: "idle", reuse_probability: 1 },
+            warming: { mode: "idle" },
             future_model_metadata: true,
           },
         ],
@@ -108,7 +101,6 @@ describe("config", () => {
 
     function expectReset(provider: ProviderConfig): void {
       for (const field of [
-        "price",
         "cache",
         "warming",
         "reasoning",
@@ -143,7 +135,7 @@ describe("config", () => {
         const { provider, base } = merge(settings);
         expect(resolveAPIKey(provider)).toBe("global-secret");
         expectReset(provider);
-        expect(base.providers[0].price?.input).toBe(10);
+        expect(base.providers[0].cache?.mode).toBe("long");
         expect(base.providers[0].api_key).toBe("global-secret");
       },
     );
@@ -163,7 +155,7 @@ describe("config", () => {
         ],
       },
     ])(
-      "clears keys, ambient fallback and stale prices across endpoints: %j",
+      "clears keys, ambient fallback and stale model settings across endpoints: %j",
       (settings) => {
         vi.stubEnv("OPENAI_API_KEY", "ambient-secret");
         const { provider } = merge(settings);
@@ -207,7 +199,7 @@ describe("config", () => {
       expectReset(other);
     });
 
-    it("keeps explicit model preferences but not stale price/cache capabilities", () => {
+    it("keeps explicit model preferences and clears stale cache capabilities", () => {
       const { provider } = merge({
         providers: [
           {
@@ -225,7 +217,6 @@ describe("config", () => {
         context_window: 64000,
         max_output_tokens: 4096,
       });
-      expect(provider.price).toBeUndefined();
       expect(provider.cache).toBeUndefined();
       expect(provider.warming).toBeUndefined();
     });
@@ -431,6 +422,15 @@ describe("config", () => {
     });
 
     it.each([
+      {
+        price: {
+          currency: "USD",
+          source: "test",
+          effective_at: "2025-01-01T00:00:00Z",
+        },
+      },
+      { warming: { reuse_probability: 1 } },
+      { warming: { net_benefit_threshold: 0 } },
       { reasoning: "false" },
       { thinking_mode: "automatic" },
       { thinking_level_map: { high: "unsupported-native-effort" } },
@@ -580,6 +580,30 @@ describe("config", () => {
       }
     }
 
+    it("loads snake_case shell settings and an explicit sandbox network denial", () => {
+      const settings = {
+        shell_path: "/opt/custom shell/bash",
+        shell_command_prefix: "set -e",
+        sandbox: { enable_network: false },
+      };
+      expect(
+        loadPreferences(
+          "shell_path: /opt/custom shell/bash\nshell_command_prefix: set -e\nsandbox: { enable_network: false }",
+        ),
+      ).toMatchObject(settings);
+    });
+
+    it.each([
+      "shellPath: bash",
+      "shellCommandPrefix: echo",
+      'shell_path: ""',
+      "shell_command_prefix: true",
+      "sandbox: { network_enabled: false }",
+      'sandbox: { enable_network: "false" }',
+    ])("rejects invalid shell or sandbox settings %s", (settings) => {
+      expect(() => loadPreferences(settings)).toThrow(/Invalid configuration/);
+    });
+
     it("defaults to auto with an absent or minimal config", () => {
       expect(
         loadConfig(undefined, { allowEmptyProviders: true }),
@@ -598,7 +622,7 @@ describe("config", () => {
       try {
         writeFileSync(path, data);
         expect(() => loadConfig(path, { allowEmptyProviders: true })).toThrow(
-          /mcp_loading is no longer supported/,
+          /Invalid configuration/,
         );
         expect(readFileSync(path, "utf8")).toBe(data);
         expect(
@@ -614,15 +638,6 @@ describe("config", () => {
         loadPreferences(`code_mode: { mode: ${enabled} }`).code_mode.mode,
       ).toBe(enabled);
     });
-
-    it.each(["auto", "eager", "native", "dispatch", "direct", "null"])(
-      "explicitly rejects removed mcp_loading: %s",
-      (loading) => {
-        expect(() => loadPreferences(`mcp_loading: ${loading}`)).toThrow(
-          /mcp_loading is no longer supported/,
-        );
-      },
-    );
 
     it.each(["auto", "dark", "light"] as const)("parses theme: %s", (theme) => {
       expect(loadPreferences(`theme: ${theme}`).theme).toBe(theme);

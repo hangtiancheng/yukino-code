@@ -20,8 +20,3 @@ func IsWorkflowAborted(err error) bool {
 	var aborted *WorkflowAbortedError
 	return errors.As(err, &aborted)
 }
-
-func IsWorkflowError(err error) bool {
-	var workflowErr *WorkflowError
-	return errors.As(err, &workflowErr)
-}

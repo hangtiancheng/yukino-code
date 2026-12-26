@@ -126,6 +126,7 @@ func (s *Session) applyReload(resolved *project.ResolvedProject, global, next *c
 		code_mode.Configure(s.registry, prefs.CodeMode)
 	}
 	s.preferences = prefs
+	bootstrap.ConfigureBashShell(s.registry, next)
 	bootstrap.ConfigureBashSandbox(s.registry, s.cwd, next.Sandbox, s.checker)
 	s.registry.RevalidateRestoredTools(s.lastState, s.toolSources())
 	s.resetAgent()

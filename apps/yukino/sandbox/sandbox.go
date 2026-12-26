@@ -1,6 +1,9 @@
 package sandbox
 
-import "context"
+import (
+	"context"
+	"github.com/hangtiancheng/yukino-code/apps/yukino/utils"
+)
 
 type Sandbox interface {
 	Implementation() string
@@ -17,9 +20,17 @@ type PreparedCommand struct {
 }
 
 type Config struct {
+	ShellPath      string
 	AllowWrite     []string
 	DenyWrite      []string
 	NetworkEnabled bool
+}
+
+func (c Config) shell() string {
+	if c.ShellPath != "" {
+		return c.ShellPath
+	}
+	return utils.DefaultShell()
 }
 
 func New() Sandbox { return newPlatformSandbox() }

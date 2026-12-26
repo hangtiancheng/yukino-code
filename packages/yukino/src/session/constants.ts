@@ -121,7 +121,6 @@ export const SESSION_LIST_CACHE_ENTRIES = 512;
 export const SESSION_TRANSPORT_CHUNK_BYTES = 64 * 1024;
 export const SESSION_TRANSPORT_TEXT_CHARS = 8 * 1024;
 export const MAX_SESSION_RECORD_BYTES = 12 * 1024 * 1024;
-export const MAX_SESSION_STREAM_BYTES = MAX_SESSION_BYTES;
 export const MAX_SESSION_STRING_BYTES = 1024 * 1024;
 export const UNSAFE_SESSION_TRANSFER_FILE =
   "Session transfer requires an absolute canonical path, real directories and a regular, unlinked file.";

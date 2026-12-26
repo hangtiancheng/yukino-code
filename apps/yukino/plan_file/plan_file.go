@@ -103,7 +103,3 @@ func SavePlan(owner Owner, content string) error {
 	}
 	return storage.WritePrivateFileSync(path, []byte(content), os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
 }
-
-func GetCurrentPlanPath(owner Owner) string {
-	return owner.CurrentPlanPath()
-}

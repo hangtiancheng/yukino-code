@@ -103,16 +103,6 @@ func CreateYukinoBackend(options WorkflowBackendOptions) AgentAdapter {
 	return &yukinoBackend{options: options}
 }
 
-func (b *yukinoBackend) ID() string { return "yukino" }
-
-func (b *yukinoBackend) Capabilities() AgentAdapterCapabilities {
-	return AgentAdapterCapabilities{StructuredOutput: true, Tools: true}
-}
-
-func (b *yukinoBackend) Initialize() error { return nil }
-
-func (b *yukinoBackend) Dispose() error { return nil }
-
 func (b *yukinoBackend) Run(params *AgentRunParams, ctx *AgentAdapterContext) (result AgentRunResult, retErr error) {
 	host, ok := UnwrapHostHandle(ctx.Host).(*YukinoWorkflowHost)
 	if !ok {

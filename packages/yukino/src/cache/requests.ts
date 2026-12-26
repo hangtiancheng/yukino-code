@@ -1,4 +1,3 @@
-import { snapshotPrice, type PriceSnapshot } from "@/cache/pricing.js";
 import {
   snapshotWarmingRequest,
   type WarmingRequest,
@@ -27,7 +26,6 @@ export interface MainRequestSnapshot extends WarmingRequest {
   completedAt?: number;
   usage?: UsageInfo;
   usageComplete: boolean;
-  price: PriceSnapshot | null;
   thinking?: ThinkingLevel;
 }
 
@@ -193,7 +191,6 @@ export class SessionRequestTracker {
           ...replay,
           context,
           startedAt,
-          price: snapshotPrice(provider, startedAt),
           thinking: client.getThinkingLevel?.(),
           usageComplete: false,
         };

@@ -101,20 +101,6 @@ func halve(src image.Image) image.Image {
 	return dst
 }
 
-func validateVideoInputURL(in string) error {
-	if in == "" {
-		return errors.New("empty input image")
-	}
-	low := strings.ToLower(in)
-	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
-		return nil
-	}
-	if strings.HasPrefix(low, "data:") {
-		return fmt.Errorf("video input_images must be public http(s) URLs; data URIs are not accepted by the upstream API")
-	}
-	return fmt.Errorf("video input_images must be public http(s) URLs (got %q); upload the image to a reachable URL first", in)
-}
-
 func decodeDataURI(s string) ([]byte, error) {
 	comma := strings.IndexByte(s, ',')
 	if comma < 0 {

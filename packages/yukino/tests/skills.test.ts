@@ -912,28 +912,13 @@ describe("LoadSkillTool fork mode", () => {
 });
 
 describe("skill frontmatter mode resolution", () => {
-  it("treats context: fork as mode: fork", () => {
+  it("uses inline mode by default even with unrelated metadata", () => {
     const dir = mkdtempSync(join(tmpdir(), "yukino-skill-"));
     const skillDir = join(dir, ".agents", "skills", "audit-deps");
     mkdirSync(skillDir, { recursive: true });
     writeFileSync(
       join(skillDir, "SKILL.md"),
-      "---\nname: audit-deps\ndescription: Audit dependencies\ncontext: fork\n---\n\nbody",
-    );
-
-    const catalog = new SkillCatalog();
-    catalog.load(dir);
-
-    expect(catalog.get("audit-deps")?.meta.mode).toBe("fork");
-  });
-
-  it("keeps an explicit mode over the legacy context field", () => {
-    const dir = mkdtempSync(join(tmpdir(), "yukino-skill-"));
-    const skillDir = join(dir, ".agents", "skills", "audit-deps");
-    mkdirSync(skillDir, { recursive: true });
-    writeFileSync(
-      join(skillDir, "SKILL.md"),
-      "---\nname: audit-deps\ndescription: Audit\nmode: inline\ncontext: fork\n---\n\nbody",
+      "---\nname: audit-deps\ndescription: Audit\ncontext: fork\n---\n\nbody",
     );
 
     const catalog = new SkillCatalog();

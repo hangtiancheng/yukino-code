@@ -254,7 +254,7 @@ func (s *WorkflowService) runTask(runID, source string, args any, workflowName s
 	}
 	var completion ProgressEvent
 	ports := WorkflowPorts{
-		AgentAdapterRegistry: NewAgentAdapterRegistry().Register(CreateYukinoBackend(s.options.WorkflowBackendOptions)).Default("yukino"),
+		AgentAdapter: CreateYukinoBackend(s.options.WorkflowBackendOptions),
 		ProgressEmitter: EmitterFunc(func(event ProgressEvent) {
 			if event.Type == "run_done" {
 				completion = event

@@ -3,7 +3,7 @@ import { icon } from "@/lib/icon";
 import { icons } from "@/lib/icons";
 import { heading } from "@/lib/styles";
 
-export function LogoMark({ className }: { className?: string }) {
+function LogoMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(

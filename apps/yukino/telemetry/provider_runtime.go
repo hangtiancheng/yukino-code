@@ -265,7 +265,6 @@ func initializeSentry() (bool, error) {
 		Dsn:              dsn,
 		Environment:      os.Getenv("SENTRY_ENVIRONMENT"),
 		Release:          release,
-		SendDefaultPII:   false,
 		TracesSampleRate: SentryTracesSampleRate,
 		BeforeSend: func(event *sentry.Event, hint *sentry.EventHint) *sentry.Event {
 			if event.Request != nil {

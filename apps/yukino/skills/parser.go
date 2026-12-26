@@ -34,7 +34,7 @@ func ParseSkillFile(content string) (Skill, map[string]any, bool) {
 		return Skill{}, nil, false
 	}
 	raw["name"] = name
-	meta := SkillMeta{Name: name}
+	meta := SkillMeta{Name: name, Mode: "inline"}
 	if value, present := raw["description"]; present {
 		description, ok := value.(string)
 		if !ok {
@@ -47,6 +47,7 @@ func ParseSkillFile(content string) (Skill, map[string]any, bool) {
 		if !ok || (mode != "inline" && mode != "fork") {
 			return Skill{}, nil, false
 		}
+		meta.Mode = mode
 	}
 	if value, present := raw["model"]; present {
 		model, ok := value.(string)
@@ -67,18 +68,5 @@ func ParseSkillFile(content string) (Skill, map[string]any, bool) {
 			return Skill{}, nil, false
 		}
 	}
-	meta.Mode = resolveMode(raw)
 	return Skill{Meta: meta, Body: strings.TrimSpace(body)}, raw, true
-}
-
-// resolveMode normalizes fork execution: some ecosystems use `context: fork`
-// where this project uses `mode: fork`.
-func resolveMode(raw map[string]any) string {
-	if mode, ok := raw["mode"].(string); ok && (mode == "inline" || mode == "fork") {
-		return mode
-	}
-	if contextValue, ok := raw["context"].(string); ok && contextValue == "fork" {
-		return "fork"
-	}
-	return "inline"
 }

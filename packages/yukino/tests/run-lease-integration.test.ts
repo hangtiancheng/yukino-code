@@ -56,15 +56,6 @@ const provider = ProviderConfigSchema.parse({
   base_url: "https://example.invalid",
   context_window: 200000,
   max_output_tokens: 1000,
-  price: {
-    currency: "USD",
-    input: 10,
-    output: 2,
-    cache_read: 0.1,
-    cache_write: 12,
-    source: "fixture",
-    effective_at: "2025-01-01T00:00:00Z",
-  },
   cache: {
     mode: "short",
     capabilities: {
@@ -568,8 +559,6 @@ describe("owned session execution leases", () => {
             mode: "idle",
             frequency_ms: 10,
             max_idle_ms: 10000,
-            reuse_probability: 1,
-            net_benefit_threshold: 0,
           },
         },
       },

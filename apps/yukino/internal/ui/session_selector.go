@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -213,7 +214,7 @@ func (p *sessionPicker) save() error {
 		return manager.Rename(strings.TrimSpace(p.draft))
 	}
 	if p.current(s) {
-		return fmt.Errorf(activeSessionDeleteError)
+		return errors.New(activeSessionDeleteError)
 	}
 	target := session.StorageTarget{Cwd: s.Cwd, SessionID: s.ID}
 	plan, err := session.PlanMaintenance(target, "delete")

@@ -15,7 +15,6 @@ const envKeys = [
   "PATH",
   "GITHUB_TOKEN",
   "GH_TOKEN",
-  "GITHUB_BASE_URL",
   "GH_HOST",
   "GH_ENTERPRISE_TOKEN",
   "GITHUB_ENTERPRISE_TOKEN",
@@ -147,8 +146,8 @@ describe("github_tool", () => {
     expect((await call({ args: ["api", "user"] })).isError).toBeUndefined();
   });
 
-  it("maps legacy Enterprise base URLs to gh's host and token environment", async () => {
-    process.env["GITHUB_BASE_URL"] = "https://ghe.example.com/api/v3";
+  it("maps the Enterprise host and token to gh's environment", async () => {
+    process.env["GH_HOST"] = "ghe.example.com";
     process.env["GITHUB_TOKEN"] = "test-token";
     writeFakeGh(
       executableDir,

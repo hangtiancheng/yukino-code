@@ -30,13 +30,11 @@ type DetectedIde struct {
 	Pid              *int
 }
 
-// lockfile mirrors the zod LockfileSchema: every field optional, but present
-// fields must have the declared type.
 type lockfile struct {
 	WorkspaceFolders []string `json:"workspaceFolders"`
 	Pid              *int     `json:"pid"`
 	IdeName          *string  `json:"ideName"`
-	Transport        *string  `json:"transport"`
+	Transport        string   `json:"transport"`
 	AuthToken        *string  `json:"authToken"`
 }
 
@@ -108,9 +106,7 @@ func readLockfile(dir, filename string) *DetectedIde {
 		log.Error(map[string]any{"err": err, "filename": filename}, "failed to read IDE lockfile")
 		return nil
 	}
-	if parsed.Transport == nil || *parsed.Transport != LockfileWsTransport {
-		// Only `transport: "ws"` is supported; legacy SSE lockfiles and entries
-		// without a transport field are both rejected.
+	if parsed.Transport != LockfileWsTransport {
 		return nil
 	}
 	ide := &DetectedIde{

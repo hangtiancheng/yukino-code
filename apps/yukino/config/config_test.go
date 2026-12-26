@@ -294,6 +294,24 @@ func TestMemoryEnabled(t *testing.T) {
 	}
 }
 
+func TestShellAndSandboxSettings(t *testing.T) {
+	cfg, err := parseAppConfig(map[string]any{
+		"shell_path": "/opt/custom shell/bash", "shell_command_prefix": "set -e",
+		"sandbox": map[string]any{"enable_network": false},
+	})
+	if err != nil || cfg.ShellPath != "/opt/custom shell/bash" || cfg.ShellCommandPrefix != "set -e" || cfg.Sandbox.SandboxNetworkEnabled() {
+		t.Fatalf("invalid shell or sandbox settings: %v", err)
+	}
+	if !defaultConfig().Sandbox.SandboxNetworkEnabled() {
+		t.Fatal("sandbox networking should default to enabled")
+	}
+	for _, input := range []string{"shellPath: bash", "shellCommandPrefix: echo", `shell_path: ""`, "shell_command_prefix: true", "sandbox: {network_enabled: false}", `sandbox: {enable_network: "false"}`} {
+		if _, err := LoadConfig(writeTempConfig(t, input), LoadOptions{AllowEmptyProviders: true}); err == nil {
+			t.Errorf("accepted %s", input)
+		}
+	}
+}
+
 func TestRuntimePreferences(t *testing.T) {
 	loadPreferences := func(t *testing.T, settings string) *AppConfig {
 		t.Helper()
@@ -310,19 +328,16 @@ func TestRuntimePreferences(t *testing.T) {
 			t.Fatal(cfg.Theme)
 		}
 	})
-	for _, loading := range []string{"auto", "eager", "native", "dispatch", "direct", "null"} {
-		t.Run("rejects removed mcp_loading "+loading, func(t *testing.T) {
-			data := "providers: []\nmcp_loading: " + loading + "\n"
-			path := writeTempConfig(t, data)
-			_, err := LoadConfig(path, LoadOptions{AllowEmptyProviders: true})
-			if err == nil || !strings.Contains(err.Error(), "mcp_loading is no longer supported") {
-				t.Fatal(err)
-			}
-			if got, err := os.ReadFile(path); err != nil || string(got) != data {
-				t.Fatal("configuration changed", err)
-			}
-		})
-	}
+	t.Run("rejects unknown keys without rewriting the file", func(t *testing.T) {
+		data := "providers: []\nunknown_setting: true\n"
+		path := writeTempConfig(t, data)
+		if _, err := LoadConfig(path, LoadOptions{AllowEmptyProviders: true}); err == nil {
+			t.Fatal("accepted unknown setting")
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != data {
+			t.Fatal("configuration changed", err)
+		}
+	})
 	for _, theme := range []string{"auto", "dark", "light"} {
 		t.Run("parses theme "+theme, func(t *testing.T) {
 			if got := loadPreferences(t, "theme: "+theme).Theme; got != theme {

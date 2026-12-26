@@ -17,7 +17,6 @@ var cacheStatusReasons = map[string]bool{
 	"interrupted": true, "run_not_successful": true, "foreground_active": true,
 	"mode_mismatch": true, "unsafe_snapshot": true, "unsupported_replay": true,
 	"below_min_length": true, "max_idle": true, "expired_or_unknown_cache": true,
-	"unknown_price_or_currency": true, "below_threshold": true,
 	"deduplicated": true, "cancelling_previous": true, "unconfirmed_cache": true,
 	"cancelled": true, "model_change": true,
 }

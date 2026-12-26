@@ -177,7 +177,6 @@ export class RuntimeCacheController {
         inputTokens: knownCache + usage.inputTokens,
         cachedAt: knownCache > 0 ? request.completedAt : Number.NaN,
         lastActivityAt: request.startedAt,
-        price: request.price,
         parentRunId: request.context.runId,
       },
       trigger,

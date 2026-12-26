@@ -18,7 +18,7 @@ import { setImmediate } from "node:timers/promises";
 
 import {
   INVALID_SESSION_RECORD,
-  MAX_SESSION_STREAM_BYTES,
+  MAX_SESSION_BYTES,
   SESSION_TRANSPORT_CHUNK_BYTES,
   SESSION_TRANSFER_TEMP_PREFIX,
   UNSAFE_SESSION_TRANSFER_FILE,
@@ -145,7 +145,7 @@ export async function* sessionImportFileBytes(
     if (!before.isFile() || before.nlink !== 1 || !sameInode(before, named)) {
       throw new Error(UNSAFE_SESSION_TRANSFER_FILE);
     }
-    if (before.size > MAX_SESSION_STREAM_BYTES) {
+    if (before.size > MAX_SESSION_BYTES) {
       throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
     }
     let total = 0;
@@ -157,7 +157,7 @@ export async function* sessionImportFileBytes(
         break;
       }
       total += count;
-      if (total > MAX_SESSION_STREAM_BYTES) {
+      if (total > MAX_SESSION_BYTES) {
         throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
       }
       yield buffer.subarray(0, count);
@@ -211,7 +211,7 @@ export async function writeSessionExportFile(
       total += chunk.byteLength;
       if (
         chunk.byteLength > SESSION_TRANSPORT_CHUNK_BYTES ||
-        total > MAX_SESSION_STREAM_BYTES
+        total > MAX_SESSION_BYTES
       ) {
         throw new Error(`${INVALID_SESSION_RECORD}: byte limit exceeded.`);
       }

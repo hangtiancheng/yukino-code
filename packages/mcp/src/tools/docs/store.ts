@@ -82,7 +82,7 @@ export function readMeta(db: Database, key: string): string | null {
   return typeof row?.value === "string" ? row.value : null;
 }
 
-export function writeMeta(db: Database, key: string, value: string): void {
+function writeMeta(db: Database, key: string, value: string): void {
   db.prepare(
     "INSERT INTO meta(key, value) VALUES(?, ?) " +
       "ON CONFLICT(key) DO UPDATE SET value = excluded.value",

@@ -15,7 +15,6 @@ export const EXPORTER_PROMETHEUS = "prometheus";
 export const OTLP_PROTOCOL_GRPC = "grpc";
 export const OTLP_PROTOCOL_HTTP_JSON = "http/json";
 export const OTLP_PROTOCOL_HTTP_PROTOBUF = "http/protobuf";
-export const DEFAULT_OTLP_PROTOCOL = OTLP_PROTOCOL_HTTP_PROTOBUF;
 
 export const OBSERVATION_KIND_AGENT = "agent";
 export const OBSERVATION_KIND_GENERATION = "generation";

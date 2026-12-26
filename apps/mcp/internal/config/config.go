@@ -35,7 +35,6 @@ type GitHubConfig struct {
 	NativeToken     string
 	EnterpriseToken string
 	Token           string
-	BaseURL         string
 	Hostname        string
 }
 
@@ -168,7 +167,6 @@ func FromEnv(env map[string]string) AppConfig {
 			NativeToken:     get("GH_TOKEN"),
 			EnterpriseToken: get("GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"),
 			Token:           strings.TrimSpace(get("GITHUB_TOKEN", "GH_TOKEN")),
-			BaseURL:         endpoint("GITHUB_BASE_URL"),
 			Hostname:        get("GH_HOST"),
 		},
 		Redis:    RedisConfig{URL: cmp.Or(get("REDIS_URL"), "redis://localhost:6379")},

@@ -925,7 +925,7 @@ describe("delegated tool boundaries", () => {
     mkdirSync(source, { recursive: true });
     writeFileSync(
       join(source, "SKILL.md"),
-      "---\nname: demo\ndescription: demo\ncontext: fork\n---\nDelegated instructions.",
+      "---\nname: demo\ndescription: demo\nmode: fork\n---\nDelegated instructions.",
     );
     const catalog = new SkillCatalog();
     catalog.load(directory);

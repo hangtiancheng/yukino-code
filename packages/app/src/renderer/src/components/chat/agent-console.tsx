@@ -3,7 +3,7 @@ import { Input } from "@renderer/components/ui/input";
 import { ChoiceSelect } from "@renderer/components/ui/select";
 import { Switch } from "@renderer/components/ui/switch";
 import { Textarea } from "@renderer/components/ui/textarea";
-import type { AgentControl, AgentState } from "@shared/agent-types";
+import type { AgentControl } from "@shared/agent-types";
 import { statusLabel } from "@shared/i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MCPExposure, MCPServerConfig } from "@yukino.js/yukino";
@@ -899,5 +899,3 @@ function Metric({
     </div>
   );
 }
-
-export type { AgentState };

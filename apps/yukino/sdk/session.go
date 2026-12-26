@@ -279,6 +279,7 @@ func NewSession(opts Options) (*Session, error) {
 		mode = string(opts.Config.PermissionMode)
 	}
 	s.checker = permissions.NewChecker(permissions.NewPathSandbox(opts.Cwd, true), permissions.NewRuleEngine(opts.Cwd), permissions.PermissionMode(mode))
+	bootstrap.ConfigureBashShell(s.registry, opts.Config)
 	bootstrap.ConfigureBashSandbox(s.registry, opts.Cwd, opts.Config.Sandbox, s.checker)
 	s.teamMgr.SetPermissionChecker(s.checker)
 	tools.AttachBackgroundTaskManager(s.registry, s.taskMgr)

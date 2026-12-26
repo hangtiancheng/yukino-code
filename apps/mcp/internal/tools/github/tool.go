@@ -5,7 +5,6 @@ package github
 import (
 	"context"
 	"encoding/base64"
-	"net/url"
 	"os"
 	"strings"
 
@@ -103,17 +102,8 @@ func ghEnvironment() []string {
 	env["GH_PROMPT_DISABLED"] = "1"
 	env["GH_PAGER"] = "cat"
 	hostname := cfg.Hostname
-	if hostname == "" && cfg.BaseURL != "" {
-		if parsed, err := url.Parse(cfg.BaseURL); err == nil {
-			hostname = parsed.Host
-		}
-	}
 	if hostname != "" {
-		if hostname == "api.github.com" {
-			env["GH_HOST"] = "github.com"
-		} else {
-			env["GH_HOST"] = hostname
-		}
+		env["GH_HOST"] = hostname
 	}
 	if cfg.NativeToken != "" {
 		env["GH_TOKEN"] = cfg.NativeToken
@@ -122,7 +112,7 @@ func ghEnvironment() []string {
 		env["GH_ENTERPRISE_TOKEN"] = cfg.EnterpriseToken
 	}
 	if cfg.Token != "" {
-		enterprise := hostname != "" && hostname != "github.com" && hostname != "api.github.com" && !strings.HasSuffix(hostname, ".ghe.com")
+		enterprise := hostname != "" && hostname != "github.com" && !strings.HasSuffix(hostname, ".ghe.com")
 		if enterprise {
 			if env["GH_ENTERPRISE_TOKEN"] == "" && env["GITHUB_ENTERPRISE_TOKEN"] == "" {
 				env["GH_ENTERPRISE_TOKEN"] = cfg.Token

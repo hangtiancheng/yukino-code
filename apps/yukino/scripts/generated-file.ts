@@ -6,6 +6,7 @@ const vm = "apps/yukino/internal/js_vm";
 const computer = "apps/yukino/tools/computer_use_assets";
 export const outputs = {
   version: "apps/yukino/LATEST",
+  mcpProtocol: "apps/yukino/mcp_protocol.gen.go",
   prelude: `${vm}/prelude.js`,
   workflow: `${vm}/workflow.js`,
   wasm: `${vm}/quickjs.wasm`,

@@ -103,9 +103,9 @@ type HookConfig struct {
 }
 
 type SandboxYamlConfig struct {
-	Enabled        *bool
-	AutoAllow      *bool
-	NetworkEnabled *bool
+	Enabled       *bool
+	AutoAllow     *bool
+	EnableNetwork *bool
 }
 
 // SandboxEnabled mirrors config?.enabled ?? false.
@@ -118,9 +118,9 @@ func (c *SandboxYamlConfig) SandboxAutoAllow() bool {
 	return c != nil && c.AutoAllow != nil && *c.AutoAllow
 }
 
-// SandboxNetworkEnabled mirrors config?.network_enabled ?? true.
+// SandboxNetworkEnabled mirrors config?.enable_network ?? true.
 func (c *SandboxYamlConfig) SandboxNetworkEnabled() bool {
-	return c == nil || c.NetworkEnabled == nil || *c.NetworkEnabled
+	return c == nil || c.EnableNetwork == nil || *c.EnableNetwork
 }
 
 type CodeModeConfig struct {
@@ -141,6 +141,8 @@ type AppConfig struct {
 	MCPServers            []MCPServerConfig
 	Hooks                 []HookConfig
 	Sandbox               *SandboxYamlConfig
+	ShellPath             string
+	ShellCommandPrefix    string
 	EnableCoordinatorMode bool
 	// Whether auto memory is enabled: gates index injection, recall, and
 	// background extraction, plus consolidation. Defaults to enabled;
@@ -243,8 +245,16 @@ func parseAppConfig(raw map[string]any) (*AppConfig, error) {
 	cfg.RuntimePreferences = prefs
 	for key, value := range raw {
 		switch key {
-		case "enable_code_mode":
-			return nil, fmt.Errorf("use code_mode.mode instead of enable_code_mode")
+		case "shell_path":
+			cfg.ShellPath, err = asString(value)
+			if err != nil || cfg.ShellPath == "" {
+				return nil, fmt.Errorf("shell_path: expected a nonempty string")
+			}
+		case "shell_command_prefix":
+			cfg.ShellCommandPrefix, err = asString(value)
+			if err != nil {
+				return nil, fmt.Errorf("shell_command_prefix: %w", err)
+			}
 		case "default_provider":
 			n, err := asNumber(value)
 			if err != nil {
@@ -279,8 +289,6 @@ func parseAppConfig(raw map[string]any) (*AppConfig, error) {
 				return nil, fmt.Errorf("skills: %w", err)
 			}
 			cfg.Skills = *settings
-		case "mcp_loading":
-			return nil, fmt.Errorf("mcp_loading is no longer supported; configure MCP server exposure: direct, deferred, code-mode, or hidden")
 		case "mcp_servers":
 			list, ok := value.([]any)
 			if !ok {
@@ -341,6 +349,12 @@ func parseAppConfig(raw map[string]any) (*AppConfig, error) {
 				return nil, err
 			}
 			cfg.Env = env
+		case "theme", "display", "code_mode", "auto_retry", "auto_compaction", "steering_mode", "follow_up_mode":
+			// Parsed together by preferencesFromConfig.
+		case "provider", "model", "endpoint", "thinking", "limits", "prompts", "workflow", "extensions":
+			// Project selection and resource settings.
+		default:
+			return nil, fmt.Errorf("unknown configuration field %q", key)
 		}
 	}
 	return cfg, nil
@@ -616,18 +630,17 @@ func parseMCPOAuthJSON(raw json.RawMessage) (MCPOAuthConfig, error) {
 
 func parseSandboxConfig(raw map[string]any) (SandboxYamlConfig, error) {
 	var sandbox SandboxYamlConfig
-	for field, target := range map[string]**bool{"enabled": &sandbox.Enabled, "auto_allow": &sandbox.AutoAllow, "network_enabled": &sandbox.NetworkEnabled} {
-		v, ok, err := optionalValue(raw, field)
+	fields := map[string]**bool{"enabled": &sandbox.Enabled, "auto_allow": &sandbox.AutoAllow, "enable_network": &sandbox.EnableNetwork}
+	for field, value := range raw {
+		target, ok := fields[field]
+		if !ok {
+			return sandbox, fmt.Errorf("unknown field %q", field)
+		}
+		b, err := asBool(value)
 		if err != nil {
-			return sandbox, err
+			return sandbox, fmt.Errorf("%s: %w", field, err)
 		}
-		if ok {
-			b, err := asBool(v)
-			if err != nil {
-				return sandbox, fmt.Errorf("%s: %w", field, err)
-			}
-			*target = &b
-		}
+		*target = &b
 	}
 	return sandbox, nil
 }
@@ -1051,15 +1064,6 @@ func LoadConfig(path string, options LoadOptions) (*AppConfig, error) {
 		return nil, err
 	}
 	return load(candidate)
-}
-
-func contains(list []string, value string) bool {
-	for _, item := range list {
-		if item == value {
-			return true
-		}
-	}
-	return false
 }
 
 func requireString(raw map[string]any, key string) (string, error) {

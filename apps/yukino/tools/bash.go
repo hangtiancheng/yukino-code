@@ -3,7 +3,9 @@ package tools
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/hangtiancheng/yukino-code/apps/yukino/sandbox"
@@ -65,19 +67,31 @@ func (s *shellState) backgroundForeground() int {
 }
 
 type BashTool struct {
-	WorkDir         string
-	Sandbox         sandbox.Sandbox
-	SandboxRequired bool
-	SandboxConfig   sandbox.Config
-	TaskManager     BackgroundTaskManager
-	state           shellState
+	ShellPath          string
+	ShellCommandPrefix string
+	WorkDir            string
+	Sandbox            sandbox.Sandbox
+	SandboxRequired    bool
+	SandboxConfig      sandbox.Config
+	TaskManager        BackgroundTaskManager
+	state              shellState
 }
 
 func (t *BashTool) Name() string           { return "Bash" }
 func (t *BashTool) Description() string    { return BashDescription }
 func (t *BashTool) Category() ToolCategory { return CategoryCommand }
+func (t *BashTool) PermissionArguments(args map[string]any) map[string]any {
+	command, _ := args["command"].(string)
+	if command == "" || strings.TrimSpace(t.ShellCommandPrefix) == "" {
+		return args
+	}
+	input := maps.Clone(args)
+	input["command"] = t.ShellCommandPrefix + "\n" + command
+	return input
+}
+
 func (t *BashTool) IsConcurrencySafe(args map[string]any) bool {
-	command, ok := args["command"].(string)
+	command, ok := t.PermissionArguments(args)["command"].(string)
 	return ok && IsSafeCommand(command)
 }
 func (t *BashTool) HasForegroundTasks() bool       { return t.state.hasForeground() }
@@ -98,8 +112,14 @@ func shellSchema(name, description, commandDescription, backgroundDescription st
 	return map[string]any{"name": name, "description": description, "input_schema": map[string]any{"type": "object", "additionalProperties": false, "properties": properties, "required": []string{"command"}}}
 }
 func (t *BashTool) Execute(ctx context.Context, args map[string]any) ToolResult {
-	return executeShell(ctx, t.Name(), "$ ", args, t.TaskManager, &t.state, t.WorkDir, func(command, cwd, outputDirectory string) (sandbox.PreparedCommand, error) {
-		prepared := sandbox.PreparedCommand{Executable: utils.DefaultShell(), Args: []string{"-c", command}}
+	return executeShell(ctx, t.Name(), "$ ", t.PermissionArguments(args), t.TaskManager, &t.state, t.WorkDir, func(command, cwd, outputDirectory string) (sandbox.PreparedCommand, error) {
+		shell := t.ShellPath
+		if shell == "" {
+			shell = utils.DefaultShell()
+		} else if strings.ContainsAny(shell, `/\`) || shell == "~" {
+			shell = utils.ResolveToolPath(cwd, shell)
+		}
+		prepared := sandbox.PreparedCommand{Executable: shell, Args: []string{"-c", command}}
 		if !t.SandboxRequired && t.Sandbox == nil {
 			return prepared, nil
 		}
@@ -110,6 +130,7 @@ func (t *BashTool) Execute(ctx context.Context, args map[string]any) ToolResult 
 			return prepared, fmt.Errorf("%s sandbox is unavailable; command was not executed", t.Sandbox.Implementation())
 		}
 		cfg := t.SandboxConfig
+		cfg.ShellPath = shell
 		runtime, _ := RuntimeContext(ctx)
 		if runtime.Worktrees != nil {
 			cfg.AllowWrite = runtime.Worktrees.SandboxWriteRoots(cfg.AllowWrite)

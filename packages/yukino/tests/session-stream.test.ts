@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_ARTIFACT_BYTES,
   MAX_SESSION_RECORD_BYTES,
-  MAX_SESSION_STREAM_BYTES,
+  MAX_SESSION_BYTES,
   MAX_SESSION_STRING_BYTES,
   SESSION_TRANSPORT_CHUNK_BYTES,
 } from "@/session/constants.js";
@@ -390,7 +390,7 @@ describe("bounded session stream and file transport", () => {
       const content = "x".repeat(4 * 1024 * 1024);
       for (
         let revision = 1;
-        revision <= MAX_SESSION_STREAM_BYTES / (4 * 1024 * 1024) + 1;
+        revision <= MAX_SESSION_BYTES / (4 * 1024 * 1024) + 1;
         revision++
       ) {
         const record: SessionRecord = {
@@ -411,7 +411,7 @@ describe("bounded session stream and file transport", () => {
     expect(files(destination)).toEqual([]);
     const oversized = join(project(), "oversized.jsonl");
     writeFileSync(oversized, "");
-    truncateSync(oversized, MAX_SESSION_STREAM_BYTES + 1);
+    truncateSync(oversized, MAX_SESSION_BYTES + 1);
     await expect(
       SessionManager.importFile(destination, oversized),
     ).rejects.toThrow("byte limit");

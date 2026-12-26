@@ -43,6 +43,28 @@ func newAskAgent(t *testing.T, client llm.Client, tool *writeMockTool) (*Agent, 
 	return ag, filepath.Join(dir, "a.txt")
 }
 
+func TestBashPermissionIncludesPrefix(t *testing.T) {
+	client := &mockClient{}
+	ag, _ := newAskAgent(t, client, &writeMockTool{})
+	ag.Registry.Register(&tools.BashTool{ShellCommandPrefix: "export TEST_PREFIX=ok"})
+	client.responses = [][]llm.StreamEvent{
+		{llm.ToolCallStart{ToolName: "Bash", ToolID: "b1"}, llm.ToolCallComplete{ToolName: "Bash", ToolID: "b1", Arguments: map[string]any{"command": "pwd"}}, llm.StreamEnd{StopReason: "tool_use"}},
+		{llm.StreamEnd{StopReason: "end_turn"}},
+	}
+	conv := conversation.NewManager()
+	conv.AddUserMessage("run pwd")
+	var command any
+	for ev := range ag.Run(t.Context(), conv) {
+		if e, ok := ev.(PermissionRequestEvent); ok {
+			command = e.Args["command"]
+			e.ResponseCh <- PermissionReply{Response: PermDeny}
+		}
+	}
+	if command != "export TEST_PREFIX=ok\npwd" {
+		t.Fatalf("requested permission for %q", command)
+	}
+}
+
 func writeCallResponses(path string, rounds int) [][]llm.StreamEvent {
 	responses := make([][]llm.StreamEvent, 0, rounds+1)
 	for i := 0; i < rounds; i++ {

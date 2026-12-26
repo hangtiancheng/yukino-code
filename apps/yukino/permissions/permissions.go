@@ -902,8 +902,3 @@ func DescribeToolAction(toolName string, args map[string]any) string {
 	}
 	return strings.Join(parts, ", ")
 }
-
-// IsSafeCommand reports whether a command is safe read-only (no approval
-// needed). Delegates to the tools package where the reference semantics are
-// implemented.
-func IsSafeCommand(command string) bool { return tools.IsSafeCommand(command) }

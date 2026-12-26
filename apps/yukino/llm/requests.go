@@ -189,7 +189,6 @@ type MainRequestSnapshot struct {
 	CompletedAt   int64
 	Usage         *UsageInfo
 	UsageComplete bool
-	Price         *Price
 	Thinking      string
 }
 
@@ -396,7 +395,6 @@ func (t *SessionRequestTracker) track(ctx context.Context, conv *conversation.Ma
 			WarmingRequest: replay,
 			Context:        *execution,
 			StartedAt:      startedAt,
-			Price:          SnapshotPrice(t.provider, startedAt),
 			Thinking:       t.thinkingLevel(),
 		}
 	}

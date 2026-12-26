@@ -1,7 +1,7 @@
 import { i18n } from "./i18n";
 import type { ClientMessage, WorkspaceRequest, WorkspaceResult } from "#/types";
 
-export type Operation = WorkspaceRequest extends infer T
+type Operation = WorkspaceRequest extends infer T
   ? T extends WorkspaceRequest
     ? Omit<T, "requestId">
     : never

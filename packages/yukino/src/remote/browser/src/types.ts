@@ -13,29 +13,29 @@ export interface ImageResultPayload {
 export type ConnectionStatus =
   "connecting" | "connected" | "reconnecting" | "unauthorized";
 
-export type ToolStatus = "running" | "ok" | "err";
+type ToolStatus = "running" | "ok" | "err";
 
-export interface UserItem {
+interface UserItem {
   kind: "user";
   id: string;
   content: string;
 }
 
-export interface AssistantItem {
+interface AssistantItem {
   kind: "assistant";
   id: string;
   content: string;
   streaming: boolean;
 }
 
-export interface SystemItem {
+interface SystemItem {
   kind: "system";
   id: string;
   content: string;
   markdown?: boolean;
 }
 
-export interface ErrorItem {
+interface ErrorItem {
   kind: "error";
   id: string;
   content: string;
@@ -80,7 +80,7 @@ export interface AskUserItem {
   selection?: string;
 }
 
-export interface DoneItem {
+interface DoneItem {
   kind: "done";
   id: string;
   elapsed: number;

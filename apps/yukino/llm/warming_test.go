@@ -161,8 +161,7 @@ func warmingTestProvider(mode string) *config.ProviderConfig {
 			Verified: true, Mapping: "anthropic_ephemeral", Replayable: true,
 			Short: &config.CacheWindow{TTLSeconds: 300, MinTokens: &minTokens},
 		}},
-		Warming: &config.ProviderWarming{Mode: mode, ReuseProbability: 1, FrequencyMS: 60_000, MaxIdleMS: 300_000},
-		Price:   testPrice(),
+		Warming: &config.ProviderWarming{Mode: mode, FrequencyMS: 60_000, MaxIdleMS: 300_000},
 	}
 }
 
@@ -177,7 +176,7 @@ func warmingTestCandidate(now int64) WarmingCandidate {
 			Options:      ReplayOptions{CacheMode: "short", CacheScope: &CacheScope{Project: "p", Branch: "b"}},
 		},
 		Project: "p", Branch: "b", InputTokens: 1000,
-		CachedAt: now - 1000, LastActivityAt: now, Price: testPrice(),
+		CachedAt: now - 1000, LastActivityAt: now,
 	}
 }
 
@@ -210,32 +209,10 @@ func waitForWarmRequests(t *testing.T, client *fakeClient, s *CacheWarmingSchedu
 	t.Fatalf("timed out waiting for %d warming requests, got %d", count, len(client.recorded()))
 }
 
-func TestWarmingBenefit(t *testing.T) {
-	usd := func(amount float64) PriceEstimate { return PriceEstimate{Currency: "USD", Amount: &amount} }
-	decision := warmingBenefit(1, usd(0.003), usd(0.000375), usd(0.00039), 0)
-	if !decision.Allowed || decision.Currency != "USD" || decision.NetBenefit == nil || decision.WarmCost == nil {
-		t.Fatalf("expected allowed benefit, got %+v", decision)
-	}
-	decision = warmingBenefit(1, usd(0.003), usd(0.000375), usd(0.00039), 1)
-	if decision.Allowed || decision.Reason != "below_threshold" {
-		t.Fatalf("expected below_threshold, got %+v", decision)
-	}
-	decision = warmingBenefit(0, usd(0.003), usd(0.000375), usd(0.00039), 0)
-	if decision.Allowed || decision.Reason != "below_threshold" {
-		t.Fatalf("zero probability must not warm, got %+v", decision)
-	}
-	decision = warmingBenefit(1, usd(0.003), PriceEstimate{Currency: "EUR", Amount: decision.WarmCost}, usd(0.00039), 0)
-	if decision.Allowed || decision.Reason != "unknown_price_or_currency" {
-		t.Fatalf("mixed currencies must be rejected, got %+v", decision)
-	}
-	decision = warmingBenefit(1, PriceEstimate{Currency: "USD"}, usd(0.000375), usd(0.00039), 0)
-	if decision.Allowed || decision.Reason != "unknown_price_or_currency" {
-		t.Fatalf("unknown amount must be rejected, got %+v", decision)
-	}
-}
+const warmingTestTime int64 = 1_750_000_000_000
 
 func TestWarmingScheduleGuards(t *testing.T) {
-	now := mustParseInstant(t, "2025-06-01T00:00:00Z")
+	now := warmingTestTime
 	cases := []struct {
 		name   string
 		mutate func(*config.ProviderConfig, *WarmingCandidate)
@@ -251,8 +228,6 @@ func TestWarmingScheduleGuards(t *testing.T) {
 		}, nil, "below_min_length"},
 		{"max_idle", func(_ *config.ProviderConfig, c *WarmingCandidate) { c.LastActivityAt = now - 300_000 }, nil, "max_idle"},
 		{"expired_or_unknown_cache", func(_ *config.ProviderConfig, c *WarmingCandidate) { c.CachedAt = 0 }, nil, "expired_or_unknown_cache"},
-		{"unknown_price", func(_ *config.ProviderConfig, c *WarmingCandidate) { c.Price = nil }, nil, "unknown_price_or_currency"},
-		{"below_threshold", func(p *config.ProviderConfig, _ *WarmingCandidate) { p.Warming.NetBenefitThreshold = 1000 }, nil, "below_threshold"},
 		{"host_guard", func(*config.ProviderConfig, *WarmingCandidate) {}, func() string { return "trust_revoked" }, "trust_revoked"},
 		{"unsafe_snapshot", func(_ *config.ProviderConfig, c *WarmingCandidate) {
 			c.Tools = []map[string]any{{"name": make(chan int)}}
@@ -278,7 +253,7 @@ func TestWarmingScheduleGuards(t *testing.T) {
 }
 
 func TestWarmingUnsupportedClient(t *testing.T) {
-	now := mustParseInstant(t, "2025-06-01T00:00:00Z")
+	now := warmingTestTime
 	scheduler := NewCacheWarmingScheduler(CacheWarmingSchedulerOptions{
 		Provider: warmingTestProvider("streaming"), Client: &fakeClient{warming: false}, Clock: &fakeClock{now: now},
 	})
@@ -289,7 +264,7 @@ func TestWarmingUnsupportedClient(t *testing.T) {
 }
 
 func TestWarmingConfirmationAndDedupe(t *testing.T) {
-	now := mustParseInstant(t, "2025-06-01T00:00:00Z")
+	now := warmingTestTime
 	clock := &fakeClock{now: now}
 	client := &fakeClient{warming: true, responses: []fakeResponse{
 		{events: []StreamEvent{StreamEnd{StopReason: "end_turn", Usage: UsageInfo{CacheReadTokens: 1000}}}},
@@ -301,7 +276,7 @@ func TestWarmingConfirmationAndDedupe(t *testing.T) {
 	})
 	candidate := warmingTestCandidate(now)
 	decision := scheduler.Schedule(candidate, "streaming")
-	if !decision.Allowed {
+	if decision != (WarmingDecision{Allowed: true}) {
 		t.Fatalf("expected allowed, got %+v", decision)
 	}
 	if status := scheduler.GetStatus(); status.State != "scheduled" {
@@ -338,7 +313,7 @@ func TestWarmingConfirmationAndDedupe(t *testing.T) {
 }
 
 func TestWarmingUnconfirmedAndFailed(t *testing.T) {
-	now := mustParseInstant(t, "2025-06-01T00:00:00Z")
+	now := warmingTestTime
 	for _, tc := range []struct {
 		name     string
 		response fakeResponse
@@ -364,7 +339,7 @@ func TestWarmingUnconfirmedAndFailed(t *testing.T) {
 }
 
 func TestWarmingPauseResumeDispose(t *testing.T) {
-	now := mustParseInstant(t, "2025-06-01T00:00:00Z")
+	now := warmingTestTime
 	clock := &fakeClock{now: now}
 	client := &fakeClient{warming: true}
 	scheduler := NewCacheWarmingScheduler(CacheWarmingSchedulerOptions{Provider: warmingTestProvider("streaming"), Client: client, Clock: clock})
@@ -394,7 +369,7 @@ func TestWarmingPauseResumeDispose(t *testing.T) {
 }
 
 func TestWarmingForegroundGuards(t *testing.T) {
-	now := mustParseInstant(t, "2025-06-01T00:00:00Z")
+	now := warmingTestTime
 	clock := &fakeClock{now: now}
 	client := &fakeClient{warming: true}
 	scheduler := NewCacheWarmingScheduler(CacheWarmingSchedulerOptions{Provider: warmingTestProvider("streaming"), Client: client, Clock: clock})
@@ -414,7 +389,7 @@ func TestWarmingForegroundGuards(t *testing.T) {
 }
 
 func TestWarmingCancellingPrevious(t *testing.T) {
-	now := mustParseInstant(t, "2025-06-01T00:00:00Z")
+	now := warmingTestTime
 	clock := &fakeClock{now: now}
 	client := &fakeClient{warming: true, responses: []fakeResponse{{block: true}}}
 	scheduler := NewCacheWarmingScheduler(CacheWarmingSchedulerOptions{Provider: warmingTestProvider("streaming"), Client: client, Clock: clock})

@@ -273,7 +273,7 @@ func main() {
 	for {
 		m := ui.New(cfg.Providers, cfg.MCPServers, validHooks, cfg.Sandbox, cfg.DefaultProvider, cfg.PermissionMode, cfg.MemoryEnabled())
 		m.Invocation = invocation
-		m.ConfigureRuntime(cfg.RuntimePreferences, mode.resources)
+		m.ConfigureRuntime(cfg, mode.resources)
 		m.EnableCoordinatorMode = cfg.EnableCoordinatorMode
 		m.StartupResume = mode.Resume
 		p := tea.NewProgram(m, tea.WithInput(terminalInput.Stdin), tea.WithOutput(ui.InstallTerminalOutput(os.Stdout)))

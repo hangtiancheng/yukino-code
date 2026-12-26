@@ -29,7 +29,7 @@ const LockfileSchema = z.object({
   workspaceFolders: z.array(z.string()).optional(),
   pid: z.number().optional(),
   ideName: z.string().optional(),
-  transport: z.enum(["ws", "sse"]).optional(),
+  transport: z.literal(LOCKFILE_WS_TRANSPORT),
   authToken: z.string().optional(),
 });
 
@@ -77,11 +77,6 @@ async function readLockfile(
   try {
     const content = await readFile(join(dir, filename), "utf-8");
     const parsed = LockfileSchema.parse(JSON.parse(content));
-    if (parsed.transport !== LOCKFILE_WS_TRANSPORT) {
-      // Only `transport: "ws"` is supported; legacy SSE lockfiles and entries
-      // without a transport field are both rejected.
-      return null;
-    }
     return {
       ideName: parsed.ideName ?? DEFAULT_IDE_NAME,
       port,

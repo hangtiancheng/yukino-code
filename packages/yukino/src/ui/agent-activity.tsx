@@ -9,8 +9,6 @@ import {
 import type { ToolBlockInfo } from "@/ui/tool-display.js";
 import { useThemeMode } from "@/ui/use-theme-mode.js";
 
-export type { SubagentProgress } from "@/ui/agent-tool-progress.js";
-
 interface Props {
   tools: ToolBlockInfo[];
   subagents: SubagentProgress[];

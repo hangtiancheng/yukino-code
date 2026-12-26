@@ -111,11 +111,7 @@ export function digest(value: string | Buffer): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-export function projectResourcePath(
-  cwd: string,
-  base: string,
-  path: string,
-): string {
+function projectResourcePath(cwd: string, base: string, path: string): string {
   const absolute = resolve(base, path);
   const rel = relativePathWithin(cwd, absolute);
   if (rel === undefined || resolve(cwd, rel) !== absolute) {
@@ -344,6 +340,8 @@ export async function discoverProject(
     hooks: config.hooks ?? [],
     extensions: config.extensions ?? [],
     env: config.env ?? {},
+    shell_path: config.shell_path,
+    shell_command_prefix: config.shell_command_prefix,
     files: manifest.filter(
       (entry) =>
         entry.kind === "extension" ||

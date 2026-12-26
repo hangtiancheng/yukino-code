@@ -53,19 +53,6 @@ type AutoCompactTrackingState struct {
 	ConsecutiveFailures int
 }
 
-// UsageAnchor is the real-token anchor captured after each stream ends:
-// the last API-reported context size plus the message count at that moment;
-// only messages beyond the anchor are character-estimated.
-type UsageAnchor struct {
-	BaselineTokens int
-	AnchorCount    int
-	HasUsage       bool
-}
-
-func BaselineFromUsage(u llm.UsageInfo) int {
-	return u.InputTokens + u.CacheReadTokens + u.CacheCreationTokens + u.OutputTokens
-}
-
 func contentChars(msg conversation.Message) int {
 	if len(msg.ContentBlocks) == 0 {
 		return utf8.RuneCountInString(msg.Content)
@@ -179,10 +166,6 @@ func EstimateMessages(messages []conversation.Message) int {
 	return int(math.Ceil(float64(totalChars) / CompactCharsPerToken))
 }
 
-func EstimateTokens(conv *conversation.Manager) int {
-	return EstimateMessages(conv.GetMessages())
-}
-
 func estimateOne(msg conversation.Message) int {
 	return EstimateMessages([]conversation.Message{msg})
 }
@@ -260,18 +243,6 @@ func CurrentContextTokens(conv *conversation.Manager) int {
 	}
 	start := min(anchorCount, len(messages))
 	return baseline + EstimateMessages(messages[start:])
-}
-
-// ComputeUsedTokens estimates tokens for an explicit anchor (kept for
-// callers that track the anchor themselves).
-func ComputeUsedTokens(messages []conversation.Message, anchor UsageAnchor) int {
-	if !anchor.HasUsage {
-		return EstimateMessages(messages)
-	}
-	if anchor.AnchorCount < 0 || anchor.AnchorCount > len(messages) {
-		return EstimateMessages(messages)
-	}
-	return anchor.BaselineTokens + EstimateMessages(messages[anchor.AnchorCount:])
 }
 
 // ManageContext runs the auto-compact judgment for one turn.

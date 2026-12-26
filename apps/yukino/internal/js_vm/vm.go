@@ -444,11 +444,6 @@ func (vm *VM) Interrupt() { vm.flag.Store(true) }
 // SetInterruptHandler installs a polled cancellation predicate.
 func (vm *VM) SetInterruptHandler(fn func() bool) { vm.handler = fn }
 
-func (vm *VM) jsonFn() Value {
-	jsonObj := vm.GetProp(vm.global, "JSON")
-	return jsonObj
-}
-
 // JSONStringify serializes a guest value. ok is false for undefined.
 func (vm *VM) JSONStringify(v Value) (string, bool, error) {
 	jsonObj := vm.GetProp(vm.global, "JSON")

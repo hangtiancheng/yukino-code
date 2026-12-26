@@ -4,17 +4,11 @@ import { WARMING_MAX_OUTPUT_TOKENS } from "@/cache/constants.js";
 import { createCacheIdentity } from "@/cache/identity.js";
 import { resolveCachePolicy } from "@/cache/policy.js";
 import {
-  estimateUsage,
-  type PriceSnapshot,
-  type PriceEstimate,
-} from "@/cache/pricing.js";
-import {
   ProviderConfigSchema,
   type ProviderConfig,
 } from "@/config/provider-config.js";
 import { ConversationManager, type Message } from "@/conversation/index.js";
 import { type LLMClient, type LLMStreamOptions } from "@/llm/client.js";
-import type { UsageInfo } from "@/llm/events.js";
 import {
   withExecutionContext,
   type ExecutionContext,
@@ -46,7 +40,6 @@ export interface WarmingCandidate extends WarmingRequest {
   inputTokens: number;
   cachedAt: number;
   lastActivityAt: number;
-  price: PriceSnapshot | null;
   parentRunId?: string;
 }
 
@@ -99,44 +92,12 @@ function snapshotCandidate(candidate: WarmingCandidate): WarmingCandidate {
     candidate.options,
     candidate.systemPrompt,
   );
-  assertBoundedJson(candidate.price);
-  return { ...candidate, ...request, price: structuredClone(candidate.price) };
+  return { ...candidate, ...request };
 }
 
 export interface WarmingDecision {
   allowed: boolean;
   reason?: string;
-  currency?: string;
-  netBenefit?: number;
-  warmCost?: number;
-}
-
-/** Pure policy: unknown money is not free and currencies are never converted. */
-export function warmingBenefit(
-  probability: number,
-  miss: PriceEstimate,
-  hit: PriceEstimate,
-  warm: PriceEstimate,
-  threshold: number,
-): WarmingDecision {
-  if (
-    !miss.currency ||
-    miss.currency !== hit.currency ||
-    miss.currency !== warm.currency ||
-    miss.amount === null ||
-    hit.amount === null ||
-    warm.amount === null
-  ) {
-    return { allowed: false, reason: "unknown_price_or_currency" };
-  }
-  const netBenefit = probability * (miss.amount - hit.amount) - warm.amount;
-  return {
-    allowed: netBenefit > threshold,
-    reason: netBenefit > threshold ? undefined : "below_threshold",
-    currency: miss.currency,
-    netBenefit,
-    warmCost: warm.amount,
-  };
 }
 
 class ReplayConversation extends ConversationManager {
@@ -242,31 +203,7 @@ export class CacheWarmingScheduler {
     ) {
       return { allowed: false, reason: "expired_or_unknown_cache" };
     }
-    const price =
-      candidate.price &&
-      now >= Date.parse(candidate.price.effective_at) &&
-      (!candidate.price.effective_until ||
-        now < Date.parse(candidate.price.effective_until))
-        ? candidate.price
-        : null;
-    const base: Partial<UsageInfo> = {
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheReadInputTokens: 0,
-      cacheCreationInputTokens: 0,
-    };
-    const miss =
-      cache.mapping === "anthropic_ephemeral"
-        ? { ...base, cacheCreationInputTokens: candidate.inputTokens }
-        : { ...base, inputTokens: candidate.inputTokens };
-    const hit = { ...base, cacheReadInputTokens: candidate.inputTokens };
-    return warmingBenefit(
-      config.reuse_probability,
-      estimateUsage(miss, price, cache.ttlSeconds),
-      estimateUsage(hit, price),
-      estimateUsage({ ...hit, outputTokens: WARMING_MAX_OUTPUT_TOKENS }, price),
-      config.net_benefit_threshold,
-    );
+    return { allowed: true };
   }
 
   schedule(
@@ -325,11 +262,11 @@ export class CacheWarmingScheduler {
       if (this.status.state === "scheduled") {
         this.candidate = candidate;
       }
-      return { ...decision, allowed: false, reason: "deduplicated" };
+      return { allowed: false, reason: "deduplicated" };
     }
     if (this.running) {
       this.abortController?.abort();
-      return { ...decision, allowed: false, reason: "cancelling_previous" };
+      return { allowed: false, reason: "cancelling_previous" };
     }
     this.cancelTimer?.();
     this.generation++;

@@ -129,7 +129,7 @@ func TestSaveProvider(t *testing.T) {
 			t.Fatal(err)
 		}
 		path := GlobalConfigPath()
-		if err := os.WriteFile(path, []byte("permission_mode: plan\nsandbox:\n  enabled: true\ncustom_setting: keep\n"), 0o600); err != nil {
+		if err := os.WriteFile(path, []byte("permission_mode: plan\nsandbox:\n  enabled: true\nshell_command_prefix: keep\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		first, err := SaveProvider(loginInput(), nil)
@@ -173,8 +173,8 @@ func TestSaveProvider(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(data), "custom_setting: keep") {
-			t.Fatal("custom_setting must be preserved")
+		if !strings.Contains(string(data), "shell_command_prefix: keep") {
+			t.Fatal("shell_command_prefix must be preserved")
 		}
 		if runtime.GOOS != "windows" {
 			info, err := os.Stat(path)

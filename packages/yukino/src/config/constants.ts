@@ -50,8 +50,6 @@ export const ENV_KEY_MAP = {
 
 export const VALID_PROTOCOLS = new Set(Object.keys(ENV_KEY_MAP));
 
-export const REMOVED_MCP_LOADING_ERROR =
-  "mcp_loading is no longer supported; configure MCP server exposure: direct, deferred, code-mode, or hidden";
 export const THEME_MODES = ["auto", "dark", "light"] as const;
 
 export const GLOBAL_CONFIG_FILENAME = "config.yaml";
@@ -64,8 +62,6 @@ export const INVALID_PROJECT_CONFIG_ERROR = "Invalid project configuration";
 export const INVALID_PROJECT_YAML_ERROR = "Invalid project YAML";
 export const INVALID_MCP_SETTINGS_ERROR = "invalid MCP settings";
 
-export const REMOVED_CODE_MODE_ERROR =
-  "Use code_mode.mode instead of enable_code_mode";
 export const MAX_CODE_MODE_INLINE_BUDGET = 2 * 1024 * 1024;
 export const MAX_DISPLAY_PADDING = 3;
 export const MIN_COMPLETION_ROWS = 3;

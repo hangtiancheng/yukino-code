@@ -107,14 +107,6 @@ func (m *Model) answerAsk(response tools.QuestionResponse) {
 	}
 	m.presentNextAsk()
 }
-func replyAskDeclined(ch chan tools.QuestionResponse) {
-	if ch != nil {
-		select {
-		case ch <- tools.QuestionResponse{Answers: map[string]string{"_declined": "true"}}:
-		default:
-		}
-	}
-}
 func replyAskCanceled(ch chan tools.QuestionResponse) {
 	if ch != nil {
 		select {

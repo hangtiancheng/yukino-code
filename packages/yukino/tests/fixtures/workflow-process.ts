@@ -3,7 +3,6 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { AgentAdapterRegistry } from "@/workflow/agent-adapter.js";
 import { createSqliteJournalStore } from "@/workflow/journal.js";
 import { createHostHandle } from "@/workflow/ports.js";
 import { runWorkflow } from "@/workflow/run-workflow.js";
@@ -53,25 +52,23 @@ const result = await runWorkflow({
         }
       },
     },
-    agentAdapterRegistry: new AgentAdapterRegistry()
-      .register({
-        id: "test",
-        capabilities: { structuredOutput: true },
-        run(params) {
-          appendFileSync(join(cwd, "effects.jsonl"), params.prompt + "\n");
-          if (phase === "unknown") {
-            pause("unknown");
-          }
-          const raw: unknown = JSON.parse(params.prompt);
-          const input = z.object({ key: z.string() }).parse(raw);
-          return Promise.resolve({
-            kind: "ok",
-            output: input.key,
-            usage: { outputTokens: 2 },
-          });
-        },
-      })
-      .default("test"),
+    agentAdapter: {
+      id: "test",
+      capabilities: { structuredOutput: true },
+      run(params) {
+        appendFileSync(join(cwd, "effects.jsonl"), params.prompt + "\n");
+        if (phase === "unknown") {
+          pause("unknown");
+        }
+        const raw: unknown = JSON.parse(params.prompt);
+        const input = z.object({ key: z.string() }).parse(raw);
+        return Promise.resolve({
+          kind: "ok",
+          output: input.key,
+          usage: { outputTokens: 2 },
+        });
+      },
+    },
     progressEmitter: {
       emit: (event) => {
         events.push(event);

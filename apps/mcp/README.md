@@ -72,6 +72,8 @@ Run `/mcp reload` followed by `/mcp status yukino-go`. Check the connection and 
 
 ## Configuration and transports
 
+The Yukino client reads `shell_path`, `shell_command_prefix` and `sandbox.enable_network` from its YAML configuration. They apply to the client’s Bash tool. Configure the MCP server separately in its JSON file.
+
 The **server** reads `config.json`, a dotenv file or process variables. The **client** reads `~/.yukino/config.yaml` or the project's [`.mcp.json`](../yukino/README.md#project-level-mcp-servers-mcpjson). Keep connection credentials in the user environment or a private server file.
 
 1. Select one file with `--config PATH` or `DOTENV_CONFIG_PATH`, in that order. Without either option, the server uses only process variables and defaults. It never searches the working directory for `config.json` or `.env`. A missing selected file stops startup. Use a trusted absolute path. Document indexing can send inherited credentials to the configured embedding endpoint before the first tool call.

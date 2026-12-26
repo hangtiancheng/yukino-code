@@ -41,10 +41,7 @@ import {
 } from "@/config/preferences.js";
 import type { CodeModeConfig } from "@/config/preferences.js";
 import type { ProviderConfig } from "@/config/provider-config.js";
-import {
-  getSupportedThinkingLevels,
-  resolveDefaultProvider,
-} from "@/config/provider-config.js";
+import { getSupportedThinkingLevels } from "@/config/provider-config.js";
 import {
   persistDefaultProvider,
   persistModel,
@@ -768,17 +765,6 @@ export class RemoteServer {
         data: { message: `Request failed: ${asErrorString(err)}` },
       });
     }
-  }
-
-  /**
-   * The provider the server runs with: the `default_provider` entry, falling
-   * back to the first one when the recorded index is out of range.
-   */
-  private startProvider(): ProviderConfig {
-    return resolveDefaultProvider(
-      this.opts.providers,
-      this.opts.defaultProvider ?? 0,
-    );
   }
 
   /**
@@ -2642,7 +2628,7 @@ export class RemoteServer {
         bashTool.sandboxConfig = {
           allowWrite: [handle.cwd, tmpdir()],
           denyWrite: [],
-          networkEnabled: this.opts.sandboxConfig?.network_enabled ?? true,
+          networkEnabled: this.opts.sandboxConfig?.enable_network ?? true,
         };
       }
       handle.checker.sandboxEnabled = true;

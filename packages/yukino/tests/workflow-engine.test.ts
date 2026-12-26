@@ -16,10 +16,7 @@ import { CodeModeExecution } from "@/code-mode/execution.js";
 import { yukinoPath } from "@/storage/index.js";
 import { workflowJournal } from "@/storage/schema.js";
 import { withPrivateDatabase } from "@/storage/sqlite.js";
-import {
-  AgentAdapterRegistry,
-  type AgentAdapter,
-} from "@/workflow/agent-adapter.js";
+import { type AgentAdapter } from "@/workflow/agent-adapter.js";
 import { WORKFLOW_MAX_JOURNAL_CHARS } from "@/workflow/constants.js";
 import { createSqliteJournalStore } from "@/workflow/journal.js";
 import { createHostHandle, type WorkflowPorts } from "@/workflow/ports.js";
@@ -70,13 +67,11 @@ function fixture(run?: AgentAdapter["run"]) {
   );
   const journalStore = createSqliteJournalStore(join(cwd, "runs"));
   const ports: WorkflowPorts = {
-    agentAdapterRegistry: new AgentAdapterRegistry()
-      .register({
-        id: "test",
-        capabilities: { structuredOutput: true },
-        run: invoke,
-      })
-      .default("test"),
+    agentAdapter: {
+      id: "test",
+      capabilities: { structuredOutput: true },
+      run: invoke,
+    },
     progressEmitter: {
       emit: (event) => {
         events.push(event);

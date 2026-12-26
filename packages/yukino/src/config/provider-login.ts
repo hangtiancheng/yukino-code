@@ -37,7 +37,7 @@ const tokenLimit = (fallback: number, min: number, max: number) =>
       .pipe(z.number().int().min(min).max(max)),
   );
 
-export const ProviderLoginSchema = ProviderConfigSchema.extend({
+export const ProviderLoginSchema = ProviderConfigSchema.safeExtend({
   ...ProviderIdentityInputSchema.shape,
   thinking: z.enum(THINKING_LEVELS).optional(),
   context_window: tokenLimit(DEFAULT_CONTEXT_WINDOW, 1_000, 10_000_000),

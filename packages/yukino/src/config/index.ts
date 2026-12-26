@@ -1,10 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-import {
-  getParseErrorMessage,
-  safeParse,
-} from "@modelcontextprotocol/sdk/server/zod-compat.js";
 import yaml from "js-yaml";
 import { z } from "zod";
 
@@ -13,8 +9,6 @@ import {
   INVALID_MCP_SETTINGS_ERROR,
   INVALID_PROJECT_CONFIG_ERROR,
   INVALID_PROJECT_YAML_ERROR,
-  REMOVED_MCP_LOADING_ERROR,
-  REMOVED_CODE_MODE_ERROR,
   NO_PROVIDERS_ERROR,
   THINKING_LEVELS,
   VALID_PROTOCOLS,
@@ -104,10 +98,10 @@ export const HookConfigSchema = z.object({
 
 export type HookConfig = z.infer<typeof HookConfigSchema>;
 
-const SandboxYamlConfigSchema = z.object({
+const SandboxYamlConfigSchema = z.strictObject({
   enabled: z.boolean().optional(),
   auto_allow: z.boolean().optional(),
-  network_enabled: z.boolean().optional(), // TODO: rename to enable_network
+  enable_network: z.boolean().optional(),
 });
 
 export type SandboxYamlConfig = z.infer<typeof SandboxYamlConfigSchema>;
@@ -165,59 +159,46 @@ const LimitsSchema = z.strictObject({
   max_output_tokens: z.number().int().positive().optional(),
 });
 
-export const AppConfigSchema = z
-  .looseObject({
-    default_provider: z.number().default(0),
-    providers: z.array(ProviderConfigSchema).default([]),
-    permission_mode: z
-      .enum(["default", "acceptEdits", "plan", "bypassPermissions"])
-      .optional(),
-    ...RuntimePreferencesSchema.shape,
-    mcp_servers: z.array(MCPServerConfigSchema).default([]),
-    hooks: z.array(HookConfigSchema).default([]),
-    sandbox: SandboxYamlConfigSchema.optional(),
-    enable_coordinator_mode: z.boolean().optional(),
-    shellPath: z.string().min(1).optional(),
-    shellCommandPrefix: z.string().optional(),
-    /**
-     * Whether auto memory is enabled: gates index injection, recall, background
-     * extraction, and consolidation in interactive and remote agent hosts.
-     * Defaults to enabled; `enable_memory: false` turns the whole automatic
-     * memory pipeline off. Left optional so "not set" and "explicitly false"
-     * stay distinguishable.
-     */
-    enable_memory: z.boolean().optional(),
-    /**
-     * Environment defaults for telemetry and Yukino integrations, applied only
-     * to unset variables. Product settings use their typed config fields.
-     */
-    env: EnvBlockSchema.optional(),
-    provider: z.string().optional(),
-    model: z.string().optional(),
-    endpoint: z.string().optional(),
-    thinking: z.enum(THINKING_LEVELS).optional(),
-    limits: LimitsSchema.optional(),
-    prompts: ResourceSettingsSchema.optional(),
-    skills: ResourceSettingsSchema.optional(),
-    workflow: ResourceSettingsSchema.optional(),
-    extensions: z.array(ExtensionConfigSchema).optional(),
-  })
-  .superRefine((config, ctx) => {
-    if (Object.hasOwn(config, "mcp_loading")) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["mcp_loading"],
-        message: REMOVED_MCP_LOADING_ERROR,
-      });
-    }
-    if (Object.hasOwn(config, "enable_code_mode")) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["enable_code_mode"],
-        message: REMOVED_CODE_MODE_ERROR,
-      });
-    }
-  });
+const shellSettings = {
+  shell_path: z.string().min(1).optional(),
+  shell_command_prefix: z.string().optional(),
+};
+
+export const AppConfigSchema = z.strictObject({
+  default_provider: z.number().default(0),
+  providers: z.array(ProviderConfigSchema).default([]),
+  permission_mode: z
+    .enum(["default", "acceptEdits", "plan", "bypassPermissions"])
+    .optional(),
+  ...RuntimePreferencesSchema.shape,
+  mcp_servers: z.array(MCPServerConfigSchema).default([]),
+  hooks: z.array(HookConfigSchema).default([]),
+  sandbox: SandboxYamlConfigSchema.optional(),
+  enable_coordinator_mode: z.boolean().optional(),
+  ...shellSettings,
+  /**
+   * Whether auto memory is enabled: gates index injection, recall, background
+   * extraction, and consolidation in interactive and remote agent hosts.
+   * Defaults to enabled; `enable_memory: false` turns the whole automatic
+   * memory pipeline off. Left optional so "not set" and "explicitly false"
+   * stay distinguishable.
+   */
+  enable_memory: z.boolean().optional(),
+  /**
+   * Environment defaults for telemetry and Yukino integrations, applied only
+   * to unset variables. Product settings use their typed config fields.
+   */
+  env: EnvBlockSchema.optional(),
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  endpoint: z.string().optional(),
+  thinking: z.enum(THINKING_LEVELS).optional(),
+  limits: LimitsSchema.optional(),
+  prompts: ResourceSettingsSchema.optional(),
+  skills: ResourceSettingsSchema.optional(),
+  workflow: ResourceSettingsSchema.optional(),
+  extensions: z.array(ExtensionConfigSchema).optional(),
+});
 
 const ProjectProviderSchema = z.strictObject({
   name: z.string().min(1),
@@ -253,8 +234,7 @@ export const ProjectConfigSchema = z.strictObject({
   limits: LimitsSchema.optional(),
   ...PreferencesPatchSchema.shape,
   enable_coordinator_mode: z.boolean().optional(),
-  shellPath: z.string().min(1).optional(),
-  shellCommandPrefix: z.string().optional(),
+  ...shellSettings,
   enable_memory: z.boolean().optional(),
   prompts: ResourceSettingsSchema.optional(),
   skills: ResourceSettingsSchema.optional(),
@@ -327,11 +307,8 @@ export function hydrateConfigEnv(): void {
 }
 
 export type AppConfig = z.infer<typeof AppConfigSchema>;
-type AppConfigFields = {
-  [K in keyof AppConfig as string extends K ? never : K]: AppConfig[K];
-};
 export type AppConfigOverrides = Omit<
-  Partial<AppConfigFields>,
+  Partial<AppConfig>,
   "code_mode" | "display"
 > &
   PreferencesPatch;
@@ -402,10 +379,10 @@ function loadSingleFile(path: string): AppConfig {
       cause: err,
     });
   }
-  const parsed = safeParse(AppConfigSchema, raw);
+  const parsed = AppConfigSchema.safeParse(raw);
   if (!parsed.success) {
     throw new ConfigError(
-      `Invalid configuration in ${path}: ${getParseErrorMessage(parsed.error)}`,
+      `Invalid configuration in ${path}: ${z.prettifyError(parsed.error)}`,
     );
   }
   const config = parsed.data;

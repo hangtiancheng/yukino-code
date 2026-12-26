@@ -439,7 +439,7 @@
         },
         "config": {
           "default": {},
-          "description": "Kafka client options, e.g. {requestTimeout:5000,sasl:{mechanism:'SCRAM-SHA-512',username:'user',password:'pass'},tls:{}}. Legacy librdkafka keys are not accepted.",
+          "description": "Kafka client options, e.g. {requestTimeout:5000,sasl:{mechanism:'SCRAM-SHA-512',username:'user',password:'pass'},tls:{}}.",
           "type": "object",
           "propertyNames": {
             "type": "string"

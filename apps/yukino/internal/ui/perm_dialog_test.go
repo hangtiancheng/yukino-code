@@ -25,7 +25,7 @@ func TestPermissionOptionsRequireRememberScopes(t *testing.T) {
 		t.Fatal("offered remember without a scope")
 	}
 	m = pressKey(m, tea.KeyMsg{Type: tea.KeyUp})
-	m = pressKey(m, tea.KeyMsg{Type: tea.KeyEnter})
+	pressKey(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if reply := <-ch; reply.Response != agent.PermDeny {
 		t.Fatal(reply)
 	}

@@ -196,9 +196,9 @@
         "title": "Trusted project resources",
         "description": "Load project preferences, prompt templates, skills, MCP servers, hooks, workflows and ESM extensions. /reload refreshes their declarations in place."
       },
-      "costs": {
-        "title": "Execution costs and cache warming",
-        "description": "Inspect per-request usage and price provenance. Configure cache capabilities and optional warming for endpoints with verified replay support."
+      "cacheWarming": {
+        "title": "Token usage and cache warming",
+        "description": "Inspect token usage for each request. Optional cache warming replays eligible requests on supported endpoints and may incur additional charges."
       }
     }
   },
@@ -400,7 +400,7 @@
     "features": {
       "sandbox": {
         "title": "OS-level sandbox",
-        "body": "Wrap Bash with seatbelt on macOS or bwrap on Linux — optional auto-approval, an optional network kill switch, and it fails closed in every run mode when the backend is unavailable."
+        "body": "Wrap Bash with seatbelt on macOS or bwrap on Linux. Set sandbox.enable_network to false to block network access. Commands are blocked when the configured sandbox is unavailable."
       },
       "rules": {
         "title": "Two-tier allow / deny rules",
@@ -541,7 +541,7 @@
       },
       "data": {
         "question": "How does it handle my data?",
-        "answer": "Local state lives under ~/.yukino, including sessions, file history, logs, costs, and memory. The model provider receives model requests. Enabled hooks, MCP servers, remote clients, and telemetry may access data according to their configuration."
+        "answer": "Local state lives under ~/.yukino, including sessions, file history, logs, token usage, and memory. The model provider receives model requests. Enabled hooks, MCP servers, remote clients, and telemetry may access data according to their configuration."
       },
       "headless": {
         "question": "Can it run without a terminal?",

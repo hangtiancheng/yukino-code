@@ -150,15 +150,6 @@ func AsErrorString(value any) string {
 	return AsString(value)
 }
 
-// IsObject reports whether the value is a non-nil object-shaped value.
-func IsObject(value any) bool {
-	switch value.(type) {
-	case map[string]any, []any:
-		return true
-	}
-	return false
-}
-
 // ToFiniteInt applies the shared JSON-number/numeric-string contract: the
 // value must be a finite, fully-parsed number, then it is truncated toward
 // zero. Partial parses ("12abc"), NaN and Infinity fall back.

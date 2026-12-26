@@ -63,15 +63,6 @@ function provider(mode: "idle" | "streaming" | "off" = "idle"): ProviderConfig {
     base_url: "https://example.invalid?secret=never-expose-query",
     context_window: 200000,
     max_output_tokens: 1000,
-    price: {
-      currency: "USD",
-      input: 10,
-      output: 2,
-      cache_read: 0.1,
-      cache_write: 12,
-      source: "fixture",
-      effective_at: "2025-01-01T00:00:00Z",
-    },
     cache: {
       mode: "short",
       capabilities: {
@@ -85,8 +76,6 @@ function provider(mode: "idle" | "streaming" | "off" = "idle"): ProviderConfig {
       mode,
       frequency_ms: 10,
       max_idle_ms: 1000,
-      reuse_probability: 1,
-      net_benefit_threshold: 0,
     },
   });
 }
@@ -630,16 +619,13 @@ describe("runtime-owned cache lifecycle", () => {
     expect(calls).toHaveLength(3);
   });
 
-  it.each(["default_off", "unknown_price", "partial", "cancel"])(
-    "does not pay for %s",
+  it.each(["default_off", "partial", "cancel"])(
+    "skips warming for %s",
     async (variant) => {
       const calls: Call[] = [];
       const config = provider();
       if (variant === "default_off") {
         config.warming = undefined;
-      }
-      if (variant === "unknown_price") {
-        config.price = undefined;
       }
       const llm = client(calls);
       if (variant === "partial") {
@@ -1004,7 +990,7 @@ describe("terminal-independent runtime status", () => {
       yield { type: "usage_snapshot", usage: { outputTokens: 7 } };
       throw new Error("failed actual request");
     };
-    const handle = await runtime(llm, { ...provider(), price: undefined });
+    const handle = await runtime(llm, provider());
     await run(handle);
     const status = handle.getStatus();
     expect(status.request).toMatchObject({

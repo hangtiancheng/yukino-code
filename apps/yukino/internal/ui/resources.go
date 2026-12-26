@@ -101,6 +101,7 @@ func (m Model) applyResources(msg resourcesLoaded) (tea.Model, tea.Cmd) {
 		return m.finishMCPCommand()
 	}
 	m.ProjectResources = msg.resources
+	bootstrap.ConfigureBashShell(m.registry, msg.cfg)
 	if m.settingSources == nil {
 		m.settingSources = map[string]string{}
 	}

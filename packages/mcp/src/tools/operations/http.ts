@@ -9,14 +9,10 @@ import { z } from "zod";
  * allowlist; server-side privileges still govern what succeeds.
  */
 
-export const httpParameterSchema = z.union([
-  z.string(),
-  z.number(),
-  z.boolean(),
-]);
+const httpParameterSchema = z.union([z.string(), z.number(), z.boolean()]);
 
-export type HttpParamValue = z.infer<typeof httpParameterSchema>;
-export type HttpParams = Record<string, HttpParamValue | HttpParamValue[]>;
+type HttpParamValue = z.infer<typeof httpParameterSchema>;
+type HttpParams = Record<string, HttpParamValue | HttpParamValue[]>;
 
 export interface HttpPassthroughAuth {
   token: string;

@@ -21,7 +21,6 @@ import {
 import type { Skill, SkillMeta } from "@/skills/types.js";
 import { yukinoPath } from "@/storage/index.js";
 import { parseYamlFrontmatter } from "@/utils/frontmatter.js";
-import { asRecord, strArg } from "@/utils/index.js";
 import { isPathWithin } from "@/utils/paths.js";
 import { projectAncestorDirs } from "@/utils/paths.js";
 
@@ -298,21 +297,6 @@ export class SkillCatalog {
   }
 }
 
-/**
- * Normalize the execution mode.
- *
- * Some agent ecosystems use `context: fork` to express "isolated execution", which is
- * semantically equivalent to `mode: fork` here. Both forms are interchangeable, so
- * externally sourced skills work without modification.
- */
-function resolveMode(raw: unknown): "inline" | "fork" {
-  const mode = strArg(asRecord(raw), "mode");
-  if (mode === "inline" || mode === "fork") {
-    return mode;
-  }
-  return strArg(asRecord(raw), "context") === "fork" ? "fork" : "inline";
-}
-
 const YamlFrontmatterSchema = z.looseObject({
   name: z.string().trim().min(1),
   description: z.string().optional(),
@@ -332,13 +316,12 @@ export function parseSkillFile(content: string): {
       return null;
     }
     const body = frontmatter.body;
-    const raw = frontmatter.data;
-    const data = YamlFrontmatterSchema.parse(raw);
+    const data = YamlFrontmatterSchema.parse(frontmatter.data);
     return {
       meta: {
         name: data.name,
         description: data.description ?? "",
-        mode: resolveMode(raw),
+        mode: data.mode ?? "inline",
         model: data.model,
         forkContext: data.fork_context,
       },

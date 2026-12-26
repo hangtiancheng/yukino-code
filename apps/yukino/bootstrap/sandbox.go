@@ -9,6 +9,13 @@ import (
 	"github.com/hangtiancheng/yukino-code/apps/yukino/tools"
 )
 
+func ConfigureBashShell(registry *tools.Registry, cfg *config.AppConfig) {
+	if bash, ok := registry.Get("Bash").(*tools.BashTool); ok {
+		bash.ShellPath = cfg.ShellPath
+		bash.ShellCommandPrefix = cfg.ShellCommandPrefix
+	}
+}
+
 // ConfigureBashSandbox mirrors the reference configureBashSandbox: it binds the
 // sandbox onto the registered Bash tool from the YAML config and mirrors the
 // enabled/auto-allow flags onto the permission checker when one is provided.
@@ -18,6 +25,7 @@ func ConfigureBashSandbox(registry *tools.Registry, cwd string, cfg *config.Sand
 		return
 	}
 	bash.SandboxRequired = cfg.SandboxEnabled()
+	bash.Sandbox = nil
 	if bash.SandboxRequired {
 		bash.Sandbox = sandbox.New()
 		bash.SandboxConfig = sandbox.Config{

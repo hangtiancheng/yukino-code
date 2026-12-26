@@ -132,6 +132,7 @@ codex-session-*.md
 packages/app/test-results/
 /apps/mcp/config.json
 /config.json
+/config.yaml
 /packages/mcp/config.json
 
 !/apps/yukino/remote/browser/dist/

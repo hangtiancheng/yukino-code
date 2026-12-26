@@ -29,7 +29,7 @@ func TestConfigSources(t *testing.T) {
 }
 
 func TestInvalidConfigurationIsRejected(t *testing.T) {
-	for _, raw := range []string{`{"mysql":{"dsn":"x"}}`, `{"mysql":{"host":"localhost"}}`, `{"mysql":{"url":false}}`, `{"port":65536}`, `{"port":1.5}`, `{"transport":"sse"}`, `{"unknown":true}`, `null`, `[]`, `{} {}`, `{"host":`} {
+	for _, raw := range []string{`{"mysql":{"dsn":"x"}}`, `{"mysql":{"host":"localhost"}}`, `{"mysql":{"url":false}}`, `{"port":65536}`, `{"port":1.5}`, `{"transport":"sse"}`, `{"embedding":{"price":{"input":1}}}`, `{"shell_path":"/bin/sh"}`, `{"shell_command_prefix":"set -e"}`, `{"sandbox":{"enable_network":false}}`, `{"unknown":true}`, `null`, `[]`, `{} {}`, `{"host":`} {
 		if _, err := Parse([]byte(raw)); err == nil {
 			t.Errorf("accepted %s", raw)
 		}

@@ -41,10 +41,10 @@ function buildConfig(
   extra: Record<string, unknown>,
   timeout: number,
 ): KafkaOptions {
-  const legacy = Object.keys(extra).find((key) => key.includes("."));
-  if (legacy) {
+  const dottedKey = Object.keys(extra).find((key) => key.includes("."));
+  if (dottedKey) {
     throw new Error(
-      `Unsupported legacy Kafka config key "${legacy}"; use @platformatic/kafka client options.`,
+      `Invalid Kafka config key "${dottedKey}". Use nested client options.`,
     );
   }
   const kafka = loadConfig().kafka;
@@ -738,7 +738,7 @@ export const kafkaModule: ToolModule = {
             .record(z.string(), z.unknown())
             .default({})
             .describe(
-              "Kafka client options, e.g. {requestTimeout:5000,sasl:{mechanism:'SCRAM-SHA-512',username:'user',password:'pass'},tls:{}}. Legacy librdkafka keys are not accepted.",
+              "Kafka client options, e.g. {requestTimeout:5000,sasl:{mechanism:'SCRAM-SHA-512',username:'user',password:'pass'},tls:{}}.",
             ),
           operation: z.enum([
             "produce",

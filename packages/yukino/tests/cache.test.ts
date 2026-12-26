@@ -3,12 +3,7 @@ import { z } from "zod";
 
 import { CacheIdentityTracker, createCacheIdentity } from "@/cache/identity.js";
 import { resolveCachePolicy } from "@/cache/policy.js";
-import { snapshotPrice } from "@/cache/pricing.js";
-import {
-  CacheWarmingScheduler,
-  warmingBenefit,
-  type WarmingClock,
-} from "@/cache/warming.js";
+import { CacheWarmingScheduler, type WarmingClock } from "@/cache/warming.js";
 import {
   ProviderConfigSchema,
   type ProviderConfig,
@@ -35,15 +30,6 @@ function provider(
     model: "not-a-known-model",
     api_key: "mock",
     base_url: "https://example.invalid",
-    price: {
-      currency: "USD",
-      input: 10,
-      output: 2,
-      cache_read: 0.1,
-      cache_write: 12,
-      source: "fixture",
-      effective_at: "2025-01-01T00:00:00Z",
-    },
     cache: {
       mode: "short",
       capabilities: {
@@ -60,10 +46,8 @@ function provider(
     },
     warming: {
       mode: "idle",
-      reuse_probability: 1,
       frequency_ms: 10,
       max_idle_ms: 100,
-      net_benefit_threshold: 0,
     },
   });
 }
@@ -160,7 +144,6 @@ function setup(config = provider(), client?: LLMClient) {
     inputTokens: 1000,
     cachedAt: epoch,
     lastActivityAt: epoch,
-    price: snapshotPrice(config, epoch),
   };
   return { scheduler, clock, scope, calls, candidate, conv };
 }
@@ -416,35 +399,6 @@ describe("capability-gated cache protocol", () => {
 });
 
 describe("standalone default-off warming", () => {
-  it("applies the pure net benefit policy without currency conversion", () => {
-    expect(
-      warmingBenefit(
-        0.5,
-        { currency: "USD", amount: 10 },
-        { currency: "USD", amount: 2 },
-        { currency: "USD", amount: 1 },
-        0,
-      ),
-    ).toMatchObject({ allowed: true, netBenefit: 3 });
-    expect(
-      warmingBenefit(
-        1,
-        { currency: "USD", amount: null },
-        { currency: "USD", amount: 0 },
-        { currency: "USD", amount: 0 },
-        0,
-      ).allowed,
-    ).toBe(false);
-    expect(
-      warmingBenefit(
-        1,
-        { currency: "USD", amount: 10 },
-        { currency: "EUR", amount: 0 },
-        { currency: "USD", amount: 0 },
-        0,
-      ).allowed,
-    ).toBe(false);
-  });
   it("requires an explicit streaming-mode trigger and never starts automatically", async () => {
     const config = provider();
     if (config.warming) {
@@ -454,7 +408,9 @@ describe("standalone default-off warming", () => {
     await clock.advance(10);
     expect(calls).toHaveLength(0);
     expect(scheduler.schedule(candidate, "idle").reason).toBe("mode_mismatch");
-    expect(scheduler.schedule(candidate, "streaming").allowed).toBe(true);
+    expect(scheduler.schedule(candidate, "streaming")).toEqual({
+      allowed: true,
+    });
     await clock.advance(10);
     expect(calls).toHaveLength(1);
     await scheduler.dispose();
@@ -521,23 +477,11 @@ describe("standalone default-off warming", () => {
     expect(scheduler.getStatus().skipReason).toBe("max_idle");
     await scheduler.dispose();
   });
-  it("skips unknown prices, unsupported replay, insufficient prefixes, expired TTL and negative benefit", async () => {
-    for (const variant of [
-      "price",
-      "replay",
-      "length",
-      "expiry",
-      "benefit",
-    ] as const) {
+  it("skips unsupported replay, insufficient prefixes and expired caches", async () => {
+    for (const variant of ["replay", "length", "expiry"] as const) {
       const config = provider();
-      if (variant === "price") {
-        config.price = undefined;
-      }
       if (variant === "replay" && config.cache?.capabilities) {
         config.cache.capabilities.replayable = false;
-      }
-      if (variant === "benefit" && config.warming) {
-        config.warming.reuse_probability = 0;
       }
       const { scheduler, candidate, calls, clock } = setup(config);
       if (variant === "length") {

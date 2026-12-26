@@ -83,14 +83,6 @@ func (h *fakeHost) Subscribe(l func(any)) func() {
 }
 func (h *fakeHost) BeginShutdown() { h.aborted = true }
 func (h *fakeHost) Dispose() error { h.disposed = true; return nil }
-func (h *fakeHost) emit(event any) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for _, l := range h.listeners {
-		l(event)
-	}
-}
-
 func runServer(t *testing.T, host *fakeHost, input string) []map[string]any {
 	t.Helper()
 	var out bytes.Buffer

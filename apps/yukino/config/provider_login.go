@@ -403,9 +403,6 @@ func providerToRecord(p ProviderConfig) *yaml.Node {
 	if p.Cache != nil {
 		add("cache", p.Cache)
 	}
-	if p.Price != nil {
-		add("price", p.Price)
-	}
 	if p.Warming != nil {
 		add("warming", p.Warming)
 	}

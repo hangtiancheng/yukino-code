@@ -22,7 +22,6 @@ const (
 	DefaultWarmingMaxIdleMS   = config.DefaultWarmingMaxIdleMS
 	WarmingMaxOutputTokens    = 1
 	WarmingAbortTimeoutMS     = 30_000
-	TokensPerPriceUnit        = 1_000_000
 	lastWarmIdentitiesCap     = 128
 )
 

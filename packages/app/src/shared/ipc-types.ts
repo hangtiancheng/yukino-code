@@ -135,7 +135,7 @@ export type InitState =
     };
 
 /** Subagent lifecycle activity (mirrors RuntimeSubagentEvent). */
-export type SubagentActivity = {
+type SubagentActivity = {
   toolCallId: string;
   role: string;
   background: boolean;
@@ -237,7 +237,7 @@ export interface ProviderInput {
   model: string;
 }
 
-export interface ProviderSummary {
+interface ProviderSummary {
   name: string;
   protocol: string;
   baseUrl: string;
@@ -262,7 +262,7 @@ export interface ModelListResult {
 }
 
 export type WindowMode = "normal" | "maximized" | "fullscreen";
-export type WindowAction = "minimize" | "toggle-maximize" | "close";
+type WindowAction = "minimize" | "toggle-maximize" | "close";
 export type WindowUnloadAction = "close" | "quit" | "reload";
 
 export interface TerminalSize {

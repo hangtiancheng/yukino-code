@@ -1,4 +1,4 @@
-import type { AgentAdapterRegistry } from "@/workflow/agent-adapter.js";
+import type { AgentAdapter } from "@/workflow/agent-adapter.js";
 import type { JournalEntry } from "@/workflow/schema.js";
 import type { ProgressEvent } from "@/workflow/types.js";
 
@@ -21,7 +21,7 @@ export interface JournalStore {
 }
 
 export interface WorkflowPorts {
-  agentAdapterRegistry: AgentAdapterRegistry;
+  agentAdapter: AgentAdapter;
   progressEmitter: { emit(event: ProgressEvent): void };
   journalStore: JournalStore;
   logger: { warn(message: string): void };

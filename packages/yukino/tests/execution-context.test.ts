@@ -48,15 +48,6 @@ function provider(): ProviderConfig {
     protocol: "openai",
     api_key: "offline",
     base_url: "https://example.invalid",
-    price: {
-      currency: "USD",
-      input: 10,
-      output: 2,
-      cache_read: 0.1,
-      cache_write: 12,
-      source: "fixture",
-      effective_at: "2025-01-01T00:00:00Z",
-    },
   });
 }
 function directory(): string {
@@ -423,10 +414,8 @@ describe("SDK warming owner wiring", () => {
       },
       warming: {
         mode: "idle",
-        reuse_probability: 1,
         frequency_ms: 10,
         max_idle_ms: 1000,
-        net_benefit_threshold: 0,
       },
     });
     const seen: ExecutionContext[] = [];

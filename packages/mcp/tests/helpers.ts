@@ -46,7 +46,7 @@ export function isolateEnv(keys: string[]): void {
   });
 }
 
-export interface RecordedFetch {
+interface RecordedFetch {
   method: string;
   url: string;
   baseUrl: string;

@@ -14,10 +14,10 @@ export interface EmbeddingConfig {
   apiKey: string;
 }
 
-export type EmbeddingConfigResult =
+type EmbeddingConfigResult =
   { ok: true; config: EmbeddingConfig } | { ok: false; reason: string };
 
-export interface RedisConfig {
+interface RedisConfig {
   url: string;
 }
 
@@ -25,13 +25,12 @@ export interface IndexConfig {
   dbPath: string;
 }
 
-export interface GitHubConfig {
+interface GitHubConfig {
   token: string;
-  baseUrl: string;
   hostname: string;
 }
 
-export interface MinioConfig {
+interface MinioConfig {
   endpoint: string;
   accessKey: string;
   secretKey: string;
@@ -39,31 +38,31 @@ export interface MinioConfig {
   sessionToken: string;
 }
 
-export interface ClickhouseConfig {
+interface ClickhouseConfig {
   url: string;
   username: string;
   password: string;
   database: string;
 }
 
-export interface EtcdConfig {
+interface EtcdConfig {
   url: string;
 }
 
-export interface MilvusConfig {
+interface MilvusConfig {
   url: string;
   token: string;
   database: string;
 }
 
-export interface GrafanaConfig {
+interface GrafanaConfig {
   baseUrl: string;
   token: string;
   username: string;
   password: string;
 }
 
-export interface KafkaConfig {
+interface KafkaConfig {
   brokers: string;
   clientId: string;
   username: string;
@@ -112,7 +111,6 @@ const EnvSchema = z.object({
     .default(path.resolve(homedir(), ".yukino", "yukino.db")),
   GITHUB_TOKEN: z.string().optional(),
   GH_TOKEN: z.string().optional(),
-  GITHUB_BASE_URL: z.string().optional(),
   GH_HOST: z.string().optional(),
   POSTGRES_URL: z.string().optional(),
   POSTGRESQL_URL: z.string().optional(),
@@ -318,7 +316,6 @@ export function loadConfig(
     docsDir: parsed.YUKINO_DOCS_DIR,
     github: {
       token: (parsed.GITHUB_TOKEN ?? parsed.GH_TOKEN ?? "").trim(),
-      baseUrl: (parsed.GITHUB_BASE_URL ?? "").replace(/\/+$/, ""),
       hostname: parsed.GH_HOST ?? "",
     },
     postgres: {

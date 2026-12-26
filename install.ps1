@@ -105,7 +105,7 @@ hooks: []
 sandbox:
   enabled: false
   auto_allow: false
-  network_enabled: true
+  enable_network: true
 '@
 $DefaultConfig | & node -e "
 const fs = require('node:fs');

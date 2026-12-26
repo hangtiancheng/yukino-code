@@ -487,14 +487,16 @@ type executionExtension struct {
 // executionPayload mirrors the TS execution object; field order is part of the
 // fingerprint contract.
 type executionPayload struct {
-	McpServers []executionMcpServer `json:"mcpServers"`
-	Providers  *[]executionProvider `json:"providers,omitempty"`
-	Model      *string              `json:"model,omitempty"`
-	Endpoint   *string              `json:"endpoint,omitempty"`
-	Hooks      []executionHook      `json:"hooks"`
-	Extensions []executionExtension `json:"extensions"`
-	Env        map[string]string    `json:"env"`
-	Files      []ManifestEntry      `json:"files"`
+	McpServers         []executionMcpServer `json:"mcpServers"`
+	Providers          *[]executionProvider `json:"providers,omitempty"`
+	Model              *string              `json:"model,omitempty"`
+	Endpoint           *string              `json:"endpoint,omitempty"`
+	Hooks              []executionHook      `json:"hooks"`
+	Extensions         []executionExtension `json:"extensions"`
+	Env                map[string]string    `json:"env"`
+	ShellPath          *string              `json:"shell_path,omitempty"`
+	ShellCommandPrefix *string              `json:"shell_command_prefix,omitempty"`
+	Files              []ManifestEntry      `json:"files"`
 }
 
 func executionJSON(mcpServers []config.MCPServerConfig, project *ProjectConfig, manifest []ManifestEntry) ([]byte, error) {
@@ -523,6 +525,8 @@ func executionJSON(mcpServers []config.MCPServerConfig, project *ProjectConfig, 
 		}
 		payload.Providers = &providers
 	}
+	payload.ShellPath = project.ShellPath
+	payload.ShellCommandPrefix = project.ShellCommandPrefix
 	payload.Model = project.Model
 	payload.Endpoint = project.Endpoint
 	for _, hook := range project.Hooks {

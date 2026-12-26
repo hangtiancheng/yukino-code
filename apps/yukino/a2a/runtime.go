@@ -171,6 +171,7 @@ func CreateA2aRuntime(cwd string, sessionID string) (Runtime, error) {
 		GoalManager:     func() *goal.GoalManager { return r.goalManager },
 	})
 	r.registry = defaultTools.Registry
+	bootstrap.ConfigureBashShell(r.registry, cfg)
 	bootstrap.ConfigureBashSandbox(r.registry, cwd, cfg.Sandbox, nil)
 	defaultTools.EditFile.FileHistory = r.fileHistory
 	defaultTools.WriteFile.FileHistory = r.fileHistory

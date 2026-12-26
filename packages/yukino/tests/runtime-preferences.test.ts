@@ -197,7 +197,7 @@ describe("runtime preferences", () => {
           },
         ],
         display: { output_padding: 3 },
-        custom: { keep: true },
+        shell_command_prefix: "set -e",
       }),
     );
     persistPreferences(
@@ -212,7 +212,7 @@ describe("runtime preferences", () => {
     });
     expect(config.code_mode).toEqual({ mode: "only", inline_budget: 12000 });
     expect(config.providers[0].api_key).toBe("secret");
-    expect(config.custom).toEqual({ keep: true });
+    expect(config.shell_command_prefix).toBe("set -e");
     expect(statSync(path).mode & 0o777).toBe(0o600);
     const saved = readFileSync(path, "utf8");
     expect(() => {
@@ -558,8 +558,8 @@ describe("shared shell configuration", () => {
         tools: ["Bash", "CodeMode"],
         config: {
           code_mode: { mode: "only", inline_budget: 0 },
-          shellPath: shell,
-          shellCommandPrefix: prefix,
+          shell_path: shell,
+          shell_command_prefix: prefix,
         },
         onPermissionRequest: permission,
       },
@@ -614,7 +614,7 @@ describe("shared shell configuration", () => {
     );
     const { session } = await make({
       tools: ["Bash"],
-      config: { shellCommandPrefix: `touch '${marker}'` },
+      config: { shell_command_prefix: `touch '${marker}'` },
       onPermissionRequest: permission,
     });
     await expect(session.userBash("pwd")).rejects.toThrow();
@@ -628,7 +628,7 @@ describe("shared shell configuration", () => {
     const { session } = await make({
       tools: ["Bash"],
       permissions: "bypassPermissions",
-      config: { shellCommandPrefix: `touch '${marker}'; sleep 30` },
+      config: { shell_command_prefix: `touch '${marker}'; sleep 30` },
     });
     const running = session.userBash(`touch '${requested}'`);
     await vi.waitFor(() => {

@@ -434,6 +434,8 @@ If neither binding loads, verify that the deployed package includes matching ver
 
 User configuration defaults to `~/.yukino/config.yaml`. Use `--config <path>` for a different user file. Trusted projects can also contribute settings from `.yukino/config.yaml`.
 
+Use snake_case keys in YAML. Unknown top-level keys and sandbox options are rejected. Set `shell_path` to choose the Bash executable and `shell_command_prefix` to run initialization commands in the same shell before each command. Changing either setting in a project requires a new trust decision. Set `sandbox.enable_network` to `false` to disable networking while the sandbox is active.
+
 ### Installer defaults
 
 Both installer scripts write this starter only if `~/.yukino/config.yaml` is missing. They preserve existing files and credentials. The starter uses `permission_mode: default`, has no providers, MCP servers or hooks, and explicitly disables automatic memory, coordinator mode and CodeMode. It does not start external MCP processes, connect to MCP endpoints or run command hooks.
@@ -452,10 +454,10 @@ hooks: []
 sandbox:
   enabled: false
   auto_allow: false
-  network_enabled: true
+  enable_network: true
 ```
 
-With no provider, the TUI opens the login form. Remote mode also supports provider setup from the browser. Configure a provider before running prompts through print, RPC, ACP or A2A. Unless overridden, Yukino selects `default_provider` and falls back to the first entry if the index is out of range. Print has no implicit permission bypass: non-interactive operations requiring approval fail without explicit preauthorization. The disabled OS sandbox is not isolation; `network_enabled: true` does not itself initiate network access.
+With no provider, the TUI opens the login form. Remote mode also supports provider setup from the browser. Configure a provider before running prompts through print, RPC, ACP or A2A. Unless overridden, Yukino selects `default_provider` and falls back to the first entry if the index is out of range. Print has no implicit permission bypass: non-interactive operations requiring approval fail without explicit preauthorization. The disabled OS sandbox is not isolation; `enable_network: true` does not itself initiate network access.
 
 ### Annotated configuration
 
@@ -524,8 +526,8 @@ display:
   autocomplete_max_visible: 8 # 3..20 rows, bounded by terminal height
 
 # Shared by the model Bash tool and user !/!! commands. Use a Bash-compatible shell.
-# shellPath: /opt/custom/bash # executable path (spaces supported), or a command on PATH
-# shellCommandPrefix: |
+# shell_path: /opt/custom/bash # executable path (spaces supported), or a command on PATH
+# shell_command_prefix: |
 #   source ~/.bash_aliases
 
 # Set MCP visibility with per-server exposure and ordered tool_exposure rules.
@@ -623,7 +625,7 @@ sandbox:
   # With the sandbox active, Bash commands skip human confirmation (explicit
   # deny/ask rules still apply; Bash tool only). Default: false.
   auto_allow: false
-  network_enabled: true # Whether sandboxed commands may access the network
+  enable_network: true # Whether sandboxed commands may access the network
 
 # Hooks are opt-in executable configuration; the starter never installs a command hook.
 # Add only actions you have reviewed and intend to run.
@@ -673,7 +675,7 @@ Sandboxed worktree agents can stage and commit through their own Git metadata an
 
 Shell rules check every executable segment separated by newlines, `;`, `&&`, `||`, `|`, and `&`, respecting literal quotes and escapes. Remembered shell rules retain the first two words plus `*`; a rule for one segment does not authorize later segments. Substitution, redirection, environment assignments (including Bash `+=`), wrappers and unsupported control syntax cannot use remembered prefixes for automatic approval. With applicable explicit restrictions, uninspectable syntax is conservatively denied or requires approval even in bypass mode. Permission dialogs show the scopes they will remember; tools without a stable scope offer one-time approval only. File rules canonicalize relative, home-relative and symlink paths before matching.
 
-Sandbox configuration applies to TUI, print, Remote/A2A, and in-process teammates. Enabling it fails closed when the native backend is unavailable. `bypassPermissions` does not disable it. Relative allow/deny write paths resolve against the command's execution directory; home-relative paths use the same resolver as file tools. Each command runs the official `@anthropic-ai/sandbox-runtime` in a separate helper process so concurrent worktrees and background tasks keep independent policies and cleanup. Linux requires bubblewrap, socat and ripgrep; macOS uses sandbox-exec. The policy confines Bash writes; runtime convenience write roots outside the command's grants are denied. With `network_enabled: true`, outbound traffic uses the runtime's HTTP/SOCKS proxies with destinations permitted by Yukino; native runtime restrictions still apply to raw sockets and local connections. With `network_enabled: false`, outgoing connections are denied. Runtime protections for shell configuration and Git hooks also apply; it does not wrap PowerShell or MCP executables.
+Sandbox configuration applies to TUI, print, Remote/A2A, and in-process teammates. Enabling it fails closed when the native backend is unavailable. `bypassPermissions` does not disable it. Relative allow/deny write paths resolve against the command's execution directory; home-relative paths use the same resolver as file tools. Each command runs the official `@anthropic-ai/sandbox-runtime` in a separate helper process so concurrent worktrees and background tasks keep independent policies and cleanup. Linux requires bubblewrap, socat and ripgrep; macOS uses sandbox-exec. The policy confines Bash writes; runtime convenience write roots outside the command's grants are denied. With `enable_network: true`, outbound traffic uses the runtime's HTTP/SOCKS proxies with destinations permitted by Yukino; native runtime restrictions still apply to raw sockets and local connections. With `enable_network: false`, outgoing connections are denied. Runtime protections for shell configuration and Git hooks also apply; it does not wrap PowerShell or MCP executables.
 
 ### Provider fields and sampling
 
@@ -1072,7 +1074,7 @@ Code runs in a QuickJS WASM worker with a deadline and resource limits. Filesyst
 
 ### Skills and prompts
 
-User prompts live in `~/.yukino/prompts/`. Trusted projects can supply `.yukino/prompts/`. Run a Markdown prompt template as `/<name> [args]`. User skills come from `~/.agents/skills/` and `~/.yukino/skills/`; project skills come from `.agents/skills/` at the Git root and down to the working directory. A skill root contains a `SKILL.md` with YAML frontmatter and a Markdown body. The `name` identifies the command; `description` advertises when it applies. Use `mode: inline` for instructions in the current conversation or `mode: fork` for a delegated run. `context: fork` is also accepted. Fork metadata supports a `model` override and `fork_context: full | recent | none`.
+User prompts live in `~/.yukino/prompts/`. Trusted projects can supply `.yukino/prompts/`. Run a Markdown prompt template as `/<name> [args]`. User skills come from `~/.agents/skills/` and `~/.yukino/skills/`; project skills come from `.agents/skills/` at the Git root and down to the working directory. A skill root contains a `SKILL.md` with YAML frontmatter and a Markdown body. The `name` identifies the command; `description` advertises when it applies. Use `mode: inline` for instructions in the current conversation or `mode: fork` for a delegated run. Fork metadata supports a `model` override and `fork_context: full | recent | none`.
 
 `/skills` lists the catalog. `/skill <name> [args]` or the skill's own slash command runs it, and `/skills reload` refreshes the catalog. The catalog checks changed files on access. Approved project declarations and changes are governed by [project trust](#project-trust-and-session-trees). Automatic memory is independent of instructions and skills. `/memory` inspects saved entries and `/memory clear` clears them. Memory storage and scopes are documented under [Storage](#storage).
 
@@ -1233,24 +1235,18 @@ In `/resume`, use plain search terms or `name:`, `tag:`, and `project:` filters.
 
 ## Cache warming
 
-Yukino uses explicit provider prices to decide whether to refresh the cache. Configure verified rates per million tokens for your endpoint and currency, with an effective date. The rates below are illustrative.
+Cache warming is off by default. To enable it, choose `idle` or `streaming` in a provider entry. Each refresh sends an additional request that the provider may bill. Yukino does not estimate costs before replaying a request.
 
 ```yaml
-price:
-  currency: USD
-  source: manual-example-not-provider-pricing
-  effective_at: "2026-11-24T00:00:00Z"
-  input: 1
-  output: 2
-  cache_read: 0.1
-  cache_write: 1.25
 warming:
-  mode: off
+  mode: "off" # off | idle | streaming
+  frequency_ms: 60000
+  max_idle_ms: 300000
 ```
 
-In a provider entry, `price` accepts an optional end date (`effective_until`), thresholds (`tiers[].above_input_tokens`), and TTL-specific cache creation rates (`cache_creation_ttl[].ttl_seconds` and `rate`). The highest matching threshold prices the whole request.
+Set `cache.mode` to `short` or `long` only after confirming support for that window. Set `cache.capabilities.verified: true`, choose the matching `mapping` (`anthropic_ephemeral` or `openai_retention`), and provide `ttl_seconds` and `min_tokens` for the selected window. Warming also requires `replayable: true` and a client that supports replay.
 
-Configure `cache.mode` as `off`, `short` or `long`. Enabling caching requires `cache.capabilities.verified: true`, a matching `mapping` (`anthropic_ephemeral` or `openai_retention`), and a `short` or `long` window with `ttl_seconds` and `min_tokens`. Warming also requires `replayable: true`; configure `reuse_probability`, `net_benefit_threshold`, `frequency_ms`, and `max_idle_ms` under `warming`. Warming (`off`, `streaming`, `idle`) defaults off and requires explicit verified replayability, TTL and price metadata. It replays a snapshot of the latest actual request, not an aggregated conversation or the assistant reply. Foreground requests preempt it; pause/budget stop, model/tree/context/registry changes, revocation and disposal cancel it. Warm requests produce at most one output token, do not retry or execute tools. Best-effort TTL and expected savings are not a provider billing guarantee.
+Yukino checks the minimum prefix length, cache expiry and idle limit before replaying the latest confirmed request. It requests at most one output token, skips retries and never executes tools during a refresh. Foreground requests take priority. Pausing, reaching a budget limit, changing the model, branch, context or tool registry, revoking access or disposing of the session cancels warming.
 
 ## Stdio RPC
 
@@ -1323,7 +1319,7 @@ try {
 
 `AgentSession` is a stable facade: `subscribe()` returns an unsubscribe function, and `newSession()`, `resume()`, `fork()`, `clone()` and `import()` publish `session_changed` without discarding subscriptions. `steer()` and `followUp()` return receipts with a completion promise; queue delivery supports `all` and `one-at-a-time`. Use `waitForIdle()` rather than treating one text delta or `turn_complete` as completion. Background tasks report their own states. `abort()` has explicit foreground/background/queue/all scopes; clearing queued input is separate. `dispose()` is idempotent and waits for owned work, but does not destroy injected clients, registries or unrelated borrowed MCP resources.
 
-The session API also provides tree navigation and labels, metadata/naming, compaction, model/thinking controls, user Bash, Workflow/CodeMode state, and MCP lifecycle/resources/exposure. Missing permission, question, plan or project-trust callbacks never grant implicit permission. Model changes do not update global defaults; unknown model metadata does not inherit the previous model's prices or cache capability.
+The session API also provides tree navigation and labels, metadata/naming, compaction, model/thinking controls, user Bash, Workflow/CodeMode state, and MCP lifecycle/resources/exposure. Missing permission, question, plan or project-trust callbacks never grant implicit permission. Model changes do not update global defaults; unknown model metadata does not inherit the previous model's cache capabilities.
 
 The telemetry APIs `parseExporterTypes` and `createTelemetryRuntime` are also available from the root entry. Creating a telemetry runtime loads the optional provider dependencies on demand and rejects if they are unavailable. `initializeTelemetry` manages the shared runtime and falls back to a no-op runtime when initialization fails.
 
@@ -1394,11 +1390,11 @@ Instructions use the first readable file in each directory, in this order: `AGEN
 
 ### Shell selection and fallback
 
-The Node Bash tool and `!`/`!!` try Bash, then system `sh`, then [just-bash](https://github.com/vercel-labs/just-bash) when neither interpreter can start. Discovery uses absolute PATH entries. Use POSIX syntax under `sh`. Once an interpreter starts, the harness returns its result without replaying the command, even on exit 126 or 127. An explicit `shellPath` or the OS sandbox keeps execution on the configured native path. Command hooks still use system shells.
+The Node Bash tool and `!`/`!!` try Bash, then system `sh`, then [just-bash](https://github.com/vercel-labs/just-bash) when neither interpreter can start. Discovery uses absolute PATH entries. Use POSIX syntax under `sh`. Once an interpreter starts, the harness returns its result without replaying the command, even on exit 126 or 127. An explicit `shell_path` or the OS sandbox keeps execution on the configured native path. Command hooks still use system shells.
 
 The JavaScript fallback announces itself in the output. It supports built-in commands, pipes and redirection. It reads and writes real files under the working directory, checks file permissions and blocks symlink traversal. It has no network access or host environment variables. External programs such as Git, pnpm and Docker require a system shell. Timeouts, cancellation and background tasks still work. Command output is buffered until completion.
 
-`shellPath` and `shellCommandPrefix` apply to the built-in Bash tool and `!`/`!!` in TUI, SDK, RPC and remote mode. A shell path is passed as one executable argument, including inside native sandboxes; on Windows use a Bash-compatible executable such as Git Bash, rather than PowerShell. The prefix and requested command form one shell process, so exported variables/functions are shared, the complete command participates in model/SDK permission checks and hooks, and cancellation terminates initialization too. PowerShell and custom shell tools retain their own configuration.
+`shell_path` and `shell_command_prefix` apply to the built-in Bash tool and `!`/`!!` in TUI, SDK, RPC and remote mode. A shell path is passed as one executable argument, including inside native sandboxes; on Windows use a Bash-compatible executable such as Git Bash, rather than PowerShell. The prefix and requested command form one shell process, so exported variables/functions are shared, the complete command participates in model/SDK permission checks and hooks, and cancellation terminates initialization too. PowerShell and custom shell tools retain their own configuration.
 
 ### Changing preferences from a host
 

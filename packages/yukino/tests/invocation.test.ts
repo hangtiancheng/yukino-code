@@ -143,12 +143,6 @@ describe("invocation boundaries", () => {
       model: "old",
       context_window: 500,
       reasoning: false,
-      price: {
-        input: 2,
-        currency: "USD",
-        source: "test",
-        effective_at: "2026-01-01T00:00:00.000Z",
-      },
     };
     const other = {
       ...selected,
@@ -166,7 +160,6 @@ describe("invocation boundaries", () => {
       model: "new",
     });
     expect(result.context_window).not.toBe(500);
-    expect(result.price).toBeUndefined();
     expect(result.reasoning).toBeUndefined();
   });
 });

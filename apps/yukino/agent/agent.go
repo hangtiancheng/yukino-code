@@ -63,7 +63,6 @@ type Agent struct {
 	runCtx              context.Context
 	skillInitMu         sync.Mutex
 	skills              *skillState
-	announcedDeferred   []string
 	recallInitMu        sync.Mutex
 	recall              *recallState
 	steeringMu          sync.Mutex
@@ -567,6 +566,10 @@ func (a *Agent) prepareToolCall(ctx context.Context, events *RunEvents, tc toolC
 		category = tool.Category()
 	}
 	calls := []permissionCall{{name: tc.toolName, category: category, args: arguments}}
+	if bash, ok := tool.(*tools.BashTool); ok {
+		tc.arguments = bash.PermissionArguments(arguments)
+		calls[0].args = tc.arguments
+	}
 	if target != nil {
 		inner, _ := arguments["arguments"].(map[string]any)
 		calls = append(calls, permissionCall{name: target.Name(), category: target.Category(), args: inner})

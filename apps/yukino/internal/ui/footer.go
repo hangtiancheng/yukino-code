@@ -108,7 +108,7 @@ func renderFooter(data footerData, columns, rows int) string {
 	identity := style(identityModel, dimText) + thinking
 	location := style(locationLine(plainTerminalLine(data.cwd), plainTerminalLine(data.sessionID), width), dimText)
 	right := identity + " · " + modeLabel
-	lines := []string{}
+	var lines []string
 	if rows == 1 {
 		lines = []string{modeLabel + " · " + identity}
 	} else if separate {
