@@ -1,2 +1,2 @@
 pnpm lint-staged
-node packages/yukino/scripts/sync-go-version.ts
+node apps/yukino/scripts/stage-generated.ts

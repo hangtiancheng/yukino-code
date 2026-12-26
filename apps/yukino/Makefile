@@ -98,9 +98,7 @@ check-terminal: build
 	$(NODE) scripts/check-terminal.ts "$(BUILD_DIR)/yukino$(BINARY_SUFFIX)"
 
 check-scripts:
-	$(HOST_FIXTURE) --check
-	$(NODE) scripts/sync-code-mode.ts --check
-	$(NODE) scripts/sync-theme.ts --check
+	$(NODE) scripts/sync-generated.ts --check
 	$(NODE) ../../node_modules/typescript/bin/tsc --project tsconfig.json
 	$(NODE) ../../node_modules/eslint/bin/eslint.js --quiet scripts/*.ts tests/*.ts
 

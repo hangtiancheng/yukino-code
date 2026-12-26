@@ -66,6 +66,7 @@ Every harness change must include both implementations and regression coverage. 
 ```sh
 pnpm --filter @yukino.js/yukino build:browser
 make -C apps/yukino sync-browser-dist
+pnpm sync:go
 pnpm check:go
 pnpm lint:fix
 pnpm check:fix
@@ -78,7 +79,7 @@ git diff --check
 
 1. Create a topic branch. Keep edits focused, write English UI text and documentation, and add tests that reproduce the behavior.
 2. Check direct, transitive and optional dependencies before adding or updating packages. Document the target architectures, toolchains and runtime libraries used by native dependencies. Commit lockfile changes with the corresponding manifest changes. Explain each necessary pnpm override beside it and state when it can be removed.
-3. Stage the intended files. The pre-commit hook runs ESLint where configured, Prettier and gofmt on matching staged files. It then copies the staged version from `packages/yukino/package.json` into `apps/yukino/LATEST` and stages that file. Change the version in the package manifest only. Use `pnpm lint-staged` to repeat it and `git diff --cached` to review the result.
+3. Stage the intended files. The pre-commit hook runs ESLint where configured, Prettier and gofmt on matching staged files. It then regenerates the [tracked Go assets](apps/yukino/AGENTS.md#scripts-and-generated-assets) and [MCP contracts](apps/mcp/README.md#tool-contracts) from a temporary checkout of the index. It stages only changed outputs and stops on conflicting unstaged edits. Change the version in `packages/yukino/package.json` only. Use `pnpm sync:go` to regenerate from the working tree, `pnpm check:generated` for a read-only comparison and `git diff --cached` to review staged changes. The ignored browser bundle still requires the separate build and copy steps above.
 4. Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a short imperative subject. For example, `fix(mcp): skip malformed project server entries`. Use a blank line before the body. Explain incompatible changes and migration steps in a `BREAKING CHANGE:` footer. The commit-msg hook uses [commitlint](commitlint.config.ts). Preview a message with `echo "docs: clarify project trust" | pnpm exec commitlint`.
 5. Open a pull request against `main`. Explain the user impact, link related issues, list checks and include redacted screenshots for UI changes. Flag any untested platforms or release steps. Address review feedback and keep CI green.
 

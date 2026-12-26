@@ -1,21 +1,3 @@
-/**
- * CodeMode VM prelude — evaluated inside the Go (goja) embedded JS runtime,
- * not Node. Kept as JS because the host loads it as raw source text.
- *
- * Injected host bridges (captured, then deleted from globalThis):
- * - `__codeModeCall(name: string, encodedArgs: string): Promise<string>`
- * - `__codeModeOutput(encoded: string): void`
- * - `__codeModeStore(key: string, encoded: string | undefined): void`
- * - `__codeModeLoad(key: string): string | undefined`
- * - `__codeModeExit(): void`
- *
- * @param {object} config
- * @param {number} config.startedAt Virtual clock origin (ms epoch).
- * @param {number} config.seed Deterministic PRNG seed.
- * @param {boolean} config.workflow Whether to build the workflow surface.
- * @param {string} config.toolsJson JSON array of tool declarations.
- * @returns {{ advanceClock: (now: number) => void, serialize: (value: unknown) => string | undefined }}
- */
 (config) => {
   "use strict";
   const call = globalThis.__codeModeCall;

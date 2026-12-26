@@ -58,21 +58,31 @@ async function run(): Promise<void> {
     await page.waitForFunction(() => Boolean(window.electronApi), {
       timeout: 15_000,
     });
-    await desktop.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0].setSize(900, 600);
+    const maximize = page.getByRole("button", {
+      name: "Maximize window",
+      exact: true,
     });
-    await page
-      .getByRole("button", { name: "Maximize window", exact: true })
-      .click();
     const restore = page.getByRole("button", {
       name: "Restore window",
       exact: true,
     });
+    if (process.platform === "darwin") {
+      await desktop.evaluate(({ BrowserWindow, screen }) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        window.setBounds(
+          screen.getDisplayMatching(window.getBounds()).workArea,
+        );
+      });
+      await restore.click();
+      await expect(maximize).toBeVisible();
+    }
+    await desktop.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].setSize(900, 600);
+    });
+    await maximize.click();
     await expect(restore).toBeVisible();
     await restore.press("Enter");
-    await expect(
-      page.getByRole("button", { name: "Maximize window", exact: true }),
-    ).toBeVisible();
+    await expect(maximize).toBeVisible();
     await page
       .getByRole("button", { name: "Minimize window", exact: true })
       .click();

@@ -1,5 +1,5 @@
 {
-  "sha256": "b2346b711be6216d48fdd50818c991b35f8b8eb42abcfb787a30dd577ce36c34",
+  "sha256": "79661b0dbb3810d31bda5c3ac5f15d36c8e8718583f61e9e60a0d0e169f2472f",
   "cases": [
     {
       "messages": [
@@ -277,14 +277,16 @@
                   "title": "report",
                   "source": {
                     "type": "text",
-                    "data": "文档"
+                    "data": "文档",
+                    "media_type": "text/plain"
                   }
                 },
                 {
                   "type": "document",
                   "source": {
                     "type": "base64",
-                    "data": "cGRm"
+                    "data": "cGRm",
+                    "media_type": "application/pdf"
                   }
                 },
                 {
@@ -294,7 +296,8 @@
                     "url": "https://example.com/report.pdf"
                   }
                 }
-              ]
+              ],
+              "isError": false
             }
           ]
         }
@@ -359,7 +362,8 @@
                   "type": "text",
                   "text": "ignored"
                 }
-              ]
+              ],
+              "isError": false
             }
           ]
         }

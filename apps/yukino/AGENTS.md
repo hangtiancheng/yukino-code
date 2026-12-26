@@ -22,14 +22,17 @@ Keep Go tests beside the package they exercise. Put shared cross-runtime tests a
 
 ## Scripts and generated assets
 
-Use strict TypeScript for project scripts in `scripts/` and cross-runtime fixtures in `tests/`. Validate external input and keep each script connected to a build, generator or test. The JavaScript in `internal/js_vm/` runs inside QuickJS. Go embeds the bridge and both generated preludes.
+Use strict TypeScript for project scripts in `scripts/` and cross-runtime fixtures in `tests/`. Validate external input and keep each script connected to a build, generator or test. The JavaScript in `internal/js_vm/` runs inside QuickJS. Go embeds the handwritten bridge, both generated preludes and the WASM engine from the SDK's pinned `quickjs-wasi` package.
 
-| When the source changes        | Run from the repository root                                                                        |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- |
-| Browser client                 | `pnpm --filter @yukino.js/yukino build:browser` followed by `make -C apps/yukino sync-browser-dist` |
-| Terminal palettes              | `go generate ./apps/yukino/internal/ui`                                                             |
-| CodeMode or Workflow prelude   | `go generate ./apps/yukino/internal/js_vm`                                                          |
-| Remote server failure behavior | `make -C apps/yukino generate-host-failures` and review the fixture diff                            |
+Run `pnpm sync:go` to rebuild tracked outputs or `pnpm check:generated` to verify them without writing. The pre-commit hook uses a temporary checkout of the Git index. Review the resulting diff, especially changes to tool schemas and expected behavior. Edit the inputs in `scripts/reference-inputs.ts` to add OpenAI and ComputerUse cases. The generator runs ComputerUse with a mock Linux command runner.
+
+| When the source changes              | Run from the repository root                                                                        |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Browser client                       | `pnpm --filter @yukino.js/yukino build:browser` followed by `make -C apps/yukino sync-browser-dist` |
+| Terminal palettes                    | `go generate ./apps/yukino/internal/ui`                                                             |
+| CodeMode, Workflow or QuickJS        | `go generate ./apps/yukino/internal/js_vm`                                                          |
+| OpenAI, ComputerUse or MCP contracts | `pnpm sync:go`                                                                                      |
+| Remote server failure behavior       | `make -C apps/yukino generate-host-failures` and review the fixture diff                            |
 
 ## Validation
 

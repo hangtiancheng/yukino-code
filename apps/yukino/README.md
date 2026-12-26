@@ -630,6 +630,8 @@ return load("counts");
 
 Calls use the agent's filters, permissions, hooks and concurrency rules. MCP servers support `exposure` and `tool_exposure` rules. An exact tool name wins over a wildcard. A `code-mode` tool is available only to scripts and a `hidden` tool is unavailable. Successful scripts commit their JSON store on the active session branch. A failed script discards store changes. Tool side effects persist. On resume, Go restores recorded final results and reports interrupted calls without retrying them.
 
+The Go binary embeds `internal/js_vm/quickjs.wasm`. After `pnpm install --frozen-lockfile`, `go generate ./apps/yukino/internal/js_vm` copies the WASM file from the SDK's pinned [quickjs-wasi](https://github.com/vercel-labs/quickjs-wasi) npm package and formats the two TypeScript preludes. `pnpm check:generated` verifies the embedded bytes against the installed package. Running the Go binary needs no separate JavaScript installation.
+
 Both CodeMode and Workflow run in process on the same quickjs-wasi (QuickJS-NG) engine as TypeScript, executed through wazero. Enable scripting only for trusted workloads. Each VM enforces a 256 MiB heap limit and a 256 KiB stack limit. The default deadline is five minutes, including queue time. CodeMode accepts `timeout_ms` up to 3,600,000 and `max_output_tokens` up to 100,000 (default 10,000). The process reserves two CodeMode slots, one root Workflow slot and one child Workflow slot.
 
 ### Workflows

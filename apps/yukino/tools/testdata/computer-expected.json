@@ -1,9 +1,9 @@
 {
   "sha256": {
-    "computer-use.ts": "1c77da25b3109c030a3908a01f93fbaad831e36302cdede4c1a0530390485370",
+    "computer-use.ts": "2d21303eeb5292c8ded883bbf244795dfd392e25ba263ce2919f39aeb01a0857",
     "snippets.ts": "02a11904f8043666385b171776b2e0c00b0d67e4593a48ab863ed993c1bb94f6",
-    "constants.ts": "7abeff289636c68d68f376446d1c53375e9faee31274b944800ef1f1e6463606",
-    "prompts.ts": "3a9667895edccc929f460f8647ffc219920e2accb54c65631b1192f0b4f6f9f0"
+    "constants.ts": "9e021f5b9d4d470729d8cf93cf1121043eca20f2a6e02c0529b59ab540e4df8e",
+    "prompts.ts": "c1faae5327792b58e307a3ff7ae6aba31276ee6749dc84d72e9e2fb3045c7887"
   },
   "cases": [
     {

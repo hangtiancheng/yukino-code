@@ -5,7 +5,7 @@ const lint = (directory: string): string =>
 
 const config = {
   "packages/yukino/{src,tests}/**/*.{ts,tsx}": lint("packages/yukino"),
-  "packages/mcp/{src,tests}/**/*.{ts,tsx}": lint("packages/mcp"),
+  "packages/mcp/{src,tests,scripts}/**/*.{ts,tsx}": lint("packages/mcp"),
   "packages/app/**/*.{ts,tsx}": lint("packages/app"),
   "packages/mobile/**/*.{js,mjs,ts,tsx}": lint("packages/mobile"),
   "apps/yukino/{scripts,tests}/*.ts": lint("apps/yukino"),

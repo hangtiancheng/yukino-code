@@ -2,21 +2,21 @@
 // Run from packages/app: pnpm build:workspace && pnpm build && pnpm exec tsx tests/e2e-tour.ts
 // Screenshots and a manifest land in ./dist-e2e; the fixture home is temporary.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { type ChildProcess, execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
 import {
   mkdir,
-  mkdtemp,
+  mkdtempDisposable,
   readFile,
   readdir,
   realpath,
-  rm,
   writeFile,
 } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { terminalCommand } from "@main/terminal-command.ts";
 import {
   _electron,
   expect as baseExpect,
@@ -24,10 +24,13 @@ import {
   type Page,
 } from "@playwright/test";
 import type { RuntimeSnapshot } from "@shared/workspace-types.ts";
+import type { BrowserWindow } from "electron";
+import sharp from "sharp";
+
+import { tourConfig, tourEnvironment } from "./tour-config.ts";
 
 const expect = baseExpect.configure({ timeout: 10_000 });
 const outDir = resolve("dist-e2e");
-const require = createRequire(import.meta.url);
 
 interface Shot {
   file: string;
@@ -278,7 +281,6 @@ async function approveWorkflow(page: Page): Promise<void> {
 
 interface Context {
   fixture: string;
-  home: string;
   project: string;
   loose: string;
   profile: string;
@@ -286,35 +288,50 @@ interface Context {
   env: Record<string, string>;
 }
 
-async function launch(ctx: Context): Promise<ElectronApplication> {
+async function withDesktop(
+  ctx: Context,
+  runPhase: (desktop: ElectronApplication, page: Page) => Promise<void>,
+): Promise<void> {
   const desktop = await _electron.launch({
     env: ctx.env,
     args: [ctx.launcher],
     timeout: 45_000,
   });
-  const page = await desktop.firstWindow();
-  currentPage = page;
-  await page.waitForFunction(() => Boolean(window.electronApi), {
-    timeout: 20_000,
-  });
-  await desktop.evaluate(({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows()[0];
-    if (window.isMaximized()) {
-      window.unmaximize();
-    }
-    window.setSize(1440, 900);
-  });
-  return desktop;
+  const child = desktop.process();
+  try {
+    const page = await desktop.firstWindow();
+    currentPage = page;
+    await page.waitForFunction(() => Boolean(window.electronApi), undefined, {
+      timeout: 20_000,
+    });
+    const workspace = await desktop.browserWindow(page);
+    await workspace.evaluate((win: BrowserWindow) => {
+      if (win.isMaximized()) {
+        win.unmaximize();
+      }
+      win.setSize(1440, 900);
+    });
+    await runPhase(desktop, page);
+  } finally {
+    currentPage = undefined;
+    await shutdown(desktop, child);
+  }
 }
 
-async function shutdown(desktop: ElectronApplication): Promise<void> {
-  const child = desktop.process();
-  await Promise.race([
-    desktop.close().catch(() => undefined),
-    new Promise((resolve) => setTimeout(resolve, 8_000)),
-  ]);
-  if (child.exitCode === null && child.signalCode === null) {
-    child.kill("SIGKILL");
+async function shutdown(
+  desktop: ElectronApplication,
+  child: ChildProcess,
+): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+  const kill = setTimeout(() => child.kill("SIGKILL"), 8_000);
+  try {
+    const exited = once(child, "exit");
+    void desktop.close().catch(() => undefined);
+    await exited;
+  } finally {
+    clearTimeout(kill);
   }
 }
 
@@ -352,10 +369,7 @@ async function answerTrust(
   await expect(taskInput(page)).toBeVisible({ timeout: 60_000 });
 }
 
-async function setup(): Promise<Context> {
-  const fixture = await realpath(
-    await mkdtemp(join(tmpdir(), "yukino-e2e-tour-")),
-  );
+async function setup(fixture: string): Promise<Context> {
   const home = join(fixture, "home");
   const project = join(fixture, "project");
   const loose = join(fixture, "loose");
@@ -366,20 +380,10 @@ async function setup(): Promise<Context> {
   await mkdir(profile);
   await mkdir(outDir, { recursive: true });
 
-  const realConfig = await readFile(
-    join(homedir(), ".yukino", "config.yaml"),
-    "utf8",
-  );
-  const fixtureServer = [
-    "  - name: fixture",
-    "    command: node",
-    "    args:",
-    `      - ${join(fixture, "mcp-server.cjs")}`,
-  ].join("\n");
-  const config = realConfig.includes("mcp_servers:")
-    ? realConfig.replace("mcp_servers:", `mcp_servers:\n${fixtureServer}`)
-    : `${realConfig}\nmcp_servers:\n${fixtureServer}\n`;
-  await writeFile(join(home, ".yukino", "config.yaml"), config);
+  const env = tourEnvironment(home);
+  const git = (...args: string[]): void => {
+    execFileSync("git", args, { cwd: project, env });
+  };
 
   const serverSource = `
 const { createRequire } = require("node:module");
@@ -435,11 +439,9 @@ void server.connect(new StdioServerTransport());
 `;
   await writeFile(join(fixture, "mcp-server.cjs"), serverSource);
 
-  execFileSync("git", ["init", "--quiet"], { cwd: project });
-  execFileSync("git", ["config", "user.email", "tour@example.com"], {
-    cwd: project,
-  });
-  execFileSync("git", ["config", "user.name", "E2E Tour"], { cwd: project });
+  git("init", "--quiet");
+  git("config", "user.email", "tour@example.com");
+  git("config", "user.name", "E2E Tour");
   await writeFile(
     join(project, "README.md"),
     "# Tour project\n\nA fixture project for the desktop e2e tour.\n",
@@ -460,14 +462,6 @@ void server.connect(new StdioServerTransport());
   await writeFile(join(project, "ignored", "secret.txt"), "ignored content\n");
   await writeFile(join(project, "debug.log"), "ignored log\n");
   await mkdir(join(project, "assets"));
-  const sharp = require("sharp") as (options: {
-    create: {
-      width: number;
-      height: number;
-      channels: 3;
-      background: { r: number; g: number; b: number };
-    };
-  }) => { png: () => { toFile: (path: string) => Promise<unknown> } };
   await sharp({
     create: {
       width: 1400,
@@ -507,8 +501,8 @@ void server.connect(new StdioServerTransport());
       "return results;",
     ].join("\n"),
   );
-  execFileSync("git", ["add", "."], { cwd: project });
-  execFileSync("git", ["commit", "--quiet", "-m", "fixture"], { cwd: project });
+  git("add", ".");
+  git("commit", "--quiet", "-m", "fixture");
   await writeFile(join(project, "hello.ts"), "export const value = 2;\n");
   await writeFile(join(project, "scratch.txt"), "untracked scratch\n");
   await writeFile(join(loose, "notes.txt"), "Local notes\n");
@@ -523,17 +517,22 @@ void server.connect(new StdioServerTransport());
     launcher,
     `const {app}=require("electron"); app.setPath("userData", ${JSON.stringify(profile)}); require(${JSON.stringify(resolve(".vite/main/index.cjs"))});`,
   );
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined) {
-      env[key] = value;
-    }
-  }
-  env.HOME = home;
-  env.USERPROFILE = home;
-  env.ZDOTDIR = home;
-  env.YUKINO_LOG_LEVEL = "debug";
-  return { fixture, home, project, loose, profile, launcher, env };
+  const source = await readFile(
+    join(homedir(), ".yukino", "config.yaml"),
+    "utf8",
+  );
+  const { content, providerEnv } = tourConfig(source, fixture);
+  await writeFile(join(home, ".yukino", "config.yaml"), content, {
+    mode: 0o600,
+  });
+  return {
+    fixture,
+    project,
+    loose,
+    profile,
+    launcher,
+    env: { ...env, ...providerEnv },
+  };
 }
 
 async function phaseWindowChrome(
@@ -634,6 +633,15 @@ async function phaseWindowChrome(
   );
 }
 
+async function expectReply(page: Page, text: string): Promise<void> {
+  const reply = page
+    .getByRole("log")
+    .getByRole("group", { name: "Yukino", exact: true })
+    .last()
+    .locator(".chat-markdown");
+  await expect(reply).toHaveText(text, { timeout: 15_000 });
+}
+
 async function phaseChatBasics(page: Page): Promise<void> {
   await normalize(page);
   await setTheme(page, "light");
@@ -650,12 +658,10 @@ async function phaseChatBasics(page: Page): Promise<void> {
     page,
     "chat-streaming",
     "Real LLM run streaming (ds-anthropic)",
-    "deepseek-reasoner via the Anthropic protocol streams a reply; the thinking trace and Stop task button are visible while the run is active.",
+    "The Anthropic provider streams a reply and the thinking trace and Stop task button are visible while the run is active.",
   );
   await waitRunEnd(page);
-  await expect(
-    page.getByRole("log").getByText("PONG", { exact: false }).first(),
-  ).toBeVisible({ timeout: 15_000 });
+  await expectReply(page, "PONG");
   await shot(
     page,
     "chat-pong",
@@ -1064,7 +1070,7 @@ async function phaseSettings(
     page,
     "settings-models-openai",
     "Provider switched to ds-openai and models loaded",
-    "Switching the active provider reconnects the agent; Load models queries the real /models endpoint and lists deepseek models.",
+    "Switching the active provider reconnects the agent; Load models queries the real /models endpoint and lists available models.",
   );
   const thinking = settings.getByRole("button", { name: "high", exact: true });
   if (await thinking.isVisible().catch(() => false)) {
@@ -1170,14 +1176,12 @@ async function phaseSettings(
   );
   await page.keyboard.press("Escape");
   await chatTurn(page, "Reply with exactly: PONG-OPENAI");
-  await expect(
-    page.getByRole("log").getByText("PONG-OPENAI", { exact: false }).first(),
-  ).toBeVisible({ timeout: 15_000 });
+  await expectReply(page, "PONG-OPENAI");
   await shot(
     page,
     "chat-openai",
     "Real LLM reply over the OpenAI protocol",
-    "The same deepseek-reasoner model answers through ds-openai (OpenAI Chat Completions protocol), verifying both configured providers end to end.",
+    "The ds-openai provider returns the requested reply over the OpenAI protocol.",
   );
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: /ds-anthropic/ }).click();
@@ -1686,7 +1690,7 @@ async function phaseMcp(page: Page): Promise<void> {
     page,
     "mcp-servers",
     "MCP servers connected",
-    "The fixture stdio server and the user's codegraph server are listed with state, scope, tool counts and exposure selects.",
+    "The fixture stdio server is listed with its connection state, scope, tool count and exposure select.",
   );
   const panel = dialog.getByRole("tabpanel");
   const fixtureRow = panel
@@ -2270,11 +2274,26 @@ async function phaseTerminal(page: Page, ctx: Context): Promise<void> {
   const terminal = page.getByRole("region", { name: "Terminal", exact: true });
   const input = terminal.locator(".xterm-helper-textarea");
   const output = terminal.locator(".xterm-rows");
+  if (
+    !terminalCommand({ cols: 80, rows: 24 }, process.platform, ctx.env).stty
+  ) {
+    const line = terminal.getByRole("textbox", { name: "Shell command" });
+    await expect(line).toBeFocused({ timeout: 20_000 });
+    await line.fill(process.platform === "win32" ? "cd" : "pwd");
+    await line.press("Enter");
+    await expect(output).toContainText(/[/\\]project/u);
+    await shot(
+      page,
+      "terminal-line",
+      "Integrated line terminal",
+      "The shell command input reports the project's working directory.",
+    );
+    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    await expect(terminal).toHaveCount(0);
+    await code.click();
+    return;
+  }
   await expect(input).toBeFocused({ timeout: 20_000 });
-  await expect(output).toContainText("%", { timeout: 20_000 });
-  await page.waitForTimeout(1200);
-  await terminal.locator(".xterm-screen").click();
-  await input.focus();
   await page.keyboard.type('test -t 0 && printf "pty_%s\\n" ready; pwd', {
     delay: 40,
   });
@@ -2306,16 +2325,7 @@ async function phaseTerminal(page: Page, ctx: Context): Promise<void> {
   await input.focus();
   await page.keyboard.type('printf "after_%s\\n" interrupt');
   await page.keyboard.press("Enter");
-  const interrupted = await output
-    .getByText("after_interrupt", { exact: false })
-    .waitFor({ state: "visible", timeout: 20_000 })
-    .then(() => true)
-    .catch(() => false);
-  if (!interrupted) {
-    notes.push(
-      "Terminal Ctrl+C interrupt echo was not observed in the visible rows; captured the terminal state for diagnosis.",
-    );
-  }
+  await expect(output).toContainText("after_interrupt", { timeout: 20_000 });
   await shot(
     page,
     "terminal-interrupt",
@@ -2335,15 +2345,16 @@ async function phaseTerminal(page: Page, ctx: Context): Promise<void> {
     "Terminal height resized",
     "The terminal separator drags to resize the panel and remembers the height.",
   );
-  await page.getByRole("button", { name: "Terminal", exact: true }).click();
-  await expect(terminal).toHaveCount(0);
-  await page.getByRole("button", { name: "Terminal", exact: true }).click();
+  await code.click();
+  await expect(terminal).toBeHidden();
+  await code.click();
+  await expect(terminal).toBeVisible();
   await expect(output).toContainText("after_interrupt");
   await shot(
     page,
     "terminal-reopened",
     "Terminal session survives hide/show",
-    "Hiding and reopening the panel keeps the same shell session and scrollback.",
+    "Hiding and reopening the Code workspace keeps the same shell session and scrollback.",
   );
   await input.focus();
   await page.keyboard.type('cd ..; printf "%s" "$$" > .terminal-shell-pid');
@@ -2665,50 +2676,55 @@ async function phaseNarrow(
   page: Page,
   desktop: ElectronApplication,
 ): Promise<void> {
-  await desktop.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0].setSize(920, 680);
-  });
-  await page.waitForTimeout(600);
-  await shot(
-    page,
-    "narrow-920",
-    "Compact 920px workspace",
-    "At 920px the header condenses and the layout stays usable without horizontal overflow.",
+  const workspace = await desktop.browserWindow(page);
+  const { bounds, minWidth } = await workspace.evaluate(
+    (win: BrowserWindow) => ({
+      bounds: win.getBounds(),
+      minWidth: win.getMinimumSize()[0],
+    }),
   );
-  await desktop.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0].setSize(560, 640);
-  });
-  await page.waitForTimeout(600);
-  const collapse = page.getByRole("button", { name: "Collapse sessions" });
-  if (await collapse.isVisible().catch(() => false)) {
-    await collapse.click();
-  }
-  await page
-    .getByRole("button", { name: "Show sessions", exact: true })
-    .click();
-  await page.waitForTimeout(400);
-  await shot(
-    page,
-    "narrow-560-sidebar",
-    "560px window with overlay sidebar",
-    "Below 1000px the session sidebar overlays the workspace instead of squeezing it.",
-  ).catch(() => {
-    notes.push(
-      "The 560px overlay-sidebar screenshot could not be captured (render stability); the 920px compact shot covers responsive layout.",
+  const resize = async (width: number, height: number): Promise<void> => {
+    await workspace.evaluate(
+      (win: BrowserWindow, size) => {
+        win.setSize(size.width, size.height);
+      },
+      { width, height },
     );
-  });
-  const overlayClose = page.getByRole("button", {
-    name: "Close session navigation",
-  });
-  if (await overlayClose.isVisible().catch(() => false)) {
-    await overlayClose.click({ position: { x: 500, y: 200 } });
-  } else {
-    await page.getByRole("button", { name: "Collapse sessions" }).click();
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+  };
+  try {
+    await resize(920, 680);
+    await shot(
+      page,
+      "narrow-920",
+      "Compact 920px workspace",
+      "At 920px the header condenses and the layout stays usable without horizontal overflow.",
+    );
+    await resize(minWidth, 640);
+    const collapse = page.getByRole("button", { name: "Collapse sessions" });
+    if (await collapse.isVisible()) {
+      await collapse.click();
+    }
+    await page
+      .getByRole("button", { name: "Show sessions", exact: true })
+      .click();
+    const overlayClose = page.getByRole("button", {
+      name: "Close session navigation",
+    });
+    await expect(overlayClose).toBeVisible();
+    await shot(
+      page,
+      `narrow-${minWidth}-sidebar`,
+      `${minWidth}px window with overlay sidebar`,
+      "At the minimum supported width the session sidebar overlays the workspace.",
+    );
+    await overlayClose.click({ position: { x: minWidth - 40, y: 200 } });
+    await expect(overlayClose).toBeHidden();
+  } finally {
+    await workspace.evaluate((win: BrowserWindow, previous) => {
+      win.setBounds(previous);
+    }, bounds);
   }
-  await desktop.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0].setSize(1440, 900);
-  });
-  await page.waitForTimeout(400);
 }
 
 async function phaseQuitWithDraft(
@@ -2756,18 +2772,19 @@ async function phaseQuitWithDraft(
   await expect
     .poll(() => readFile(join(ctx.project, "notes.md"), "utf8"))
     .toContain("quit draft");
+  const child = desktop.process();
   await page.getByRole("button", { name: "Close window", exact: true }).click();
   await expect.poll(() => page.isClosed(), { timeout: 20_000 }).toBe(true);
-  const child = desktop.process();
+  if (process.platform === "darwin") {
+    await desktop.evaluate(({ app }) => {
+      app.quit();
+    });
+  }
   await expect.poll(() => child.exitCode, { timeout: 20_000 }).toBe(0);
   notes.push("The app exited gracefully (exit code 0) after saving drafts.");
 }
 
-async function phasePersistence(
-  ctx: Context,
-): Promise<{ desktop: ElectronApplication; page: Page }> {
-  const desktop = await launch(ctx);
-  const page = await desktop.firstWindow();
+async function phasePersistence(page: Page): Promise<void> {
   await answerTrust(page, "persistent", "trust-persistent");
   await normalize(page);
   await page
@@ -2802,7 +2819,6 @@ async function phasePersistence(
     );
   }
   await page.getByRole("button", { name: "Collapse sessions" }).click();
-  return { desktop, page };
 }
 
 async function phaseRevokeTrust(page: Page): Promise<void> {
@@ -2859,9 +2875,7 @@ async function phaseRecovery(ctx: Context): Promise<void> {
     join(ctx.profile, "state.json"),
     JSON.stringify({ cwd: missing }),
   );
-  const desktop = await launch(ctx);
-  try {
-    const page = await desktop.firstWindow();
+  await withDesktop(ctx, async (desktop, page) => {
     await expect(
       page.getByRole("heading", { name: "Unable to open project" }),
     ).toBeVisible({ timeout: 60_000 });
@@ -2905,77 +2919,67 @@ async function phaseRecovery(ctx: Context): Promise<void> {
       "Project reselected and recovered",
       "Choosing the project folder reconnects the agent and restores the workspace.",
     );
-  } finally {
-    await shutdown(desktop);
-  }
+  });
 }
 
 async function run(): Promise<void> {
-  const ctx = await setup();
-  let pending: ElectronApplication | undefined;
+  await using directory = await mkdtempDisposable(
+    join(tmpdir(), "yukino-e2e-tour-"),
+  );
+  const ctx = await setup(await realpath(directory.path));
   let completed = false;
   try {
-    const first = await launch(ctx);
-    pending = first;
-    const page = await first.firstWindow();
-    await answerTrust(page, "once", "trust-once");
-    await shot(
-      page,
-      "workspace-initial",
-      "Workspace after first launch",
-      "The agent initialized with the ds-anthropic provider from the real config; the conversation is empty and ready for input.",
-    );
-    await normalize(page);
+    await withDesktop(ctx, async (first, page) => {
+      await answerTrust(page, "once", "trust-once");
+      await shot(
+        page,
+        "workspace-initial",
+        "Workspace after first launch",
+        "The agent initialized with the ds-anthropic provider from the real config; the conversation is empty and ready for input.",
+      );
+      await normalize(page);
 
-    await step("Window chrome", () => phaseWindowChrome(page, first));
-    await step("Chat basics (real LLM)", () => phaseChatBasics(page));
-    await step("Permission allow", () => phasePermissionAllow(page, ctx));
-    await step("Permission deny", () => phasePermissionDeny(page, ctx));
-    await step("Agent question", () => phaseAsk(page));
-    await step("Plan mode", () => phasePlan(page));
-    await step("Steering, queue and stop", () => phaseSteeringQueue(page));
-    await step("Shell and slash commands", () => phaseShellAndCommands(page));
-    await step("Attachments", () => phaseAttachments(page, first, ctx));
-    await step("Settings and providers", () => phaseSettings(page, first));
-    await step("Command center", () => phaseCommandCenter(page));
-    await step("Agent file edits", () => phaseAgentEdits(page, ctx));
-    await step("Workbench overview", () => phaseWorkbenchOverview(page));
-    await step("Goals", () => phaseGoals(page));
-    await step("Workflows", () => phaseWorkflows(page));
-    await step("Checkpoints", () => phaseCheckpoints(page, ctx));
-    await step("Execution controls", () => phaseControls(page));
-    await step("MCP servers", () => phaseMcp(page));
-    await step("Capabilities and context", () => phaseCapabilities(page));
-    await step("Session branches and transfer", () =>
-      phaseSessionBranches(page, first, ctx),
-    );
-    await step("Session sidebar", () => phaseSidebar(page));
-    await step("Editor", () => phaseEditor(page, ctx));
-    await step("Terminal", () => phaseTerminal(page, ctx));
-    await step("Non-Git folder", () => phaseNonGit(page, first, ctx));
-    await step("Mini monitor", () => phaseMonitor(page, first));
-    await step("Narrow windows", () => phaseNarrow(page, first));
-    await step("Quit with draft", () => phaseQuitWithDraft(page, first, ctx));
-    await shutdown(first);
-    pending = undefined;
-
-    await step("Persistence and trust revocation", async () => {
-      const relaunched = await phasePersistence(ctx);
-      pending = relaunched.desktop;
-      try {
-        await phaseRevokeTrust(relaunched.page);
-      } finally {
-        await shutdown(relaunched.desktop);
-        pending = undefined;
-      }
+      await step("Window chrome", () => phaseWindowChrome(page, first));
+      await step("Chat basics (real LLM)", () => phaseChatBasics(page));
+      await step("Permission allow", () => phasePermissionAllow(page, ctx));
+      await step("Permission deny", () => phasePermissionDeny(page, ctx));
+      await step("Agent question", () => phaseAsk(page));
+      await step("Plan mode", () => phasePlan(page));
+      await step("Steering, queue and stop", () => phaseSteeringQueue(page));
+      await step("Shell and slash commands", () => phaseShellAndCommands(page));
+      await step("Attachments", () => phaseAttachments(page, first, ctx));
+      await step("Settings and providers", () => phaseSettings(page, first));
+      await step("Command center", () => phaseCommandCenter(page));
+      await step("Agent file edits", () => phaseAgentEdits(page, ctx));
+      await step("Workbench overview", () => phaseWorkbenchOverview(page));
+      await step("Goals", () => phaseGoals(page));
+      await step("Workflows", () => phaseWorkflows(page));
+      await step("Checkpoints", () => phaseCheckpoints(page, ctx));
+      await step("Execution controls", () => phaseControls(page));
+      await step("MCP servers", () => phaseMcp(page));
+      await step("Capabilities and context", () => phaseCapabilities(page));
+      await step("Session branches and transfer", () =>
+        phaseSessionBranches(page, first, ctx),
+      );
+      await step("Session sidebar", () => phaseSidebar(page));
+      await step("Editor", () => phaseEditor(page, ctx));
+      await step("Terminal", () => phaseTerminal(page, ctx));
+      await step("Non-Git folder", () => phaseNonGit(page, first, ctx));
+      await step("Mini monitor", () => phaseMonitor(page, first));
+      await step("Narrow windows", () => phaseNarrow(page, first));
+      await step("Quit with draft", () => phaseQuitWithDraft(page, first, ctx));
     });
+
+    await step("Persistence and trust revocation", () =>
+      withDesktop(ctx, async (_desktop, page) => {
+        await phasePersistence(page);
+        await phaseRevokeTrust(page);
+      }),
+    );
 
     await step("Missing project recovery", () => phaseRecovery(ctx));
     completed = true;
   } finally {
-    if (pending) {
-      await shutdown(pending);
-    }
     const logDirectory = join(ctx.profile, "logs");
     const logFiles = await readdir(logDirectory).catch(() => [] as string[]);
     for (const name of logFiles.filter((file) => file.endsWith(".jsonl"))) {
@@ -2988,7 +2992,6 @@ async function run(): Promise<void> {
       JSON.stringify({ manifest, defects, notes, completed }, null, 2),
     );
     manifestWritten = true;
-    await rm(ctx.fixture, { recursive: true, force: true });
   }
   console.log(
     `\nTour finished: ${String(manifest.length)} screenshots, ${String(defects.length)} defects, completed=${String(completed)}`,

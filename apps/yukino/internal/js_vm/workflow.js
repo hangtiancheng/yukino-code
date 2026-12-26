@@ -1,21 +1,3 @@
-/**
- * Workflow VM bootstrap — evaluated inside the Go (goja) embedded JS runtime,
- * not Node. Kept as JS because the host loads it as raw source text. Defines
- * the `args`/`budget`/`agent`/`workflow`/`phase`/`log`/`parallel`/`pipeline`
- * globals and returns a flush function that drains pending notifications.
- *
- * Injected host bridge (captured, then deleted from globalThis):
- * - `__workflowCall(name: string, encodedArgs: string): Promise<string>`
- *   resolves to JSON `{ data, budgetSpent }`; rejects with an Error carrying
- *   a `budgetSpent` number.
- *
- * @param {object} config
- * @param {number} config.budgetSpent Budget already consumed.
- * @param {number | null} config.budgetTotal Total budget, or null for unlimited.
- * @param {unknown} config.args Frozen workflow arguments.
- * @param {number} config.maxItems Cap for parallel/pipeline item counts.
- * @returns {() => Promise<void>} Flushes notifications and pending invocations.
- */
 (config) => {
   "use strict";
   const bridge = globalThis.__workflowCall;

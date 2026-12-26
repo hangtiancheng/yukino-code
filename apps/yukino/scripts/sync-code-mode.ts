@@ -1,33 +1,37 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
 
 import { format } from "prettier";
+import { tsImport } from "tsx/esm/api";
+import { z } from "zod";
+
+import { root, syncFile } from "./generated-file.ts";
+
+const pkg = join(root, "packages/yukino");
+const sdk = createRequire(join(pkg, "package.json"));
+const { dependencies } = z
+  .object({ dependencies: z.object({ "quickjs-wasi": z.string() }) })
+  .parse(sdk("./package.json"));
+const expected = dependencies["quickjs-wasi"];
+const installed = z
+  .object({ version: z.string() })
+  .parse(sdk("quickjs-wasi/package.json"));
+if (installed.version !== expected) {
+  throw new Error(
+    `Expected quickjs-wasi@${expected}, found ${installed.version}. Run pnpm install --frozen-lockfile`,
+  );
+}
+syncFile("wasm", readFileSync(sdk.resolve("quickjs-wasi/quickjs.wasm")));
 
 for (const [module, name, output] of [
-  ["code-mode", "CODE_MODE", "prelude"],
-  ["workflow", "WORKFLOW", "workflow"],
-]) {
-  const source = readFileSync(
-    new URL(
-      `../../../packages/yukino/src/${module}/snippets.ts`,
-      import.meta.url,
-    ),
-    "utf8",
+  ["code-mode", "CODE_MODE_PRELUDE_SOURCE", "prelude"],
+  ["workflow", "WORKFLOW_PRELUDE_SOURCE", "workflow"],
+] as const) {
+  const snippets: unknown = await tsImport(
+    `../../../packages/yukino/src/${module}/snippets.ts`,
+    { parentURL: import.meta.url, tsconfig: join(pkg, "tsconfig.json") },
   );
-  const marker = name + "_PRELUDE_SOURCE = String.raw`";
-  const start = source.indexOf(marker);
-  const end = source.indexOf("`;", start + marker.length);
-  if (start < 0 || end < 0) {
-    throw new Error(`Cannot extract ${module} prelude`);
-  }
-  const file = new URL(`../internal/js_vm/${output}.js`, import.meta.url);
-  const body = await format(source.slice(start + marker.length, end), {
-    parser: "babel",
-  });
-  if (process.argv.includes("--check")) {
-    if (readFileSync(file, "utf8") !== body) {
-      throw new Error("Run go generate ./apps/yukino/internal/js_vm");
-    }
-  } else {
-    writeFileSync(file, body);
-  }
+  const source = z.object({ [name]: z.string().min(1) }).parse(snippets);
+  syncFile(output, await format(source[name], { parser: "babel" }));
 }

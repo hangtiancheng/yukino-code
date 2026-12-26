@@ -78,6 +78,8 @@ On headless Linux, the native tests need a window manager for minimize and resto
 
 UI tests use a mock Agent; Electron tests use temporary projects and an isolated application data directory without sending model requests. macOS uses the locally installed Chrome by default; other platforms can run `pnpm exec playwright install chromium` or specify a browser through `CHROME_PATH`.
 
+The optional `pnpm test:e2e` screenshot tour sends live requests and can incur charges. It uses the `ds-anthropic` and `ds-openai` providers from `~/.yukino/config.yaml`, a temporary home and project, and one local fixture MCP server. It excludes user hooks, extensions, permission settings and other MCP servers. Some steps allow all tools, including shell commands. Run the tour in an isolated environment with test credentials. Screenshots, diagnostics and the manifest are written to `dist-e2e/`.
+
 ## Diagnostics
 
 App diagnostics use Pino. Each launch writes a private JSONL file to `logs/` inside Electron's `userData` directory; **Settings → Open logs** opens this folder. App log files older than 30 days are removed on startup. Development also mirrors logs to stderr.

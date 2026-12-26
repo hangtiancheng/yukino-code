@@ -343,6 +343,9 @@ importers:
       '@tanstack/react-virtual':
         specifier: 3.14.21
         version: 3.14.21(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@types/js-yaml':
+        specifier: ^4.0.9
+        version: 4.0.9
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5
@@ -400,6 +403,9 @@ importers:
       i18next:
         specifier: ^27.2.16
         version: 27.2.16(typescript@5.9.3)
+      js-yaml:
+        specifier: ^4.3.3
+        version: 4.3.3
       lucide-react:
         specifier: ^1.91.0
         version: 1.91.0(@types/react@19.3.3)(react@19.2.7)
@@ -427,6 +433,9 @@ importers:
       shadcn:
         specifier: ^4.24.1
         version: 4.24.1(supports-color@11.0.0)
+      sharp:
+        specifier: ^0.35.6
+        version: 0.35.6(@types/node@24.19.5)
       shiki:
         specifier: 4.6.0
         version: 4.6.0

@@ -18,6 +18,10 @@ go test -race ./apps/mcp/...
 go vet ./apps/mcp/...
 ```
 
+## Tool contracts
+
+Run `pnpm sync:go` at the repository root after changing TypeScript tool schemas, annotations or MCP App metadata. The [generator](../../packages/mcp/scripts/go-contracts.ts) lists tools over an in-memory transport without initializing backends. It preserves the Go server's JSONC configuration descriptions, MySQL URL restriction and franz-go options. Review `internal/tools/contracts.json` alongside the Go handlers. `pnpm check:generated` checks for drift.
+
 ## Configuration and transports
 
 Without `--config`, the server looks for `.config.jsonc` in the working directory and uses defaults if that file is absent. An explicit `--config` requires a readable JSON or JSONC file, even when the path is `.config.jsonc`. Invalid configuration stops startup.

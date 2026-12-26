@@ -1,5 +1,5 @@
 /**
- * Workflow bridge — evaluated inside the Go (goja) embedded JS runtime, not
+ * Workflow bridge — evaluated inside the embedded QuickJS runtime, not
  * Node. Kept as JS because the host loads it as raw source text. Installs
  * `globalThis.__workflowCall` (JSON-encoding invoke + budget accounting),
  * runs the workflow body, then serializes its result.

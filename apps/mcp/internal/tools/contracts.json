@@ -92,7 +92,7 @@
         }
       },
       "required": ["sql"],
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "annotations": {
       "readOnlyHint": false,
@@ -120,7 +120,7 @@
         }
       },
       "required": ["html"],
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "annotations": {
       "readOnlyHint": true,
@@ -138,8 +138,7 @@
   "docs_sync": {
     "inputSchema": {
       "type": "object",
-      "properties": {},
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "properties": {}
     },
     "annotations": {
       "readOnlyHint": false,
@@ -166,7 +165,7 @@
         }
       },
       "required": ["query"],
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "annotations": {
       "readOnlyHint": true,
@@ -204,7 +203,7 @@
             "type": "string"
           },
           "additionalProperties": {
-            "$ref": "#/definitions/__schema0"
+            "$ref": "#/$defs/__schema0"
           }
         },
         "headers": {
@@ -231,8 +230,8 @@
           "maximum": 9007199254740991
         }
       },
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "definitions": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
         "__schema0": {
           "anyOf": [
             {
@@ -250,7 +249,7 @@
             {
               "type": "array",
               "items": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             },
             {
@@ -259,7 +258,7 @@
                 "type": "string"
               },
               "additionalProperties": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             }
           ]
@@ -309,7 +308,7 @@
         }
       },
       "required": ["args"],
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "annotations": {
       "readOnlyHint": false,
@@ -361,11 +360,7 @@
         },
         "body": {
           "description": "JSON body for POST/PUT APIs (dashboard models, /api/ds/query requests, annotations), or a string sent verbatim. Set content-type through headers when using raw text.",
-          "allOf": [
-            {
-              "$ref": "#/definitions/__schema0"
-            }
-          ]
+          "$ref": "#/$defs/__schema0"
         },
         "headers": {
           "default": {},
@@ -386,8 +381,8 @@
           "maximum": 9007199254740991
         }
       },
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "definitions": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
         "__schema0": {
           "anyOf": [
             {
@@ -405,7 +400,7 @@
             {
               "type": "array",
               "items": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             },
             {
@@ -414,7 +409,7 @@
                 "type": "string"
               },
               "additionalProperties": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             }
           ]
@@ -443,8 +438,8 @@
           "minLength": 1
         },
         "config": {
-          "default": {},
           "description": "franz-go client options: requestTimeout, connectTimeout, retries (integer), retryDelay, acks (-1/0/1), compression, groupId, maxWaitTime, maxBytes, maxBytesPerPartition, autocreateTopics, nested tls (ca_file/cert_file/key_file/server_name/insecure_skip_verify) and sasl (mechanism/username/password/token). Legacy librdkafka keys are rejected.",
+          "default": {},
           "type": "object",
           "propertyNames": {
             "type": "string"
@@ -621,7 +616,7 @@
         }
       },
       "required": ["operation"],
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "annotations": {
       "readOnlyHint": false,
@@ -659,7 +654,7 @@
             "type": "string"
           },
           "additionalProperties": {
-            "$ref": "#/definitions/__schema0"
+            "$ref": "#/$defs/__schema0"
           }
         },
         "database": {
@@ -691,8 +686,8 @@
           "maximum": 9007199254740991
         }
       },
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "definitions": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
         "__schema0": {
           "anyOf": [
             {
@@ -710,7 +705,7 @@
             {
               "type": "array",
               "items": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             },
             {
@@ -719,7 +714,7 @@
                 "type": "string"
               },
               "additionalProperties": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             }
           ]
@@ -842,7 +837,7 @@
           "maximum": 9007199254740991
         }
       },
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "annotations": {
       "readOnlyHint": false,
@@ -871,14 +866,14 @@
             "type": "string"
           },
           "additionalProperties": {
-            "$ref": "#/definitions/__schema0"
+            "$ref": "#/$defs/__schema0"
           },
           "description": "Raw MongoDB command document, accepting Extended JSON for BSON types. There is no operation allowlist."
         }
       },
       "required": ["command"],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "definitions": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
         "__schema0": {
           "anyOf": [
             {
@@ -896,7 +891,7 @@
             {
               "type": "array",
               "items": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             },
             {
@@ -905,7 +900,7 @@
                 "type": "string"
               },
               "additionalProperties": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             }
           ]
@@ -933,13 +928,13 @@
           "description": "Optional positional parameters ($1, $2 for PostgreSQL; ? for MySQL).",
           "type": "array",
           "items": {
-            "$ref": "#/definitions/__schema0"
+            "$ref": "#/$defs/__schema0"
           }
         }
       },
       "required": ["sql"],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "definitions": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
         "__schema0": {
           "anyOf": [
             {
@@ -957,7 +952,7 @@
             {
               "type": "array",
               "items": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             },
             {
@@ -966,7 +961,7 @@
                 "type": "string"
               },
               "additionalProperties": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             }
           ]
@@ -999,13 +994,13 @@
           "description": "Optional positional parameters ($1, $2 for PostgreSQL; ? for MySQL).",
           "type": "array",
           "items": {
-            "$ref": "#/definitions/__schema0"
+            "$ref": "#/$defs/__schema0"
           }
         }
       },
       "required": ["sql"],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "definitions": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
         "__schema0": {
           "anyOf": [
             {
@@ -1023,7 +1018,7 @@
             {
               "type": "array",
               "items": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             },
             {
@@ -1032,7 +1027,7 @@
                 "type": "string"
               },
               "additionalProperties": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             }
           ]
@@ -1089,11 +1084,7 @@
         },
         "body": {
           "description": "JSON body, or a string sent verbatim for form-encoded requests. Set content-type through headers when using raw text.",
-          "allOf": [
-            {
-              "$ref": "#/definitions/__schema0"
-            }
-          ]
+          "$ref": "#/$defs/__schema0"
         },
         "headers": {
           "default": {},
@@ -1114,8 +1105,8 @@
           "maximum": 9007199254740991
         }
       },
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "definitions": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
         "__schema0": {
           "anyOf": [
             {
@@ -1133,7 +1124,7 @@
             {
               "type": "array",
               "items": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             },
             {
@@ -1142,7 +1133,7 @@
                 "type": "string"
               },
               "additionalProperties": {
-                "$ref": "#/definitions/__schema0"
+                "$ref": "#/$defs/__schema0"
               }
             }
           ]
@@ -1179,7 +1170,7 @@
         }
       },
       "required": ["commands"],
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "annotations": {
       "readOnlyHint": false,
