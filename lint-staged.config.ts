@@ -1,11 +1,8 @@
-/**
- * @param {string} directory
- * @returns {string}
- */
-const lint = (directory) =>
+import type { Configuration } from "lint-staged";
+
+const lint = (directory: string): string =>
   `pnpm --dir ${directory} exec eslint --fix --quiet --no-warn-ignored`;
 
-/** @satisfies {import("lint-staged").Configuration} */
 const config = {
   "packages/yukino/{src,tests}/**/*.{ts,tsx}": lint("packages/yukino"),
   "packages/mcp/{src,tests}/**/*.{ts,tsx}": lint("packages/mcp"),
@@ -15,6 +12,6 @@ const config = {
   "*.go": "gofmt -w",
   "*.{json,jsonc,js,cjs,mjs,jsx,ts,cts,mts,tsx,html,css,scss,md,mdx,yaml,yml}":
     "prettier --write",
-};
+} satisfies Configuration;
 
 export default config;

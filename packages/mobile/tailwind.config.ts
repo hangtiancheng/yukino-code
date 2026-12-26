@@ -1,4 +1,5 @@
 import nativewind from "nativewind/dist/tailwind/index.js";
+import type { Config } from "tailwindcss";
 
 export default {
   content: ["./src/**/*.{ts,tsx}"],
@@ -15,4 +16,4 @@ export default {
       },
     },
   },
-};
+} satisfies Config;

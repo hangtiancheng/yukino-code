@@ -18,7 +18,7 @@ extensions.configure<LibraryExtension> {
     val suffix = variant.replaceFirstChar { it.uppercase() }
     val buildHarness = tasks.register<Exec>("buildYukino${suffix}Harness") {
       workingDir("../../..")
-      commandLine("node", "scripts/build-harness.mjs", variant)
+      commandLine("node", "scripts/build-harness.ts", variant)
     }
     tasks.matching { it.name == "pre${suffix}Build" }.configureEach {
       dependsOn(buildHarness)

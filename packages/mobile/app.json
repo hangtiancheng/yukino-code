@@ -52,7 +52,7 @@
         }
       ],
       "expo-secure-store",
-      "./modules/yukino-harness/app.plugin.js",
+      "./modules/yukino-harness/app.plugin.ts",
       [
         "expo-localization",
         {

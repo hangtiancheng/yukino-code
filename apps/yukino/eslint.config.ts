@@ -1,6 +1,6 @@
 import { defineConfig } from "eslint/config";
 
-import reference from "../../packages/yukino/eslint.config.mts";
+import reference from "../../packages/yukino/eslint.config.ts";
 
 export default defineConfig(
   reference,

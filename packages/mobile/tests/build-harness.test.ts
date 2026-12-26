@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { harnessBuildArgs } from "../scripts/build-harness.mjs";
+import { harnessBuildArgs } from "../scripts/build-harness.ts";
 
 test("debug builds retain symbols and disable optimizations only in Yukino", () => {
   const args = harnessBuildArgs("debug");

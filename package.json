@@ -41,10 +41,10 @@
     "check:fix": "pnpm format:repo && pnpm --workspace-concurrency=2 -r check:fix && pnpm check:repo",
     "commitlint": "commitlint",
     "lint-staged": "lint-staged --concurrent false",
-    "format:repo": "prettier --write \"*.md\" \"*.mjs\" package.json pnpm-workspace.yaml \".github/**/*.{yml,md}\" \"apps/**/*.md\" \"nix/**/*.md\"",
-    "check:repo": "pnpm typecheck:config && prettier --check \"*.md\" \"*.mjs\" package.json pnpm-workspace.yaml \".github/**/*.{yml,md}\" \"apps/**/*.md\" \"nix/**/*.md\" \"packages/*/package.json\"",
+    "format:repo": "prettier --write \"*.md\" \"*.ts\" package.json pnpm-workspace.yaml \".github/**/*.{yml,md}\" \"apps/**/*.md\" \"nix/**/*.md\"",
+    "check:repo": "pnpm typecheck:config && prettier --check \"*.md\" \"*.ts\" package.json pnpm-workspace.yaml \".github/**/*.{yml,md}\" \"apps/**/*.md\" \"nix/**/*.md\" \"packages/*/package.json\"",
     "check:go": "make -C apps/yukino check && go vet ./apps/mcp/... && go test -race ./apps/mcp/...",
-    "typecheck:config": "tsc --noEmit --strict --allowJs --checkJs --skipLibCheck --module nodenext --target es2023 commitlint.config.mjs lint-staged.config.mjs"
+    "typecheck:config": "tsc --noEmit --strict --skipLibCheck --module nodenext --target es2023 commitlint.config.ts lint-staged.config.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

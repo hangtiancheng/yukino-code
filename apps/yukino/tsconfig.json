@@ -6,5 +6,5 @@
     "noEmit": true,
     "noUnusedParameters": true
   },
-  "include": ["scripts/**/*.ts", "tests/**/*.ts", "eslint.config.mts"]
+  "include": ["scripts/**/*.ts", "tests/**/*.ts", "eslint.config.ts"]
 }

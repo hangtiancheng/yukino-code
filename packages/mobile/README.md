@@ -71,7 +71,7 @@ CI runs the package checks against the built SDK. See [Contributing](../../CONTR
 
 ### Android development builds
 
-Gradle runs `scripts/build-harness.mjs` for the requested build type. Debug and release use separate output directories under `modules/yukino-harness/android/build/generated/jniLibs`. Each package includes one ARM64 Go executable at `arm64-v8a/libyukino.so`. The config plugin enables extraction. iOS builds exclude this module.
+Gradle runs `scripts/build-harness.ts` for the requested build type. Debug and release use separate output directories under `modules/yukino-harness/android/build/generated/jniLibs`. Each package includes one ARM64 Go executable at `arm64-v8a/libyukino.so`. The config plugin enables extraction. iOS builds exclude this module.
 
 The script sets `GOOS=android` and `GOARCH=arm64` and passes through the compiler environment. Check `GOOS=android GOARCH=arm64 go env CGO_ENABLED CC CXX` in a Unix shell. If cgo is enabled, point `CC` and `CXX` at the Android NDK ARM64 Clang drivers for the app’s API level and provide any required target libraries. A host compiler may fail on Android headers or produce an incompatible binary. Clear host-only compiler overrides to use Go’s cross-build defaults.
 

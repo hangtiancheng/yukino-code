@@ -5,7 +5,7 @@
     "playwright.config.ts",
     "vitest.config.ts",
     "scripts/*.ts",
-    "*.config.mts",
+    "*.config.ts",
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*"

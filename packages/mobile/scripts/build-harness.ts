@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import type { ExecFileSyncOptions } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -8,7 +9,7 @@ const output = resolve(
   "../modules/yukino-harness/android/build/generated/jniLibs",
 );
 
-export function harnessBuildArgs(variant = "release") {
+export function harnessBuildArgs(variant = "release"): string[] {
   if (variant !== "debug" && variant !== "release") {
     throw new Error("Expected a debug or release harness build");
   }
@@ -26,7 +27,7 @@ export function harnessBuildArgs(variant = "release") {
 
 if (import.meta.main) {
   const args = harnessBuildArgs(process.argv[2]);
-  const options = { cwd: root, stdio: "inherit" };
+  const options: ExecFileSyncOptions = { cwd: root, stdio: "inherit" };
   if (
     !existsSync(resolve(root, "apps/yukino/remote/browser/dist/index.html"))
   ) {
