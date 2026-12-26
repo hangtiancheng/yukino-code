@@ -30,6 +30,10 @@ The server reads environment variables and an optional `.env` in its working dir
 
 For project-specific setup, see [project MCP configuration](../yukino/README.md#project-level-mcp-servers-mcpjson). A broken project file does not prevent Yukino from starting. Check the agent logs for skipped declarations. The [Go server](../../apps/mcp/README.md) exposes the same catalog. Follow the [contribution guide](../../CONTRIBUTING.md) when changing tools.
 
+The harness handles local file searches with `Grep`. The MCP server and its semantic `docs_tool` search run independently of ripgrep. The Node harness shell fallback applies to Bash commands only. Configured MCP executables must still be installed.
+
+Both Yukino hosts accept `yukino --yolo` to use `bypassPermissions` for one invocation, including calls to MCP tools. Explicit restrictions, project trust, tool exposure and server-side authorization still apply. This flag belongs to the host CLI and leaves the MCP server configuration unchanged.
+
 ## Image results and host responsibilities
 
 Both hosts pass through images up to 3.75 MiB. Larger animated WebP results become a JPEG of the first frame on the full canvas. Canceling the request also cancels queued or active image conversion and propagates the cancellation to the caller.

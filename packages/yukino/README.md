@@ -25,7 +25,7 @@ Yukino runs in the terminal, in non-interactive print mode, in a browser over We
 - Tool completion events stream as calls finish; conversation history and session logs retain the original call order
 - Asynchronous text reads and batched file edits with overlap validation and preserved line endings
 - Home-relative tool paths (`~` and `~/...`) resolve consistently in file tools, search, and permission checks
-- Grep uses the bundled [`@vscode/ripgrep`](https://github.com/microsoft/vscode-ripgrep) binary and its Unicode-aware default regex engine. File admission and directory pruning happen before content search; ripgrep receives only approved files and cannot recurse. Patterns with unsupported lookaround or backreferences return native syntax errors.
+- Grep loads [bundled ripgrep](https://github.com/microsoft/vscode-ripgrep) on demand. If unavailable, it tries a system `rg` on an absolute PATH outside the working directory, then the pure JavaScript `rg` from [just-bash](https://github.com/vercel-labs/just-bash) in an isolated worker. All backends receive only approved files. The JavaScript engine supports common Unicode patterns, but advanced character classes and word boundaries can differ. Invalid patterns, timeouts and cancellation stop the search. The Linux Bash sandbox still requires system ripgrep.
 - Grep and Glob bound their result bodies to 50 KiB and honor cancellation; Grep shortens long matching lines at UTF-8 boundaries and explains how to read the full text
 - Image reads detect the actual format, including files without an image extension
 - Transient provider failures use bounded, interruptible retries before visible output; incomplete responses cannot execute pending tools
@@ -141,6 +141,7 @@ Use `yukino --help` for the installed binary's option list and `yukino update --
 | `--tools <names>`, `--exclude-tools <names>`, `--no-tools`                                    | Set a comma-separated model tool allowlist, exclusions, or disable direct and indirect model tool calls.                                                     |
 | `--system-prompt <text>`, `--system-prompt-file <path>`, `--append-system-prompt-file <path>` | Replace the system prompt with text or file contents, or append file contents. A replacement passed as text and one passed as a file are mutually exclusive. |
 | `--attachment <path>`                                                                         | Attach a local file to a print-mode prompt. Repeat the flag for several files.                                                                               |
+| `--yolo`                                                                                      | Start in YOLO mode (`bypassPermissions`) for this invocation only.                                                                                           |
 | `--permission-mode <mode>`, `--trust-project`, `--no-project-resources`                       | Set this run's permission mode, grant one-time project trust, or disable project resource loading.                                                           |
 | `update [--tag <tag>]`                                                                        | Update a global install from an npm dist-tag. The default tag is `latest`.                                                                                   |
 
@@ -494,6 +495,8 @@ sandbox:
 # Add only actions you have reviewed and intend to run.
 hooks: []
 ```
+
+Run `yukino --yolo` to start in `bypassPermissions` for this invocation only. It leaves the configured permission mode unchanged. Explicit deny and ask rules, project trust, tool restrictions and the OS sandbox still apply. Combining `--yolo` with `--permission-mode` is an error.
 
 Runtime preferences use `permission_mode` and `theme` in `config.yaml` and take effect on startup. The safe initial permission mode is `default`; `bypassPermissions` is an explicit user opt-in, never an implicit print/RPC default. MCP tools use server `exposure` (`direct`, `deferred`, `code-mode`, `hidden`) and ordered `tool_exposure` rules; omitted exposure is `deferred`. These exposure rules do not authorize connections or execution: keep optional servers disabled until explicitly configured and approved. Automatic TUI update checks and background task support are always enabled. Background shell tasks can be started explicitly, created on timeout, or moved from foreground with Ctrl+B when a task manager is attached.
 
@@ -1276,7 +1279,9 @@ Skills are discovered in user directories and `.agents/skills` from the nearest 
 
 Instructions use the first readable file in each directory, in this order: `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`. An empty override also suppresses that directory's other candidates. User instructions load first, followed by Git-root-to-current-directory instructions; a child override does not erase ancestor instructions. Directory-level `SYSTEM.md` overrides are not implemented.
 
-On POSIX systems, the Bash tool and command hooks prefer Bash and fall back to `sh` when Bash is unavailable. Bash-specific syntax may fail under `sh`. A failed command is never retried in another shell. An explicit `shellPath` overrides discovery for the tool.
+The Node Bash tool and `!`/`!!` try Bash, then system `sh`, then [just-bash](https://github.com/vercel-labs/just-bash) when neither interpreter can start. Discovery uses absolute PATH entries. Use POSIX syntax under `sh`. Once an interpreter starts, the harness returns its result without replaying the command, even on exit 126 or 127. An explicit `shellPath` or the OS sandbox keeps execution on the configured native path. Command hooks still use system shells.
+
+The JavaScript fallback announces itself in the output. It supports built-in commands, pipes and redirection. It reads and writes real files under the working directory, checks file permissions and blocks symlink traversal. It has no network access or host environment variables. External programs such as Git, pnpm and Docker require a system shell. Timeouts, cancellation and background tasks still work. Command output is buffered until completion.
 
 `shellPath` and `shellCommandPrefix` apply to the built-in Bash tool and `!`/`!!` in TUI, SDK, RPC and remote mode. A shell path is passed as one executable argument, including inside native sandboxes; on Windows use a Bash-compatible executable such as Git Bash, rather than PowerShell. The prefix and requested command form one shell process, so exported variables/functions are shared, the complete command participates in model/SDK permission checks and hooks, and cancellation terminates initialization too. PowerShell and custom shell tools retain their own configuration.
 

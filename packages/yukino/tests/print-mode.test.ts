@@ -1407,6 +1407,7 @@ describe("print preauthorization", () => {
     ];
     await runPrintMode({ prompt: "write", outputFormat: "stream-json" });
     expect(existsSync(join(cwd, "unapproved.txt"))).toBe(false);
+    expect(requests).toHaveLength(1);
     expect(process.exitCode).toBe(1);
     expect(finalResult()).toMatchObject({
       status: "failed",

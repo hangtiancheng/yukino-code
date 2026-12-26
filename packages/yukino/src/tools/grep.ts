@@ -1,9 +1,6 @@
 import { stat } from "node:fs/promises";
 import { relative, sep } from "node:path";
-import { createInterface } from "node:readline";
 
-import { rgPath } from "@vscode/ripgrep";
-import { execa } from "execa";
 import type { Path as GlobPath } from "glob";
 import { globIterate } from "glob";
 import { Minimatch } from "minimatch";
@@ -19,16 +16,13 @@ import {
   DEFAULT_MAX_TRAVERSAL_DEPTH,
   GREP_BATCH_MAX_FILES,
   GREP_BATCH_MAX_PATH_BYTES,
-  GREP_STDERR_MAX_BYTES,
-  GREP_TIMEOUT_MS,
-  GREP_TIMEOUT_ERROR,
   MAX_GREP_FILE_BYTES,
-  MAX_MATCH_LINE_BYTES,
   MAX_RESULTS,
   OPERATION_INTERRUPTED_ERROR,
   PATTERN_REQUIRED_ERROR,
   SKIP_DIRS,
 } from "@/tools/constants.js";
+import { createGrepSearch } from "@/tools/grep-backends.js";
 import {
   GREP_DESCRIPTION,
   GREP_INCLUDE_DESCRIPTION,
@@ -36,33 +30,12 @@ import {
   GREP_PATTERN_DESCRIPTION,
 } from "@/tools/prompts.js";
 import { SearchOutput } from "@/tools/search-output.js";
-import { takeUtf8Prefix } from "@/tools/shell-output.js";
 import type { ToolCategory, ToolContext, ToolResult } from "@/tools/types.js";
 import { ValidatedTool } from "@/tools/validated-tool.js";
 import { asErrorString } from "@/utils/index.js";
 import { resolveToolPath } from "@/utils/paths.js";
 
 const log = createChildLogger({ module: "tools" });
-const RipgrepTextSchema = z.union([
-  z.object({ text: z.string() }).transform(({ text }) => text),
-  z
-    .object({ bytes: z.string() })
-    .transform(({ bytes }) => Buffer.from(bytes, "base64").toString("utf8")),
-]);
-const RipgrepMessageSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("match"),
-    data: z.object({
-      path: RipgrepTextSchema,
-      lines: RipgrepTextSchema,
-      line_number: z.number().int().positive(),
-    }),
-  }),
-  z.object({
-    type: z.literal("end"),
-    data: z.object({ binary_offset: z.number().nullable() }),
-  }),
-]);
 
 export interface GrepTraversalLimits {
   maxEntries: number;
@@ -117,6 +90,7 @@ export class GrepTool extends ValidatedTool<
     let entryLimitReached = false;
     let depthLimitReached = false;
 
+    const search = createGrepSearch(ctx, pattern);
     const searchBatch = async (
       paths: string[],
       validate = false,
@@ -133,112 +107,13 @@ export class GrepTool extends ValidatedTool<
           protectPrivateFileSync(file);
         }
       }
-      const execution = execa(
-        rgPath,
-        [
-          "--no-config",
-          "--json",
-          "--ignore-case",
-          "--no-mmap",
-          "--no-ignore",
-          "--hidden",
-          "--threads=1",
-          "--max-depth=0",
-          `--max-filesize=${String(MAX_GREP_FILE_BYTES)}`,
-          `--max-count=${String(MAX_RESULTS + 1)}`,
-          "--regexp",
-          pattern,
-          "--",
-          ...(validate ? ["-"] : files),
-        ],
-        {
-          cwd: ctx.cwd,
-          stdin: "ignore",
-          buffer: false,
-          reject: false,
-          timeout: GREP_TIMEOUT_MS,
-          cancelSignal: ctx.abortSignal,
-          killDescendants: true,
-        },
-      );
-      const child = execution.nodeChildProcess;
-      let failure: Error | undefined;
-      let stderr = "";
-      let timedOut = false;
-      const completion = execution.then((result) => {
-        timedOut = result.timedOut;
-        if (
-          result.failed &&
-          result.exitCode === undefined &&
-          !result.isCanceled &&
-          !result.isTerminated
-        ) {
-          failure = new Error(result.message);
-        }
-        return result.exitCode ?? null;
-      });
-      if (!child.stdout || !child.stderr) {
-        throw new Error("ripgrep output pipes are unavailable");
-      }
-      child.stderr.on("data", (chunk: Buffer) => {
-        stderr = takeUtf8Prefix(
-          stderr + chunk.toString("utf8"),
-          GREP_STDERR_MAX_BYTES,
-        );
-      });
-      const reader = createInterface({
-        input: child.stdout,
-        crlfDelay: Infinity,
-      });
-      let pending: { text: string; shortened: boolean }[] = [];
-      try {
-        for await (const line of reader) {
-          const raw: unknown = JSON.parse(line);
-          const parsed = RipgrepMessageSchema.safeParse(raw);
-          if (!parsed.success) {
-            continue;
-          }
-          const message = parsed.data;
-          if (message.type === "match") {
-            const content = message.data.lines.replace(/\r?\n$/u, "");
-            const preview = takeUtf8Prefix(content, MAX_MATCH_LINE_BYTES);
-            const shortened = preview.length < content.length;
-            pending.push({
-              text: `${relative(ctx.cwd, message.data.path)}:${String(message.data.line_number)}:${preview}${shortened ? "…" : ""}`,
-              shortened,
-            });
-          } else {
-            // ripgrep may emit matches before discovering a NUL byte in the same file.
-            if (message.data.binary_offset === null) {
-              for (const entry of pending) {
-                if (!results.append(entry.text)) {
-                  break;
-                }
-                shortenedLines += Number(entry.shortened);
-              }
-            }
-            pending = [];
-            if (results.limit) {
-              execution.kill();
-              break;
-            }
-          }
-        }
-        await completion;
-      } finally {
-        reader.close();
-        execution.kill();
-        await completion;
-      }
+      const matches = await search(files, results.remaining);
       ctx.abortSignal?.throwIfAborted();
-      if (failure) {
-        throw failure;
-      }
-      if (timedOut) {
-        throw new Error(GREP_TIMEOUT_ERROR);
-      }
-      if (!results.limit && child.exitCode !== 0 && child.exitCode !== 1) {
-        throw new Error(stderr.trim() || "ripgrep search failed");
+      for (const match of matches) {
+        if (!results.append(match.text)) {
+          break;
+        }
+        shortenedLines += Number(match.shortened);
       }
     };
 
@@ -351,7 +226,7 @@ export class GrepTool extends ValidatedTool<
       }
       ctx.abortSignal?.throwIfAborted();
     } catch (error) {
-      log.error({ err: error }, "ripgrep search failed");
+      log.error({ err: error }, "Grep search failed");
       return {
         output: ctx.abortSignal?.aborted
           ? OPERATION_INTERRUPTED_ERROR

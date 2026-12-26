@@ -118,6 +118,7 @@ const flags: [string, ...string[]][] = [
   ["--attachment", "file"],
   ["--stdin"],
   ["--permission-mode", "plan"],
+  ["--yolo"],
   ["--trust-project"],
   ["--no-project-resources"],
   ["--output-format", "text"],

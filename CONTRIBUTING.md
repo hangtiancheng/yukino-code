@@ -41,6 +41,17 @@ go version -m apps/yukino/dist/yukino
 
 For a multi-target check on a Unix host, use `env -u CGO_ENABLED -u CC -u CXX make -C apps/yukino cross-compile` to let Go choose defaults for each target. For a specific cgo build, set the target compiler explicitly, for example `CGO_ENABLED=1 CC=aarch64-linux-gnu-gcc CXX=aarch64-linux-gnu-g++ make -C apps/yukino linux-arm64` with that toolchain installed. Cross-compilation checks linking. Run the resulting binary on the destination to verify dynamic libraries and runtime behavior.
 
+## Node shell fallback
+
+The Node [Bash tool](packages/yukino/src/tools/bash.ts) and `!`/`!!` commands share the same interpreter selection. The [Go harness](apps/yukino/README.md#differences-from-the-node-harness) and local Android sessions use system shells.
+
+1. Discover Bash and then `sh` on absolute PATH entries. If neither can start, launch [the Node helper](packages/yukino/src/tools/bash-worker.ts) with `just-bash`. An explicit `shellPath` or a configured OS sandbox disables automatic JavaScript fallback. Hooks and PowerShell use separate paths.
+2. Retry only a missing or unlaunchable interpreter. Once a PID exists the command may have modified files. Return its status, including 126 and 127. Permission errors on the command, cancellation, timeouts and sandbox failures never trigger a retry.
+3. Apply `shellCommandPrefix` and command permissions before launch. The helper maps the working directory to `ReadWriteFs`, blocks symlink traversal and checks paths with the parent over IPC before reading or writing. Approved changes persist on disk. The helper exposes built-in commands with networking disabled.
+4. Use the [shell process manager](packages/yukino/src/tools/shell-process.ts) for background tasks, cancellation and output limits. The helper identifies itself on startup and returns command output when execution finishes.
+
+[Regression tests](packages/yukino/tests/bash-fallback.test.ts) isolate PATH and cover interpreter launch errors, command replay, file access and task management.
+
 ## Reload the Go Remote server
 
 Run `make -C apps/yukino dev` from the repository root. Make prepares the embedded browser if it is missing and runs a pinned version of [Air](https://github.com/air-verse/air) with Go. The first run needs network access to download the tool. The server runs in `apps/yukino` and listens on `127.0.0.1:18888`. For a USB-connected Android device, run `adb reverse tcp:18888 tcp:18888` to reach it from the phone.

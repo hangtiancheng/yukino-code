@@ -8,6 +8,14 @@ export class SearchOutput {
 
   constructor(private readonly maxMatches: number) {}
 
+  get remaining() {
+    return {
+      maxMatches: this.maxMatches - this.lines.length,
+      maxBytes:
+        MAX_SEARCH_OUTPUT_BYTES - this.bytes - Number(this.lines.length > 0),
+    };
+  }
+
   append(line: string): boolean {
     if (this.lines.length >= this.maxMatches) {
       this.limit = "matches";

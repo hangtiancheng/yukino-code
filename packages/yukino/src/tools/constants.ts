@@ -216,7 +216,7 @@ export const OFFSET_LIMIT_INVALID_ERROR =
   "Error: offset must be >= 0 and limit must be >= 1";
 export const PATTERN_REQUIRED_ERROR = "Error: pattern is required";
 export const GREP_TIMEOUT_ERROR =
-  "ripgrep search timed out; narrow the path or include filter.";
+  "Grep search timed out; narrow the path or include filter.";
 export const URL_REQUIRED_ERROR = "Error: url is required";
 export const FETCH_INTERRUPTED_ERROR = "Error: fetch interrupted";
 export const OUTPUT_REQUIRED_ERROR = "Error: output is required";

@@ -4,7 +4,8 @@ Run commands from the repository root. The root workspace instructions also appl
 
 ## Implementation
 
-- Compare behavior with the corresponding implementation and tests under `packages/yukino`. Preserve user-visible defaults, command names, wire formats, tool schemas, trust decisions and stored data. Use idiomatic Go. ACP and its WebSocket transport are outside the Go port.
+- Compare behavior with the corresponding implementation and tests under `packages/yukino`. Preserve user-visible defaults, command names, wire formats, tool schemas, trust decisions and stored data. Use idiomatic Go.
+- Keep the [harness differences](README.md#differences-from-the-node-harness) explicit. ACP over stdio and WebSocket and the `just-bash` shell fallback are Node-only. Go searches files in process and uses system shells for commands, including on Android.
 - Keep the CLI in `cmd/yukino` and terminal code in `internal/ui`. Public packages must be usable by an embedded host without terminal initialization or process exit handlers. Reuse the shared runtime and tool registry across hosts.
 - Keep [LATEST](LATEST) to one unprefixed semantic version matching [the TypeScript package](../../packages/yukino/package.json). Go embeds this file in the module root and Nix reads it for package metadata. Use `yukino.Version()` in Go.
 - Prefer existing libraries and actively maintained Go dependencies. For cgo or C++ dependencies, document compiler and linker requirements for each target. Let Go select its defaults and respect caller-provided `CGO_ENABLED`, `CC` and `CXX`.

@@ -193,6 +193,33 @@ describe("CLI argument parsing", () => {
     expect(parseCliArgs(["--"])).toEqual({ kind: "ui" });
   });
 
+  it("applies YOLO as an invocation override and rejects conflicting options", () => {
+    for (const args of [
+      [],
+      ["-p", "run"],
+      ["--rpc"],
+      ["--remote"],
+      ["--a2a"],
+      ["--acp"],
+    ]) {
+      expect(parseCliArgs(["--yolo", ...args])).toEqual(
+        parseCliArgs(["--permission-mode", "bypassPermissions", ...args]),
+      );
+    }
+    for (const args of [
+      ["--yolo=false"],
+      ["--permission-mode", "plan", "--yolo"],
+      ["--yolo", "--permission-mode=default"],
+    ]) {
+      expect(() => parseCliArgs(args)).toThrow(CliUsageError);
+    }
+    expect(parseCliArgs(["--", "--yolo"])).toMatchObject({
+      kind: "print",
+      prompt: "--yolo",
+    });
+    expect(parseCliArgs([])).toEqual({ kind: "ui" });
+  });
+
   it("documents the expanded public controls", () => {
     for (const flag of [
       "--rpc",
@@ -205,6 +232,7 @@ describe("CLI argument parsing", () => {
       "--system-prompt-file",
       "--no-persist",
       "--permission-mode",
+      "--yolo",
     ]) {
       expect(CLI_HELP).toContain(flag);
     }

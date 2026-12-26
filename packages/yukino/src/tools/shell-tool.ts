@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import type { PreparedSandboxCommand } from "@/sandbox/index.js";
 import type { TaskManager } from "@/subagent/task-manager.js";
 import { DEFAULT_TIMEOUT, MAX_TIMEOUT } from "@/tools/constants.js";
 import { withCommandExecution } from "@/tools/execution-coordinator.js";
@@ -15,7 +14,10 @@ import {
   discardFd,
   unlinkQuiet,
 } from "@/tools/shell-background.js";
-import { executeShellCommand } from "@/tools/shell-process.js";
+import {
+  executeShellCommand,
+  type PreparedShellCommand,
+} from "@/tools/shell-process.js";
 import type {
   Tool,
   ToolContext,
@@ -42,7 +44,7 @@ export abstract class ShellTool implements Tool {
     ctx: ToolContext,
     command: string,
     outputPath: string,
-  ): PreparedSandboxCommand | Promise<PreparedSandboxCommand>;
+  ): PreparedShellCommand | Promise<PreparedShellCommand>;
 
   backgroundEnabled(): boolean {
     return this.taskManager !== null;
@@ -131,7 +133,7 @@ export abstract class ShellTool implements Tool {
             isError: true,
           };
         }
-        let prepared: PreparedSandboxCommand;
+        let prepared: PreparedShellCommand;
         try {
           prepared = await this.prepareCommand(ctx, command, outputFile.path);
         } catch (error) {

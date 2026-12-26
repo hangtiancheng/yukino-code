@@ -79,7 +79,7 @@ const externalizeNodeBuiltinsPlugin: EsbuildPlugin = {
     build.onResolve(
       {
         filter:
-          /^(?:sharp(?:\/|$)|quickjs-wasi(?:\/|$)|@anthropic-ai\/sandbox-runtime(?:\/|$)|@vscode\/ripgrep(?:\/|$)|write-file-atomic(?:\/|$)|file-type(?:\/|$)|drizzle-orm(?:\/|$))/,
+          /^(?:just-bash$|sharp(?:\/|$)|quickjs-wasi(?:\/|$)|@anthropic-ai\/sandbox-runtime(?:\/|$)|@vscode\/ripgrep(?:\/|$)|write-file-atomic(?:\/|$)|file-type(?:\/|$)|drizzle-orm(?:\/|$))/,
       },
       (args) => ({
         path: args.path,
@@ -231,6 +231,8 @@ const cliConfig: Options = {
   entry: {
     main: "src/cli.ts",
     "image-worker": "src/images/image-worker.ts",
+    "bash-worker": "src/tools/bash-worker.ts",
+    "grep-worker": "src/tools/grep-worker.ts",
     "code-mode-worker": "src/code-mode/code-mode-worker.ts",
     "sandbox-worker": "src/sandbox/sandbox-worker.ts",
   },
@@ -271,6 +273,8 @@ const libConfig: Options = {
     sdk: "src/sdk/index.ts",
     rpc: "src/rpc/index.ts",
     "image-worker": "src/images/image-worker.ts",
+    "bash-worker": "src/tools/bash-worker.ts",
+    "grep-worker": "src/tools/grep-worker.ts",
     "code-mode-worker": "src/code-mode/code-mode-worker.ts",
     "sandbox-worker": "src/sandbox/sandbox-worker.ts",
   },
@@ -298,7 +302,7 @@ const libConfig: Options = {
     ...Object.keys(pkg.dependencies ?? {}),
     ...Object.keys(pkg.optionalDependencies ?? {}),
   ].filter((dep) => !uiOnlySet.has(dep)),
-  noExternal: [uiOnlyPattern],
+  noExternal: [uiOnlyPattern, "just-bash/browser"],
   esbuildPlugins: [externalizeNodeBuiltinsPlugin, banUIOnlyPlugin],
   onSuccess: async () => {
     await Promise.resolve();

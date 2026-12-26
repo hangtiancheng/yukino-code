@@ -25,6 +25,7 @@ func fixtureFile(t *testing.T, dir, name, text string) string {
 }
 
 func TestSearchTools(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	root := t.TempDir()
 	for name, text := range map[string]string{
 		"main.js":                   "console.log('entry');\n",
@@ -76,9 +77,9 @@ func TestSearchTools(t *testing.T) {
 			}
 		})
 	}
-	for _, pattern := range []string{"\\x{110000}", "(unclosed"} {
+	for _, pattern := range []string{"\\x{110000}", "(unclosed", "(?=abc)", `(abc)\1`, "foo{", "a{,2}", `\n`, "\n", `\x00`, `\x{a}`} {
 		t.Run("syntax/"+pattern, func(t *testing.T) {
-			res := (&GrepTool{}).Execute(ctx, map[string]any{"pattern": pattern})
+			res := (&GrepTool{}).Execute(ctx, map[string]any{"pattern": pattern, "include": "*.absent"})
 			if !res.IsError || !strings.Contains(res.Output, "regex parse error") {
 				t.Fatal(res.Output)
 			}
@@ -104,6 +105,33 @@ func TestSearchTools(t *testing.T) {
 			res := (&GrepTool{&limit}).Execute(ctx, map[string]any{"pattern": "curry"})
 			if res.IsError || strings.Contains(res.Output, "curry") || !strings.Contains(res.Output, want) {
 				t.Fatal(res.Output)
+			}
+		})
+	}
+}
+
+func TestGrepCumulativeLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name, line, notice string
+		count              int
+	}{
+		{"matches", "a", "truncated at 500 matches", 10},
+		{"bytes", strings.Repeat("a", 1200), "truncated at 50KB", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for i := range 64 {
+				fixtureFile(t, root, fmt.Sprintf("f%02d", i), strings.Repeat(tc.line+"\n", tc.count))
+			}
+			ctx := WithExecutionContext(t.Context(), ExecutionContext{WorkDir: root})
+			res := (&GrepTool{}).Execute(ctx, map[string]any{"pattern": "a"})
+			body, notice, ok := strings.Cut(res.Output, "\n\n")
+			if res.IsError || !ok || !strings.Contains(notice, tc.notice) || len(body) > MaxSearchOutputBytes {
+				t.Fatalf("size %d, notice %q", len(body), notice)
+			}
+			want := min(MaxSearchResults, (MaxSearchOutputBytes+1)/(len(tc.line)+len("f00:1:\n")))
+			if got := strings.Count(body, "\n") + 1; got != want {
+				t.Fatalf("got %d, want %d", got, want)
 			}
 		})
 	}

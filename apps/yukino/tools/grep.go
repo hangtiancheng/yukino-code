@@ -40,6 +40,45 @@ const unicodeWord = `\p{L}\p{M}\p{N}_`
 var unicodeGrepEscapes = regexp.MustCompile(`\\(?:[bBwWdDsS]|[pP]\{(?:Script|sc)=)`)
 var bracedHex = regexp.MustCompile(`^\{([0-9a-fA-F]{1,6})\}`)
 
+var grepPatternTokens = regexp.MustCompile(`(?s)\\(?:[pP]\{[^}]*\}|[xuU]\{[[:xdigit:]]+\}|x[[:xdigit:]]{2}|u[[:xdigit:]]{4}|U[[:xdigit:]]{8}|.)|[\[\]{\n\x00]`)
+var grepRepetition = regexp.MustCompile(`^\{\s*\d+\s*(?:,\s*\d*\s*)?\}`)
+
+// RE2 accepts malformed counted repetitions as literals. Check the line-based
+// ripgrep restrictions before either matcher runs, even for an empty search.
+func validateGrepPattern(pattern string) error {
+	inClass := false
+	for _, span := range grepPatternTokens.FindAllStringIndex(pattern, -1) {
+		start, end := span[0], span[1]
+		token := pattern[start:end]
+		switch token {
+		case "[":
+			inClass = true
+			continue
+		case "]":
+			inClass = false
+			continue
+		}
+		if inClass && !(start > 0 && pattern[start-1] == '[' && end < len(pattern) && pattern[end] == ']') {
+			continue
+		}
+		if token == "{" && !inClass && (start == 0 || !grepRepetition.MatchString(pattern[start:])) {
+			return fmt.Errorf("invalid counted repetition")
+		}
+		if len(token) > 2 && strings.ContainsAny(token[1:2], "xuU") {
+			if code, err := strconv.ParseUint(strings.Trim(token[2:], "{}"), 16, 32); err == nil && code <= utf8.MaxRune {
+				token = string(rune(code))
+			}
+		}
+		switch token {
+		case `\n`, "\n":
+			return fmt.Errorf("newline matching requires multiline mode")
+		case "\x00":
+			return fmt.Errorf("matching a NUL byte is impossible with binary detection")
+		}
+	}
+	return nil
+}
+
 func unicodeGrepPattern(pattern string) string {
 	var out strings.Builder
 	inClass := false
@@ -89,6 +128,9 @@ func (t *GrepTool) Execute(ctx context.Context, args map[string]any) ToolResult 
 	pattern, _ := args["pattern"].(string)
 	if pattern == "" {
 		return ToolResult{Output: "Error: pattern is required", IsError: true}
+	}
+	if err := validateGrepPattern(pattern); err != nil {
+		return ToolResult{Output: "Error: regex parse error: " + err.Error(), IsError: true}
 	}
 	// Share the linear-time matcher across workers. Unicode word boundaries
 	// and character classes need regexp2's Unicode semantics.
@@ -149,41 +191,69 @@ func (t *GrepTool) Execute(ctx context.Context, args map[string]any) ToolResult 
 	const batchBytes = 8 << 20
 	var batch []grepFile
 	var size int64
+	commit := func(file *grepFile) {
+		if file.err != nil {
+			searchErr = file.err
+			return
+		}
+		if file.large {
+			large++
+			return
+		}
+		for i, line := range file.output.lines {
+			if !results.append(line) {
+				return
+			}
+			if file.shortened[i] {
+				shortened++
+			}
+		}
+		if file.output.limit != "" {
+			results.limit = file.output.limit
+			if len(results.lines) == results.max {
+				results.limit = "matches"
+			}
+		}
+	}
 	flush := func() {
 		if len(batch) == 0 {
 			return
 		}
+		scanCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		var mu sync.Mutex
+		var ready [batchFiles]bool
+		next := 0
 		parallel.For(len(batch), func(i int) {
-			if ctx.Err() != nil {
+			mu.Lock()
+			if scanCtx.Err() != nil {
+				mu.Unlock()
 				return
 			}
+			output := &batch[i].output
+			output.max = results.max - len(results.lines)
+			output.bytes = results.bytes
+			if len(results.lines) > 0 {
+				output.bytes++ // Separator before the first new match.
+			}
+			mu.Unlock()
+
 			worker := workers.Get().(*grepWorker)
 			defer workers.Put(worker)
-			worker.scan(ctx, &batch[i])
+			worker.scan(scanCtx, &batch[i])
+
+			// Only the contiguous prefix can determine truncation in traversal order.
+			mu.Lock()
+			defer mu.Unlock()
+			ready[i] = true
+			for next < len(batch) && ready[next] && scanCtx.Err() == nil {
+				commit(&batch[next])
+				next++
+				if searchErr != nil || results.limit != "" {
+					cancel()
+				}
+			}
 		})
-		// Commit in traversal order so scheduling never changes which matches fit.
-		for _, file := range batch {
-			if file.err != nil {
-				searchErr = file.err
-				return
-			}
-			if file.large {
-				large++
-				continue
-			}
-			for i, line := range file.output.lines {
-				if !results.append(line) {
-					return
-				}
-				if file.shortened[i] {
-					shortened++
-				}
-			}
-			if file.output.limit != "" {
-				results.limit = file.output.limit
-				return
-			}
-		}
 		clear(batch)
 		batch = batch[:0]
 		size = 0
@@ -411,7 +481,6 @@ func (w *grepWorker) scan(ctx context.Context, file *grepFile) {
 	if !utf8.Valid(data) {
 		data = bytes.ToValidUTF8(data, []byte("�"))
 	}
-	file.output.max = MaxSearchResults
 	var deadline time.Time
 	if w.re != nil {
 		deadline = time.Now().Add(min(10*time.Second, max(2*time.Second, time.Duration((file.size+1023)/1024)*5*time.Millisecond)))

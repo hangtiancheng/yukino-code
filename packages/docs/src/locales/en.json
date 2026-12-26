@@ -122,7 +122,7 @@
       },
       "toolbelt": {
         "title": "A real toolbelt",
-        "description": "Read, write and edit files, run Bash (with a POSIX sh fallback) or PowerShell, glob and grep the tree, fetch pages as Markdown, drive the desktop with ComputerUse and call MCP tools."
+        "description": "Read, write and edit files, run Bash or PowerShell, glob and grep the tree, fetch pages as Markdown, drive the desktop with ComputerUse and call MCP tools. The Node Bash tool falls back to sh, then just-bash for built-in commands and workspace files."
       },
       "safety": {
         "title": "Safety you can tune",
@@ -353,7 +353,7 @@
         "detail": "Explore, then approve the plan before anything changes."
       },
       "bypassPermissions": {
-        "description": "Operations allowed by default. Explicit rules still apply.",
+        "description": "Run yukino --yolo for one invocation. Operations are allowed by default and explicit rules still apply.",
         "detail": "The Bash sandbox and plan approval locks remain in effect."
       }
     },
@@ -446,7 +446,7 @@
       },
       "explore": {
         "role": "Scout",
-        "description": "Fast code exploration with parallel Glob, Grep and ReadFile calls.",
+        "description": "Explore code with parallel Glob, Grep and ReadFile calls. Grep falls back to system ripgrep and then JavaScript when the bundled binary is unavailable.",
         "tool1": "read-only",
         "tool2": "parallel"
       },

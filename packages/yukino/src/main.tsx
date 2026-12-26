@@ -136,7 +136,7 @@ async function runUiMode(
     }
     const appProps = {
       providers: cfg.providers,
-      permissionMode: cfg.permission_mode,
+      permissionMode: mode.options?.permissionMode ?? cfg.permission_mode,
       mcpServers: cfg.mcp_servers,
       hooks: cfg.hooks,
       sandboxConfig: cfg.sandbox,

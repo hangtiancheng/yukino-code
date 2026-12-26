@@ -1,6 +1,7 @@
-import { createWriteStream, statSync, type WriteStream } from "node:fs";
+import type { ChildProcess } from "node:child_process";
+import { createWriteStream, statSync } from "node:fs";
 
-import { execa, type ResultPromise } from "execa";
+import { execa } from "execa";
 
 import { registerExitCleanup } from "@/bootstrap/exit-cleanup.js";
 import type { PreparedSandboxCommand } from "@/sandbox/index.js";
@@ -27,11 +28,25 @@ import {
 import type { ToolContext, ToolResult } from "@/tools/types.js";
 import { asErrorString } from "@/utils/index.js";
 
+const SHELL_LAUNCH_ERRORS = new Set([
+  "ENOENT",
+  "ENOTDIR",
+  "EACCES",
+  "EPERM",
+  "ENOEXEC",
+  "ELIBBAD",
+]);
+
 let nextCommandId = 0;
 
-function startShellCommand(options: {
+export interface PreparedShellCommand extends PreparedSandboxCommand {
+  fallback?: () => PreparedShellCommand;
+  onSpawn?: (child: ChildProcess) => void;
+}
+
+async function startShellCommand(options: {
   ctx: ToolContext;
-  prepared: PreparedSandboxCommand;
+  prepared: PreparedShellCommand;
   command: string;
   timeout: number;
   outputFile: { path: string; fd: number };
@@ -39,10 +54,9 @@ function startShellCommand(options: {
   foreground: Map<string, { background: () => boolean }>;
   prefix: string;
   prompt: string;
-}): CommandHandle {
+}): Promise<CommandHandle> {
   const {
     ctx,
-    prepared,
     command,
     timeout,
     outputFile,
@@ -62,36 +76,48 @@ function startShellCommand(options: {
   let timedOut = false;
   let sizeKilled = false;
   let lastOutputSize = 0;
-  let child: ResultPromise<{
-    buffer: false;
-    reject: false;
-    stdin: "ignore";
-    stdout: WriteStream;
-    stderr: WriteStream;
-  }>;
-  try {
+  let prepared = options.prepared;
+  const launch = () => {
     const output = createWriteStream(outputFile.path, {
       fd: outputFile.fd,
       autoClose: false,
     });
-    child = execa(prepared.executable, prepared.args, {
+    return execa(prepared.executable, prepared.args, {
       cwd: ctx.cwd,
       env: prepared.env ?? process.env,
       extendEnv: false,
       stdin: "ignore",
       stdout: output,
       stderr: output,
+      ipc: Boolean(prepared.onSpawn),
       buffer: false,
       reject: false,
       killDescendants: true,
       forceKillAfterDelay: KILL_GRACE_MS,
     });
+  };
+  let child: ReturnType<typeof launch>;
+  try {
+    child = launch();
+    // Once a PID exists the command may have had side effects, even for exit 126/127.
+    while (prepared.fallback && child.nodeChildProcess.pid === undefined) {
+      const failure = await child;
+      if (!failure.failed || !SHELL_LAUNCH_ERRORS.has(failure.code ?? "")) {
+        break;
+      }
+      ctx.abortSignal?.throwIfAborted();
+      prepared = prepared.fallback();
+      child = launch();
+    }
+    prepared.onSpawn?.(child.nodeChildProcess);
   } catch (error) {
     discardFd(outputFile.fd);
     unlinkQuiet(outputFile.path);
     processDone.resolve(undefined);
     result.resolve({
-      output: `Error executing command: ${asErrorString(error)}`,
+      output: ctx.abortSignal?.aborted
+        ? COMMAND_INTERRUPTED_ERROR
+        : `Error executing command: ${asErrorString(error)}`,
       isError: true,
     });
     return {
@@ -280,7 +306,7 @@ export async function executeShellCommand(
     }
     return { output: COMMAND_INTERRUPTED_ERROR, isError: true };
   }
-  const handle = startShellCommand(options);
+  const handle = await startShellCommand(options);
   options.started(handle.done);
   if (options.runInBackground) {
     const taskId = handle.background("explicit");

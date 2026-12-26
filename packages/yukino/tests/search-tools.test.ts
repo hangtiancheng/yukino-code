@@ -197,6 +197,15 @@ describe("GrepTool unicode", () => {
     expect(res.output).toContain("legacy.txt:1:match foo{ here");
   });
 
+  it("rejects impossible NUL matches before enumerating files", async () => {
+    const result = await grep.execute(ctx, {
+      pattern: String.raw`\x00`,
+      include: "*.absent",
+    });
+    expect(result.isError).toBe(true);
+    expect(result.output).toContain("NUL");
+  });
+
   it("reports native regex syntax errors", async () => {
     const res = await grep.execute(ctx, {
       pattern: "(unclosed",
@@ -358,12 +367,15 @@ describe("ripgrep file admission", () => {
         expect(call[1]).not.toContain(alias);
         expect(call[1]).not.toContain(root);
       }
+      vi.mocked(execa).mockClear();
       const direct = await new GrepTool().execute(
         { cwd: root, permissionChecker: checker },
         { pattern: "NEEDLE", path: denied },
       );
       expect(direct.output).toBe("No matches found.");
-      expect(vi.mocked(execa).mock.calls.at(-1)?.[1]).toContain("-");
+      for (const call of vi.mocked(execa).mock.calls) {
+        expect(call[1]).toContain("-");
+      }
     } finally {
       vi.restoreAllMocks();
       rmSync(root, { recursive: true, force: true });

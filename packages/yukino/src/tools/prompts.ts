@@ -132,7 +132,7 @@ export const GLOB_PATH_DESCRIPTION =
   "Search base, absolute or relative to the Agent's working directory (default '.'). Returned filenames are relative to this base.";
 
 export const GREP_DESCRIPTION = `Search file content with a case-insensitive, line-by-line ripgrep regex pattern; return file:line:content with 1-based lines and working-directory-relative paths.
-- path is a file or directory, absolute or relative to the Agent's working directory (default "."). Escape regex backslashes in JSON. Uses ripgrep’s default Unicode-aware regex engine; no lookaround, backreferences, or multiline matching. Invalid patterns return an error.
+- path is a file or directory, absolute or relative to the Agent's working directory (default "."). Escape regex backslashes in JSON. Use Unicode-aware patterns without lookaround, backreferences, or multiline matching. Invalid patterns return an error.
 - include is an optional glob: "*.ts" matches names at any depth; patterns with "/" match working-directory-relative paths. A direct file path is searched without this filter.
 - Traversal includes dotfiles but skips fixed directories such as .git, .agents, .yukino, node_modules, dist, and __pycache__, not .gitignore rules. Binary/unreadable files are skipped; directory symlinks are not traversed.
 - At most 500 matching lines. Narrow searches; never search the filesystem root. Use ReadFile for context and this tool instead of shell grep/rg.`;

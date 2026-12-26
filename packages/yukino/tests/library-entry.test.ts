@@ -142,6 +142,39 @@ describe.skipIf(!existsSync(libEntry))("library entry (dist/lib)", () => {
     }
   });
 
+  it("loads every SDK entry and runs Grep and Bash without native executables", () => {
+    const script = `
+      import assert from "node:assert/strict";
+      import { registerHooks } from "node:module";
+      let attempted = false;
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (specifier === "@vscode/ripgrep") {
+            attempted = true;
+            throw new Error("Missing ripgrep");
+          }
+          return nextResolve(specifier, context);
+        },
+      });
+      const { BashTool, GrepTool } = await import("./dist/lib/index.js");
+      await import("./dist/lib/rpc.js");
+      await import("./dist/lib/sdk.js");
+      assert.equal(attempted, false);
+      const result = await new GrepTool().execute({ cwd: process.cwd() }, { pattern: "@yukino.js/yukino", path: "package.json" });
+      assert.equal(attempted, true);
+      assert.equal(result.isError, false);
+      assert.ok(result.output.startsWith("package.json:"));
+      const shell = await new BashTool().execute({ cwd: process.cwd() }, { command: "cat package.json | rg '@yukino.js/yukino'" });
+      assert.equal(shell.isError, false, shell.output);
+      assert.match(shell.output, /just-bash/);
+      assert.match(shell.output, /"name": "@yukino.js\\/yukino"/);
+    `;
+    execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
+      cwd: pkgRoot,
+      env: { ...process.env, PATH: "" },
+    });
+  });
+
   it("loads when optional telemetry dependencies are unavailable", () => {
     const script = `
       import assert from "node:assert/strict";

@@ -40,7 +40,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname src pnpmWorkspaces;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = "sha256-97buA2OoJCkftBlPuafjVpqrWFPNg9XVtlmbWDpSROM=";
+    hash = "sha256-fCVPMbminlDPWl8FEAGpQ/QKfQ+da6USxGSYIePLWJU=";
   };
 
   nativeBuildInputs = [ makeWrapper nodejs-slim_24 pnpm pnpmConfigHook ];
@@ -82,7 +82,18 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     "$out/bin/yukino" --help >/dev/null
     node --input-type=module - "$out/lib/yukino/packages/yukino/dist/lib/index.js" <<'JS'
     import { strict as assert } from "node:assert";
-    const { processImage } = await import(process.argv[2]);
+    import { dirname } from "node:path";
+    process.env.npm_config_arch = "missing";
+    process.env.PATH = "";
+    const { processImage, GrepTool, BashTool } = await import(process.argv[2]);
+    const cwd = dirname(dirname(dirname(process.argv[2])));
+    const search = await new GrepTool().execute({ cwd }, { path: "package.json", pattern: "@yukino.js/yukino" });
+    assert.equal(search.isError, false);
+    assert.match(search.output, /^package\.json:\d+:/);
+    const shell = await new BashTool().execute({ cwd }, { command: "cat package.json | rg '@yukino.js/yukino'" });
+    assert.equal(shell.isError, false, shell.output);
+    assert.match(shell.output, /just-bash/);
+    assert.ok(shell.output.includes('"name": "@yukino.js/yukino"'));
     const bytes = Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64");
     const result = await processImage({ bytes });
     assert.equal(result.mediaType, "image/png");

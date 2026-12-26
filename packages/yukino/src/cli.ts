@@ -205,6 +205,12 @@ function createCliCommand(): Command {
     )
     .option("--stdin", "Read prompt text from stdin")
     .addOption(
+      new Option(
+        "--yolo",
+        "Start in YOLO mode (bypassPermissions) for this invocation only",
+      ).conflicts("permissionMode"),
+    )
+    .addOption(
       new Option("--permission-mode <mode>", "Permission mode").choices([
         "default",
         "acceptEdits",
@@ -277,6 +283,7 @@ export const CLI_HELP = helpText(createCliCommand());
 export const UPDATE_HELP = helpText(createCliCommand().commands[0]);
 
 type ParsedOptions = Omit<InvocationOptions, "tools" | "attachments"> & {
+  yolo?: boolean;
   p?: string;
   rpc?: boolean;
   acp?: boolean;
@@ -344,9 +351,13 @@ export function parseCliArgs(argv: string[]): CliMode {
     attachment,
     projectResources,
     outputFormat,
+    yolo,
     ...settings
   } = command.opts<ParsedOptions>();
   const options: InvocationOptions = { ...settings };
+  if (yolo) {
+    options.permissionMode = "bypassPermissions";
+  }
   if (command.getOptionValueSource("persist") === "default") {
     delete options.persist;
   }

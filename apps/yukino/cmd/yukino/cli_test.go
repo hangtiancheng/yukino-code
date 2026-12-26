@@ -35,6 +35,40 @@ func TestCLI(t *testing.T) {
 		}
 	}
 }
+func TestYOLOInvocation(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	path := filepath.Join(dir, "config.yaml")
+	const contents = "providers: []\npermission_mode: plan\n"
+	if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{{[]string{"--yolo"}, "bypassPermissions"}, {nil, "plan"}} {
+		m, err := parseCliArgs(append([]string{"--config", path, "--no-project-resources", "--cwd", dir}, tc.args...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, _, err := loadRuntimeConfig(&m, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.PermissionMode != tc.want {
+			t.Fatalf("got %s, want %s", cfg.PermissionMode, tc.want)
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != contents {
+			t.Fatalf("config changed: %q %v", data, err)
+		}
+	}
+	for _, args := range [][]string{{"--yolo=false"}, {"--permission-mode", "plan", "--yolo"}, {"--yolo", "--permission-mode=default"}} {
+		if _, err := parseCliArgs(args); err == nil {
+			t.Errorf("accepted %v", args)
+		}
+	}
+}
+
 func TestInvocation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	path := "data.txt"

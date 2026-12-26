@@ -64,6 +64,7 @@ export async function runPrintMode(args: PrintArgs): Promise<void> {
   >["teammates"] = [];
   const unavailable = (): Promise<never> => {
     approvalRequired = true;
+    controller.abort();
     return Promise.reject(
       new Error(
         "Print mode requires explicit preauthorization or an interactive host",
@@ -205,15 +206,18 @@ export async function runPrintMode(args: PrintArgs): Promise<void> {
   if (backgroundTimedOut) {
     runError ??= new Error("Background work timed out");
   }
-  const status =
-    controller.signal.aborted || result?.status === "aborted"
-      ? "aborted"
-      : runError ||
-          approvalRequired ||
-          cleanupErrors.length ||
-          result?.status !== "completed"
-        ? "failed"
-        : "completed";
+  const interrupted =
+    interruptedCode !== undefined ||
+    (!approvalRequired &&
+      (controller.signal.aborted || result?.status === "aborted"));
+  const status = interrupted
+    ? "aborted"
+    : runError ||
+        approvalRequired ||
+        cleanupErrors.length ||
+        result?.status !== "completed"
+      ? "failed"
+      : "completed";
   if (interruptedCode) {
     process.exitCode = interruptedCode;
   } else if (status !== "completed") {

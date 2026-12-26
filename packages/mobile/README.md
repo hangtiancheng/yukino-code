@@ -53,7 +53,7 @@ Tap **Start on this device**. Choose a provider or add its name, protocol, base 
 
 The Kotlin module launches the Go executable in `noBackupFilesDir/yukino/workspace` with its home in the parent directory. It connects over an authenticated loopback socket on a random port. Leaving this workspace stops the process. Files, configuration and saved sessions persist until you clear app data or uninstall. Android may terminate the process in the background. Reopen the workspace to restart it and refresh network settings.
 
-Both harnesses prefer Bash and use the system `sh` when Bash is missing on Unix. Use POSIX syntax in that case. Android app permissions and the installed command-line tools determine what can run. The app does not bundle Git, Node.js or a Linux distribution.
+Both harnesses prefer Bash and use the system `sh` when Bash is missing on Unix. Use POSIX syntax in that case. If both shells are unavailable, only a remote Node harness can fall back to `just-bash` for built-in commands and workspace files. Android app permissions and the installed command-line tools determine what can run. The app does not bundle Git, Node.js or a Linux distribution.
 
 ## Develop and verify
 

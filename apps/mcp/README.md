@@ -30,6 +30,10 @@ The server's JSONC file configures backends. The agent's [`.mcp.json`](../yukino
 
 Keep stdout available for protocol messages when running over stdio. Use the HTTP option for network clients. Protect the endpoint and the configuration file with the same care as the backend credentials. See the [tool catalog](../../packages/mcp/README.md#tools) for operations and arguments.
 
+The harness handles local file searches with `Grep`. The MCP server and its semantic `docs_tool` search run independently of ripgrep. The Node harness shell fallback applies to Bash commands only. Configured MCP executables must still be installed.
+
+Both Yukino hosts accept `yukino --yolo` to use `bypassPermissions` for one invocation, including calls to MCP tools. Explicit restrictions, project trust, tool exposure and server-side authorization still apply. This flag belongs to the host CLI and leaves the MCP server configuration unchanged.
+
 ## Images in tool results
 
 Both hosts pass through images up to 3.75 MiB. Larger animated WebP results become a JPEG of the first frame on the full canvas. Canceling the request also cancels queued or active image conversion and propagates the cancellation to the caller.

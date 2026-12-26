@@ -37,6 +37,7 @@ On first launch, choose whether to enable project resources. If you have no conf
 - Tool completion events stream as calls finish; conversation history and session logs retain the original call order
 - Asynchronous text reads and batched file edits with overlap validation and preserved line endings
 - Home-relative tool paths (`~` and `~/...`) resolve consistently in file tools, search, and permission checks
+- Grep runs in Go without an external ripgrep binary. The [Node host](../../packages/yukino/README.md#core-capabilities) can also search without ripgrep using its JavaScript worker.
 - Grep and Glob bound their result bodies to 50 KiB and honor cancellation; Grep shortens long matching lines at UTF-8 boundaries and explains how to read the full text
 - Image reads detect the actual format, including files without an image extension
 - Transient provider failures use bounded, interruptible retries before visible output; incomplete responses cannot execute pending tools
@@ -386,6 +387,8 @@ hooks:
 ### Runtime preferences
 
 Open `/settings` to filter preferences by name or value. Use ↑ and ↓ to move, then ←, → or Enter to change a value. Changes apply to the session by default. Press Ctrl+S before changing a preference to save it to the selected YAML file as well. Press Esc to close the dialog. Use `/reload` to refresh resources from disk while retaining session overrides.
+
+Run `yukino --yolo` to start in `bypassPermissions` for this invocation only. It leaves the configured permission mode unchanged. Explicit deny and ask rules, project trust, tool restrictions and the OS sandbox still apply. Combining `--yolo` with `--permission-mode` is an error.
 
 Set `permission_mode` in YAML or pass `--permission-mode` for one invocation. The default mode prompts for approvals. Use `plan` for read-only work. Unknown mode names fail validation.
 
@@ -767,6 +770,7 @@ yukino --resume              # open the session picker at startup
 yukino --resume SESSION_ID   # restore a specific session at startup
 yukino --continue            # continue the most recent session in this directory
 yukino --cwd ./project --permission-mode plan
+yukino --yolo
 ```
 
 Launches the terminal interface with the provider recorded as `default_provider` in `~/.yukino/config.yaml` (the one last selected via `/provider` or `/login`; the first provider by default). Use `/provider` to switch providers at runtime. When no provider is configured, the login form opens automatically.
@@ -816,7 +820,15 @@ Send this request to discover the commands available in the running session.
 
 Start reading stdout immediately. A `project_trust` interaction can arrive before the `initialized` event. Respond with `once`, `persistent` or `deny` using the supplied `sessionId` and `interactionId`. Each interaction accepts one valid answer.
 
-Match responses by `commandId`. Continue reading events after a prompt is acknowledged. Reply to interaction requests with `interaction_response` before they expire. To resume, supply `--session <id>`, `--resume <id>` or `--continue`. Bare `--resume` requires the terminal picker. Send prompts through the protocol because RPC owns stdin. See the [request and response definitions](rpc/protocol.go). The Go CLI has no ACP transport.
+Match responses by `commandId`. Continue reading events after a prompt is acknowledged. Reply to interaction requests with `interaction_response` before they expire. To resume, supply `--session <id>`, `--resume <id>` or `--continue`. Bare `--resume` requires the terminal picker. Send prompts through the protocol because RPC owns stdin. See the [request and response definitions](rpc/protocol.go).
+
+### Differences from the Node harness
+
+| Capability                         | Go harness                                                                                                          | TypeScript harness on Node.js                                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| ACP                                | No ACP transport. Use stdio RPC for local automation.                                                               | ACP v1 over stdio (`--acp`) or WebSocket (`--acp-ws`).                                                                            |
+| Built-in Grep                      | Searches in Go without ripgrep or a JavaScript runtime.                                                             | Tries bundled ripgrep, system `rg`, then the bundled `just-bash` implementation of `rg`.                                          |
+| Bash tool and `!` commands on Unix | Uses Bash, then system `sh`. If neither is available, execution fails. This also applies to local Android sessions. | Tries Bash, system `sh`, then [`just-bash`](../../CONTRIBUTING.md#node-shell-fallback) for workspace files and built-in commands. |
 
 ### Remote Mode (Browser and Mobile)
 

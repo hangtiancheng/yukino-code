@@ -35,6 +35,14 @@ yukino
 
 Start in the directory you want to work on. On first launch, enter your provider, endpoint, API key and model in the login form. Use `/login` to add another provider and `/help` to explore commands. See [Configuration](#configuration) to set up a provider manually.
 
+Run `yukino --yolo` to start in `bypassPermissions` for this invocation only. It leaves the configured permission mode unchanged. Explicit deny and ask rules, project trust, tool restrictions and the OS sandbox still apply. Combining `--yolo` with `--permission-mode` is an error.
+
+### File search and shell commands
+
+The built-in Grep tool tries bundled ripgrep, then system `rg`, then an included JavaScript implementation. The CLI and SDK can start and search files without either binary.
+
+The Node Bash tool and `!` commands try Bash, then `sh`, then `just-bash` for built-in commands and files under the working directory. Explicit shells and OS sandboxes require native execution. The Go harness uses system shells.
+
 ### Image support
 
 Attach a PNG, JPEG, GIF or WebP file with `@path/to/image.png`. The Node CLI and SDK use [sharp](https://sharp.pixelplumbing.com/install/) and libvips for large attachments and ComputerUse screenshots. Keep optional dependencies enabled for native performance. If the native binding fails to load, the image worker automatically uses the included WebAssembly build.

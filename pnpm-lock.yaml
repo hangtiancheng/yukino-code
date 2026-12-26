@@ -931,6 +931,9 @@ importers:
       js-yaml:
         specifier: ^4.3.3
         version: 4.3.3
+      just-bash:
+        specifier: 3.6.5
+        version: 3.6.5(supports-color@11.0.0)
       lru-cache:
         specifier: ^11.6.0
         version: 11.6.0

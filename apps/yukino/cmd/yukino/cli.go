@@ -29,6 +29,7 @@ Invocation options:
       --provider <name>        Configured provider
       --model <id>             Session model ID
       --thinking <level>       off, minimal, low, medium, high, xhigh or max
+      --yolo                   Start in YOLO mode (bypassPermissions) for this invocation only
       --permission-mode <mode> default, acceptEdits, plan or bypassPermissions
       --trust-project          Enable project MCP, instructions and workflows
       --no-project-resources   Skip project configuration and executable resources
@@ -106,7 +107,7 @@ func parseCliArgs(argv []string) (cliMode, error) {
 			key, value, has = "-p", token[2:], true
 		}
 		seen[key] = true
-		if has && (flags[key] != nil || key == "--no-tools" || key == "--help" || key == "--version" || key == "-h" || key == "-v") {
+		if has && (flags[key] != nil || key == "--no-tools" || key == "--yolo" || key == "--help" || key == "--version" || key == "-h" || key == "-v") {
 			return cliMode{}, fmt.Errorf("%s does not take a value", key)
 		}
 		switch key {
@@ -114,6 +115,8 @@ func parseCliArgs(argv []string) (cliMode, error) {
 			return cliMode{Kind: "help"}, nil
 		case "-v", "--version":
 			return cliMode{Kind: "version"}, nil
+		case "--yolo":
+			continue
 		case "--rpc":
 			if has {
 				return cliMode{}, fmt.Errorf("--rpc does not take a value")
@@ -204,6 +207,12 @@ func parseCliArgs(argv []string) (cliMode, error) {
 	}
 	if o.Thinking != "" && !config.IsValidThinkingLevel(o.Thinking) {
 		return cliMode{}, fmt.Errorf("invalid thinking level %q", o.Thinking)
+	}
+	if seen["--yolo"] {
+		if seen["--permission-mode"] {
+			return cliMode{}, fmt.Errorf("--yolo cannot be combined with --permission-mode")
+		}
+		o.PermissionMode = "bypassPermissions"
 	}
 	switch o.PermissionMode {
 	case "", "default", "acceptEdits", "plan", "bypassPermissions":

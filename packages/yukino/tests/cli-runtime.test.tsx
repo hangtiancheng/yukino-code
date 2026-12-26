@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+
 import { render } from "ink";
 import { isValidElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { parseCliArgs } from "@/cli.js";
 import { globalConfigPath } from "@/config/provider-config.js";
 import type * as loggerModule from "@/logger/index.js";
 import { runMode } from "@/main.js";
@@ -88,6 +91,27 @@ describe("CLI runtime", () => {
     expect(application.props).toMatchObject({
       permissionMode: "acceptEdits",
     });
+  });
+
+  it("starts the terminal in YOLO mode for one invocation without changing config", async () => {
+    const config = "providers: []\npermission_mode: plan\n";
+    writePrivateFileSync(globalConfigPath(), config);
+    for (const [args, expected] of [
+      [["--yolo"], "bypassPermissions"],
+      [[], "plan"],
+    ] as const) {
+      const mode = parseCliArgs([...args]);
+      if (mode.kind !== "ui") {
+        throw new Error("Expected UI mode");
+      }
+      await runMode(mode);
+      const application = vi.mocked(render).mock.lastCall?.[0];
+      if (!isValidElement(application)) {
+        throw new Error("Expected the interactive application");
+      }
+      expect(application.props).toMatchObject({ permissionMode: expected });
+      expect(readFileSync(globalConfigPath(), "utf8")).toBe(config);
+    }
   });
 
   it("forwards invocation overrides to the remote server", async () => {
