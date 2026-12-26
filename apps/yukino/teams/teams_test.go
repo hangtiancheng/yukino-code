@@ -296,7 +296,9 @@ func TestDeleteAllRemovesInMemoryAndResidualTeams(t *testing.T) {
 }
 
 func TestLeaderPlanApproval(t *testing.T) {
-	team := createTestTeam(t, newTestTeamManager(t), "plans")
+	mgr := newTestTeamManager(t)
+	mgr.SetCoordinatorMode(true)
+	team := createTestTeam(t, mgr, "plans")
 	member, err := team.AddMember("alice")
 	if err != nil {
 		t.Fatal(err)
@@ -306,13 +308,17 @@ func TestLeaderPlanApproval(t *testing.T) {
 		t.Fatal("inactive member")
 	}
 	member.Active = true
-	team.RequiresLeaderPlanApproval = true
+	member.Checker.RequiresLeaderPlanApproval = team.RequiresLeaderPlanApproval
 	if _, err = team.SubmitPlan("alice", "  "); err == nil {
 		t.Fatal("blank plan")
 	}
 	id, err := team.SubmitPlan("alice", "first")
 	if err != nil || id == "" || !member.PlanApprovalRequired {
 		t.Fatal(id, err)
+	}
+	mgr.SetCoordinatorMode(false)
+	if team.RequiresLeaderPlanApproval || !mgr.canReviewPlans() {
+		t.Fatal("disabling coordinator mode lost the pending plan review")
 	}
 	if _, err = team.SubmitPlan("alice", "second"); err == nil {
 		t.Fatal("overwrote pending request")
@@ -335,7 +341,7 @@ func TestLeaderPlanApproval(t *testing.T) {
 			t.Fatal(name, messages, err)
 		}
 	}
-	team.RequiresLeaderPlanApproval = false
+	member.Checker.RequiresLeaderPlanApproval = false
 	if err = team.RespondToPlan("alice", id, true, "ok"); err == nil {
 		t.Fatal("unexpected manual approval")
 	}

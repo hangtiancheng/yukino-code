@@ -125,6 +125,34 @@ func runConversationRound(ag *Agent, conv *conversation.Manager, userMsg string)
 	return getStreamText(events), events
 }
 
+func TestCoordinatorReminderFollowsTeamState(t *testing.T) {
+	ag := New(&mockClient{}, tools.NewRegistry(), "anthropic")
+	conv := conversation.NewManager()
+	active := false
+	ag.CoordinatorActiveFn = func() bool { return active }
+	runConversationRound(ag, conv, "What does # Coordinator mode mean?")
+	if conv.HasSystemReminder("# Coordinator mode") {
+		t.Fatal("unexpected coordinator reminder without a team")
+	}
+	active = true
+	runConversationRound(ag, conv, "team")
+	if !conv.HasReminderContaining("cannot read files") {
+		t.Fatal("missing coordinator reminder with a team")
+	}
+	active = false
+	runConversationRound(ag, conv, "solo again")
+	runConversationRound(ag, conv, "continue")
+	var reminders []string
+	for _, msg := range conv.GetMessages() {
+		if strings.HasPrefix(msg.Content, conversation.SystemReminderOpen+"\n# Coordinator mode") {
+			reminders = append(reminders, msg.Content)
+		}
+	}
+	if len(reminders) != 2 || !strings.Contains(reminders[1], "Coordinator mode has ended") {
+		t.Fatalf("expected one release after team deletion, got %v", reminders)
+	}
+}
+
 func TestAgentSimpleResponse(t *testing.T) {
 	client := &mockClient{responses: [][]llm.StreamEvent{{
 		llm.TextDelta{Text: "Hello, "},

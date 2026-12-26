@@ -337,7 +337,7 @@ The [shared tool catalog](../../packages/yukino/README.md#built-in-tool-referenc
 }
 ```
 
-`ApplyPatch` accepts a unified diff in `patch`. The Go library [go-gitdiff](https://github.com/bluekeyes/go-gitdiff) parses and applies the text hunks. Use `/dev/null` for additions and deletions. Different source and destination names move a file. Read every existing source and overwritten destination first. Yukino validates the full batch before writing, preserves CRLF and checks the numbered hunks against the source. Each write is atomic. If a later operation fails, the result lists completed changes.
+`ApplyPatch` accepts a unified diff in `patch`. The Go library [go-gitdiff](https://github.com/bluekeyes/go-gitdiff) parses and applies the text hunks. [go-diff](https://github.com/sergi/go-diff) compares the original and updated text to generate previews and line counts for both `ApplyPatch` and `EditFile`. Use `/dev/null` for additions and deletions. Different source and destination names move a file. Read every existing source and overwritten destination first. Yukino validates the full batch before writing, preserves CRLF and checks the numbered hunks against the source. Each write is atomic. If a later operation fails, the result lists completed changes.
 
 ### Conversation and Memory
 
@@ -369,7 +369,7 @@ Choose the smallest unit that fits the work.
 | Mechanism    | Example                                                                                                                               | Where to check progress                                       |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | Subagent     | Ask `explore` to trace callers, `plan` to design a change, `review` to inspect a pull request or `general-purpose` to implement a fix | [Worker lifecycle](#worker-lifecycle)                         |
-| Team         | Give teammates independent tasks and use a shared board and mailboxes. Coordinator mode restricts the leader to orchestration.        | [Tasks and background work](#tasks-todos-and-background-work) |
+| Team         | Share tasks and messages. Optional coordinator mode limits the leader to delegation while a team exists.                              | [Tasks and background work](#tasks-todos-and-background-work) |
 | Git worktree | Give concurrent edits separate working directories                                                                                    | `/worktree`                                                   |
 | Workflow     | Run the same review over a list of files and collect the results                                                                      | `/workflows list` and [replay rules](#workflows)              |
 | Goal         | Keep working toward a verifiable outcome across turns                                                                                 | `/goal status` and [budget rules](#persistent-goals)          |
@@ -444,8 +444,11 @@ default_provider: 0
 # index injection, recall, background extraction, and consolidation.
 enable_memory: false
 
-# Coordinator mode. Default: false. true narrows the leader's toolset to pure orchestration
-# (team/task management) so all actual work is delegated to teammates.
+# Coordinator mode defaults to false. When enabled, creating or restoring a team
+# limits the leader to orchestration. Deleting the last team restores direct tools
+# subject to the session's existing permissions.
+# Only trusted projects restore teams automatically. Reloading the setting
+# updates the leader's tools and leaves pending plan reviews in place.
 enable_coordinator_mode: false
 
 # Terminal theme: auto | dark | light. Default: auto, detected from COLORFGBG or terminal
@@ -1064,6 +1067,8 @@ Project `.yukino/workflows/` contains named workflow scripts. Configuration and 
 Session lists order by the last persisted real user input, excluding tool results and internal reminders. Read-only transcript loads do not refresh modification time; explicit resume renews expiry under the transcript lock without changing ordering. Conversation rewind restores the ordering time of the remaining messages. `session.ListAllSessions()` returns globally ordered sessions with their canonical `cwd` and `projectKey`, using the SQLite project registry. Projects without recoverable directory metadata are discovered when their known cwd is registered; older messages without user-input provenance have no last-user-message time.
 
 ## Go SDK
+
+The SDK prompt result and RPC `get_messages` return replayable messages. They omit the runtime-injected instructions, memory and skills prefix while preserving user input and other reminders. For a custom loop, use `conversation.Manager.SessionSnapshot()` to export this history and `Snapshot()` for the full model context.
 
 Choose the SDK when Yukino should manage tools, permissions and session state. To supply your own conversation loop, see [Go library](#go-library).
 

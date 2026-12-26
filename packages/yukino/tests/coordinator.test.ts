@@ -9,7 +9,6 @@ import { TaskManager } from "@/subagent/task-manager.js";
 import {
   isCoordinatorTool,
   coordinatorToolFilter,
-  coordinatorActive,
 } from "@/teams/coordinator.js";
 import { TeamManager } from "@/teams/index.js";
 import { TaskStopTool } from "@/teams/task-stop.js";
@@ -87,41 +86,43 @@ describe("coordinator tool set", () => {
     }
   });
 
-  // TeamDelete is the only entry point for tearing down a Team and stopping
-  // its members, so the Leader must keep it for cleanup. (Coordinator mode
-  // itself is decided by config alone and lasts the whole session; TeamDelete
-  // only performs teardown.)
-  it("keeps TeamDelete for team teardown", () => {
-    expect(isCoordinatorTool("TeamDelete")).toBe(true);
+  it("tracks team creation, restoration and deletion without replacing the filter", async () => {
+    const directory = cwd();
+    const manager = new TeamManager(directory, true);
+    const filter = coordinatorToolFilter(manager, (name) => name !== "Goal");
+    const check = (active: boolean) => {
+      expect(manager.coordinatorActive).toBe(active);
+      for (const name of [
+        "ReadFile",
+        "EditFile",
+        "Bash",
+        "mcp__github__create_issue",
+      ]) {
+        expect(filter(name)).toBe(!active);
+      }
+      expect(filter("Goal")).toBe(false);
+      expect(filter("TeamDelete")).toBe(true);
+      expect(filter("Agent")).toBe(true);
+    };
+    check(false);
+    manager.create("first");
+    check(true);
+    manager.create("second");
+    await manager.delete("first");
+    check(true);
+    const restored = new TeamManager(directory, true);
+    restored.restoreFromDisk();
+    expect(restored.coordinatorActive).toBe(true);
+    await restored.dispose();
+    await manager.delete("second");
+    check(false);
   });
 
-  it("narrows tools from the first turn once enabled", () => {
-    const filter = coordinatorToolFilter(true);
-    // Decides based on config alone, without waiting for a team to be created
-    expect(filter("Bash")).toBe(false);
-    expect(filter("ReadFile")).toBe(false);
-    expect(filter("TeamCreate")).toBe(true);
-    expect(filter("Agent")).toBe(true);
-  });
-
-  it("drops MCP tools too — their output is just as heavy", () => {
-    expect(coordinatorToolFilter(true)("mcp__github__create_issue")).toBe(
-      false,
-    );
-  });
-
-  // The scheduling guidance and the tool narrowing must take effect together:
-  // narrowing tools without providing guidance would leave the Leader only
-  // discovering they cannot read files, with no idea to dispatch a teammate to read them.
-  it("keeps the guidance flag in step with the tool filter", () => {
-    const filter = coordinatorToolFilter(true);
-    expect(coordinatorActive(true)).toBe(true);
-    expect(coordinatorActive(true)).toBe(!filter("Bash"));
-  });
-
-  it("stays off when the feature is disabled", () => {
-    expect(coordinatorToolFilter(false)("Bash")).toBe(true);
-    expect(coordinatorActive(false)).toBe(false);
+  it("keeps direct tools available with a team when disabled", () => {
+    const manager = new TeamManager(cwd());
+    manager.create("first");
+    expect(manager.coordinatorActive).toBe(false);
+    expect(coordinatorToolFilter(manager)("Bash")).toBe(true);
   });
 
   it("allows creating and listing multiple teams", () => {

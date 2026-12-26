@@ -282,7 +282,10 @@ func runPrint(mode cliMode, cfg *config.AppConfig, hookCfgs []config.HookConfig)
 	loader.LoadAll()
 
 	teamMgr = teams.NewTeamManager(wd)
-	teamMgr.CoordinatorMode = cfg.EnableCoordinatorMode
+	teamMgr.SetCoordinatorMode(cfg.EnableCoordinatorMode)
+	if !o.NoPersist && o.TrustProject {
+		teamMgr.RestoreFromDisk()
+	}
 
 	defaultTools := bootstrap.CreateToolRegistry(todoList, bootstrap.ToolRegistryOptions{
 		CodeMode:        cfg.CodeMode,
@@ -392,8 +395,8 @@ func runPrint(mode cliMode, cfg *config.AppConfig, hookCfgs []config.HookConfig)
 		}
 		return messages, nil
 	}
-	ag.ToolNameFilter = teams.CoordinatorToolFilter(cfg.EnableCoordinatorMode)
-	ag.CoordinatorActiveFn = teams.CoordinatorActiveFn(cfg.EnableCoordinatorMode)
+	ag.ToolNameFilter = teamMgr.CoordinatorToolFilter(nil)
+	ag.CoordinatorActiveFn = teamMgr.CoordinatorActive
 
 	if at, ok := registry.Get("Agent").(*subagent.AgentTool); ok {
 		at.ParentChecker = ag.Checker

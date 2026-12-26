@@ -14,6 +14,7 @@ import (
 	"github.com/hangtiancheng/yukino-code/apps/yukino/config"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/project"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/storage"
+	"github.com/hangtiancheng/yukino-code/apps/yukino/teams"
 )
 
 func TestRemoteProjectTrustReload(t *testing.T) {
@@ -31,10 +32,15 @@ func TestRemoteProjectTrustReload(t *testing.T) {
 		}
 	}
 	write("prompts/explain.md", "Explain current code")
-	write("config.yaml", "auto_retry: false\n")
+	write("config.yaml", "auto_retry: false\nenable_coordinator_mode: true\n")
 	cfg := &config.AppConfig{RuntimePreferences: config.DefaultRuntimePreferences()}
 	s.SetProjectTrust(cfg, dir, "", bootstrap.ProjectTrustOptions{Trust: project.TrustOnce})
 	s.resolveProjectTrust(t.Context())
+	if !s.enableCoordinatorMode {
+		t.Fatal("project coordinator mode missing at initialization")
+	}
+	s.teamMgr = teams.NewTeamManager(dir)
+	s.teamMgr.SetCoordinatorMode(s.enableCoordinatorMode)
 	if err := s.refreshProjectCommands(); err != nil {
 		t.Fatal(err)
 	}
@@ -49,6 +55,9 @@ func TestRemoteProjectTrustReload(t *testing.T) {
 	}
 	write("config.yaml", "auto_retry: true\n")
 	s.resolveProjectTrust(t.Context())
+	if s.teamMgr.CoordinatorEnabled() {
+		t.Fatal("removed coordinator setting survived reload")
+	}
 	if !s.projectTrusted.Load() || !s.ag.Preferences().AutoRetry {
 		t.Fatal("preference changes should preserve trust")
 	}

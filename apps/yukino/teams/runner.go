@@ -115,7 +115,7 @@ func requestPlanApproval(ctx context.Context, team *Team, member *Member, fallba
 	requestID := member.PendingPlan.Request.RequestID
 	active := member.Active
 	hasChecker := member.Checker != nil
-	manual := team.RequiresLeaderPlanApproval
+	manual := hasChecker && member.Checker.RequiresLeaderPlanApproval
 	team.mu.Unlock()
 	if requestID == "" || !active || ctx.Err() != nil || !hasChecker {
 		return "", nil

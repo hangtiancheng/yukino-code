@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -180,5 +182,66 @@ func TestPermissionInteractionFollowsToolUse(t *testing.T) {
 	defer cancel()
 	if _, err := s.Prompt(ctx, "write"); err != nil || strings.Join(order, ",") != "tool_use,permission,tool_result" {
 		t.Fatal(order, err)
+	}
+}
+
+type contextClient struct {
+	fakeClient
+	calls [][]conversation.Message
+}
+
+func (c *contextClient) Stream(ctx context.Context, conv *conversation.Manager, schemas []map[string]any) (<-chan llm.StreamEvent, <-chan error) {
+	c.calls = append(c.calls, conv.GetMessages())
+	return c.fakeClient.Stream(ctx, conv, schemas)
+}
+
+func TestSessionSnapshotsExcludeInjectedContext(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, ".yukino")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("fixture guidance"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	client := &contextClient{}
+	s := openModelSession(t, sdk.Options{
+		Cwd: t.TempDir(), Config: &config.AppConfig{}, NoProjectResources: true, Tools: map[string]bool{},
+		Provider: &config.ProviderConfig{Name: "fake", Protocol: "anthropic", Model: "m"},
+		Client:   client,
+	})
+	literal := conversation.WrapSystemReminder("literal user input")
+	for i, question := range []string{literal, "two", "three"} {
+		result, err := callHandler(t, s, "prompt", map[string]any{"text": question})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := client.calls[i]
+		if len(request) < 2*i+2 || !strings.Contains(request[0].Content, "fixture guidance") || request[1].Content != literal {
+			t.Fatal(request)
+		}
+		snapshot, err := callHandler(t, s, "get_messages", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, raw := range []any{snapshot, result.(map[string]any)["messages"]} {
+			messages := raw.([]conversation.Message)
+			if len(messages) != len(request) || messages[0].Content != literal || messages[0].UserInput == nil || messages[len(messages)-1].Content != "done" {
+				t.Fatal(messages)
+			}
+			inputs := 0
+			for j, msg := range messages[:len(messages)-1] {
+				if msg.Content != request[j+1].Content {
+					t.Fatal("session history diverged from the model request", j)
+				}
+				if msg.UserInput != nil {
+					inputs++
+				}
+			}
+			if inputs != i+1 {
+				t.Fatal(messages)
+			}
+		}
 	}
 }

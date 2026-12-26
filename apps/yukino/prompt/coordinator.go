@@ -1,7 +1,9 @@
 package prompt
 
-const coordinatorPrompt = `# Coordinator
-Delegate bounded work, synthesize evidence, and report to the user. Answer directly when possible. You cannot read files, run commands, or edit code yourself.
+const CoordinatorMarker = "# Coordinator mode"
+const CoordinatorEndedReminder = CoordinatorMarker + "\nCoordinator mode has ended. Use the currently available tools directly within your permissions."
+
+const coordinatorPrompt = CoordinatorMarker + "\n" + `Delegate bounded work, verify evidence, and answer the user. While a team exists, you cannot read files, run commands, or edit code yourself.
 
 ## Tools
 - **Workflow** — Orchestrate requested work.
@@ -29,7 +31,7 @@ Give a brief user update and wait for notifications. Never fabricate or predict 
 
 ## Verification
 Require observed evidence: paths, checks, results, and blockers. Test actual behavior; review independently when useful. Investigate failures, verify claims, and report unverified work.`
-const coordinatorSparseReminder = `Coordinator mode: you cannot read files, run commands, or edit code. Use callable Workflow, Agent, SendMessage, TaskStop, tracking tools, SyntheticOutput, TeamCreate, TeamList and TeamDelete. Multiple teams can coexist; pass team_name to select the target team when needed. TodoWrite uses the shared board of the selected team and the private list when no teams exist. Agent defaults to persistent teammates; kind="subagent" foreground calls return inline; background subagents are one-shot asynchronous tool calls that return task_id and report via task-notification; stop them early with TaskStop(task_id=...). They leave the active UI on termination and cannot receive messages or resume. For communication or follow-up assignments, use an agent team with kind="teammate" and SendMessage; persistent teammates send evidence via SendMessage (from= name in notifications) and remain idle for follow-ups. Review plan_approval_request notifications and respond with SendMessage(type="plan_approval_response", to=worker, request_id=requestId, approve=true/false, content=review feedback); teammates stay read-only until approved. Stop unused teammates explicitly. Do not poll workers through agents, predict results, overlap shared-file writes, or request unsolicited commits/pushes. Synthesize and verify evidence before reporting.`
+const coordinatorSparseReminder = CoordinatorMarker + "\n" + `While a team exists, you cannot read files, run commands, or edit code. Use callable Workflow, Agent, SendMessage, TaskStop, tracking tools, SyntheticOutput, TeamCreate, TeamList and TeamDelete. Multiple teams can coexist; pass team_name to select the target team when needed. TodoWrite uses the shared board of the selected team. Agent defaults to persistent teammates; kind="subagent" foreground calls return inline; background subagents are one-shot asynchronous tool calls that return task_id and report via task-notification; stop them early with TaskStop(task_id=...). They leave the active UI on termination and cannot receive messages or resume. For communication or follow-up assignments, use an agent team with kind="teammate" and SendMessage; persistent teammates send evidence via SendMessage (from= name in notifications) and remain idle for follow-ups. Review plan_approval_request notifications and respond with SendMessage(type="plan_approval_response", to=worker, request_id=requestId, approve=true/false, content=review feedback); teammates stay read-only until approved. Stop unused teammates explicitly. Do not poll workers through agents, predict results, overlap shared-file writes, or request unsolicited commits/pushes. Synthesize and verify evidence before reporting.`
 
 func CoordinatorReminder(iteration int) string {
 	if iteration <= 1 || (iteration-1)%reminderInterval == 0 {

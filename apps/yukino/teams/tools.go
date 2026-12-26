@@ -116,7 +116,7 @@ func (t *SendMessageTool) sender() string {
 func (t *SendMessageTool) Schema() map[string]any {
 	kinds := []string{MsgText, MsgShutdownRequest, MsgShutdownResponse}
 	description := "Message kind, defaults to 'text'. Use 'shutdown_request' to ask a teammate to wrap up (it replies with shutdown_response). "
-	if t.TeamMgr.CoordinatorMode {
+	if t.TeamMgr.canReviewPlans() {
 		kinds = append(kinds, MsgPlanApprovalResponse)
 		description += "The leader must review each plan_approval_request and reply with plan_approval_response, approve, request_id, and substantive feedback in content."
 	} else {

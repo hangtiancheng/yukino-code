@@ -122,11 +122,3 @@ func WireSkillsToRegistry(catalog *skills.Catalog, commandRegistry *commands.Reg
 		commandRegistry.Register(command)
 	}
 }
-
-// BuildComposedToolFilter mirrors buildComposedToolFilter.
-func BuildComposedToolFilter(coordinator func(name string) bool, skillFilter func(name string) bool) func(name string) bool {
-	if skillFilter != nil {
-		return func(name string) bool { return coordinator(name) && skillFilter(name) }
-	}
-	return coordinator
-}

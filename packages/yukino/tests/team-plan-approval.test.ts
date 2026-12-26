@@ -89,6 +89,25 @@ async function pendingPlan() {
 }
 
 describe("coordinator teammate plan reviews", () => {
+  it("keeps pending reviews available when coordinator mode is disabled", async () => {
+    const { team, requestId, run } = await pendingPlan();
+    manager.setCoordinatorMode(false);
+    expect(manager.coordinatorActive).toBe(false);
+    expect(JSON.stringify(new SendMessageTool(manager).schema())).toContain(
+      MSG_PLAN_APPROVAL_RESPONSE,
+    );
+    team.respondToPlan(
+      "planner",
+      requestId,
+      true,
+      "Proceed with the reviewed plan",
+    );
+    await vi.waitFor(() => {
+      expect(run).toHaveBeenCalledTimes(2);
+    });
+    expect(manager.canReviewPlans).toBe(false);
+  });
+
   it("waits for the leader, preserves unrelated mail, and rejects stale or peer approvals", async () => {
     const { team, checker, run, requestId } = await pendingPlan();
     const mailbox = defined(team.getMember("planner")).mailbox;

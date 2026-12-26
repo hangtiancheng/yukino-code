@@ -190,8 +190,8 @@ default_provider: 1
 # this to false. Disabling it leaves saved memories and sessions intact.
 enable_memory: false
 
-# enable_coordinator_mode defaults to false. When enabled, the lead agent
-# coordinates teammates and delegates implementation through team tools.
+# enable_coordinator_mode defaults to false. When enabled, the leader delegates
+# implementation only while at least one team exists.
 enable_coordinator_mode: true
 
 # code_mode controls whether the model can combine tool calls in a script.

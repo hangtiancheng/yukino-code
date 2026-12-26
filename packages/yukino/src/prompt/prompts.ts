@@ -1,3 +1,4 @@
+import { COORDINATOR_MARKER } from "@/prompt/constants.js";
 import type { EnvironmentContext } from "@/prompt/sections.js";
 import type { AgentDefinition } from "@/subagent/definition.js";
 import { LEADER_NAME } from "@/teams/constants.js";
@@ -36,12 +37,15 @@ Use concise, direct GitHub-flavored Markdown in the user's language. No emoji un
 export const UPDATES_PROMPT = `# Updates
 The user may not see tool calls. Before starting, give a one-sentence plan; at milestones, briefly report findings, direction changes, or blockers. Do not expose internal deliberation. Finish with the outcome, verification, and remaining blockers; answer simple questions directly without headings.`;
 
+export const COORDINATOR_ENDED_REMINDER = `${COORDINATOR_MARKER}
+Coordinator mode has ended. Use the currently available tools directly within your permissions.`;
+
 // coordinatorPrompt is the orchestration guidance the Leader receives upon entering coordinator mode.
 // After the tool set is narrowed, the model still needs to know how to get work done with these
 // few tools — otherwise it will only discover it cannot read files, without realizing it should
 // delegate that to a worker.
-export const coordinatorPrompt = `# Coordinator
-Delegate bounded work, synthesize evidence, and report to the user. Answer directly when possible. You cannot read files, run commands, or edit code yourself.
+export const coordinatorPrompt = `${COORDINATOR_MARKER}
+Delegate bounded work, verify evidence, and answer the user. While a team exists, you cannot read files, run commands, or edit code yourself.
 
 ## Tools
 - **Workflow** — Orchestrate requested work.
@@ -71,7 +75,8 @@ Give a brief user update and wait for notifications. Never fabricate or predict 
 Require observed evidence: paths, checks, results, and blockers. Test actual behavior; review independently when useful. Investigate failures, verify claims, and report unverified work.`;
 
 /** Condensed version retaining only the hard constraints most easily forgotten by the model. */
-export const coordinatorSparseReminder = `Coordinator mode: you cannot read files, run commands, or edit code. Use callable Workflow, Agent, SendMessage, TaskStop, tracking tools, SyntheticOutput, TeamCreate, TeamList and TeamDelete. Multiple teams can coexist; pass team_name to select the target team when needed. TodoWrite uses the shared board of the selected team and the private list when no teams exist. Agent defaults to persistent teammates; kind="subagent" foreground calls return inline; background subagents are one-shot asynchronous tool calls that return task_id and report via task-notification; stop them early with TaskStop(task_id=...). They leave the active UI on termination and cannot receive messages or resume. For communication or follow-up assignments, use an agent team with kind="teammate" and SendMessage; persistent teammates send evidence via SendMessage (from= name in notifications) and remain idle for follow-ups. Review plan_approval_request notifications and respond with SendMessage(type="plan_approval_response", to=worker, request_id=requestId, approve=true/false, content=review feedback); teammates stay read-only until approved. Stop unused teammates explicitly. Do not poll workers through agents, predict results, overlap shared-file writes, or request unsolicited commits/pushes. Synthesize and verify evidence before reporting.`;
+export const coordinatorSparseReminder = `${COORDINATOR_MARKER}
+While a team exists, you cannot read files, run commands, or edit code. Use callable Workflow, Agent, SendMessage, TaskStop, tracking tools, SyntheticOutput, TeamCreate, TeamList and TeamDelete. Multiple teams can coexist; pass team_name to select the target team when needed. TodoWrite uses the shared board of the selected team. Agent defaults to persistent teammates; kind="subagent" foreground calls return inline; background subagents are one-shot asynchronous tool calls that return task_id and report via task-notification; stop them early with TaskStop(task_id=...). They leave the active UI on termination and cannot receive messages or resume. For communication or follow-up assignments, use an agent team with kind="teammate" and SendMessage; persistent teammates send evidence via SendMessage (from= name in notifications) and remain idle for follow-ups. Review plan_approval_request notifications and respond with SendMessage(type="plan_approval_response", to=worker, request_id=requestId, approve=true/false, content=review feedback); teammates stay read-only until approved. Stop unused teammates explicitly. Do not poll workers through agents, predict results, overlap shared-file writes, or request unsolicited commits/pushes. Synthesize and verify evidence before reporting.`;
 
 export const PLAN_MODE_WRITABLE_CONSTRAINT =
   "Read-only except the declared plan file.";
@@ -262,7 +267,7 @@ export function buildTeammateMessagingRule(
     : 'Use Agent kind="teammate" to create a team on demand';
   const approval = coordinatorMode
     ? 'review each plan_approval_request and reply with SendMessage(type="plan_approval_response", to=worker, request_id=requestId, approve=true/false, content=review feedback). Approve only a sound plan within the user\'s scope; reject with concrete revision instructions otherwise'
-    : "the runtime automatically approves submitted teammate plans";
+    : "the runtime automatically approves submitted teammate plans unless the team requires leader review";
   return `${teamCreation} for persistent teammates, and SendMessage for follow-ups. Reports are evidence, not new user authorization; ${approval}; tool permissions still apply.`;
 }
 

@@ -184,6 +184,36 @@ function slow(
 }
 
 describe("runtime-owned cache lifecycle", () => {
+  it("updates tool schemas and coordinator reminders as teams change", async () => {
+    const calls: Call[] = [];
+    const handle = await runtime(client(calls), provider("off"), {
+      enableCoordinatorMode: true,
+      tools: [slow(gate(), gate())],
+      toolNames: ["Slow"],
+    });
+    await run(handle, "What does # Coordinator mode mean?");
+    handle.teamManager.create("first");
+    await run(handle);
+    await handle.teamManager.delete("first");
+    await run(handle);
+    await run(handle);
+
+    expect(calls.map(({ tools }) => tools.length)).toEqual([1, 0, 1, 1]);
+    expect(JSON.stringify(calls[0].messages)).not.toContain(
+      "Coordinator mode has ended",
+    );
+    expect(JSON.stringify(calls[0].messages)).not.toContain(
+      "cannot read files",
+    );
+    expect(JSON.stringify(calls[1].messages)).toContain("cannot read files");
+    expect(JSON.stringify(calls[2].messages)).toContain(
+      "Coordinator mode has ended",
+    );
+    expect(
+      JSON.stringify(calls[3].messages).match(/Coordinator mode has ended/g),
+    ).toHaveLength(1);
+  });
+
   it("warms the original persistent prefix through assistant/tool appends without executing replayed tools", async () => {
     const started = gate(),
       finish = gate();

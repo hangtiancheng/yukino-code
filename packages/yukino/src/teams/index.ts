@@ -157,7 +157,7 @@ export class Team {
   constructor(
     name: string,
     cwd: string,
-    readonly requiresLeaderPlanApproval = false,
+    public requiresLeaderPlanApproval = false,
     private readonly onRoundIdle?: () => void,
   ) {
     this.name = name;
@@ -523,7 +523,7 @@ export class Team {
     ) {
       return null;
     }
-    if (!this.requiresLeaderPlanApproval) {
+    if (!member.checker.requiresLeaderPlanApproval) {
       const response = planApprovalResponse(
         LEADER_NAME,
         requestId,
@@ -622,7 +622,7 @@ export class Team {
     const request = planApprovalRequest(name, plan);
     this.leaderMailbox.sendSync(name, request.text, request);
     member.pendingPlanApproval = { request, responded: false };
-    if (this.requiresLeaderPlanApproval) {
+    if (member.checker.requiresLeaderPlanApproval) {
       member.planApprovalRequired = true;
     }
     return request.requestId ?? "";
@@ -634,10 +634,10 @@ export class Team {
     approve: boolean,
     feedback: string,
   ): void {
-    if (!this.requiresLeaderPlanApproval) {
+    const member = this.getMember(name);
+    if (member?.checker && !member.checker.requiresLeaderPlanApproval) {
       throw new Error(PLAN_RESPOND_AUTO_APPROVED_ERROR);
     }
-    const member = this.getMember(name);
     const pending = member?.pendingPlanApproval;
     if (
       !member?.active ||
@@ -808,7 +808,7 @@ export class TeamManager {
 
   constructor(
     cwd: string,
-    readonly coordinatorMode = false,
+    private coordinatorEnabled = false,
   ) {
     this.cwd = canonicalPath(cwd);
   }
@@ -945,6 +945,39 @@ export class TeamManager {
     const store = new SharedTaskStore(teamDir(this.cwd, teamName));
     this.taskStores.set(key, store);
     return store;
+  }
+
+  get coordinatorMode(): boolean {
+    return this.coordinatorEnabled;
+  }
+
+  setCoordinatorMode(enabled: boolean): void {
+    this.coordinatorEnabled = enabled;
+    for (const team of this.teams.values()) {
+      team.requiresLeaderPlanApproval = enabled;
+    }
+  }
+
+  get canReviewPlans(): boolean {
+    if (this.coordinatorMode) {
+      return true;
+    }
+    for (const team of this.teams.values()) {
+      for (const member of team.members.values()) {
+        if (
+          member.active &&
+          member.pendingPlanApproval &&
+          member.checker?.requiresLeaderPlanApproval
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  get coordinatorActive(): boolean {
+    return this.coordinatorMode && this.teams.size > 0;
   }
 
   list(): Team[] {

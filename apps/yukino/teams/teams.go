@@ -242,7 +242,7 @@ type TeamManager struct {
 	teams           map[string]*Team
 	taskStores      map[string]*SharedTaskStore
 	order           []string
-	CoordinatorMode bool
+	coordinatorMode bool
 	checker         *permissions.Checker
 	unsubscribe     func()
 
@@ -330,7 +330,7 @@ func (tm *TeamManager) CreateTeam(name, leadAgentID, description string) (team *
 	team = NewTeam(tm.cwd, name)
 	team.LeadAgentID = leadAgentID
 	team.Description = description
-	team.RequiresLeaderPlanApproval = tm.CoordinatorMode
+	team.RequiresLeaderPlanApproval = tm.coordinatorMode
 	if tm.checker != nil {
 		team.PermissionMode = tm.checker.Mode()
 	}
@@ -377,7 +377,7 @@ func (tm *TeamManager) GetTeam(name string) *Team {
 		return nil
 	}
 	team := NewTeam(tm.cwd, tf.Name)
-	team.RequiresLeaderPlanApproval = tm.CoordinatorMode
+	team.RequiresLeaderPlanApproval = tm.coordinatorMode
 	team.PermissionMode = tf.PermissionMode
 	if tm.checker != nil {
 		team.PermissionMode = tm.checker.Mode()

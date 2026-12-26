@@ -27,6 +27,7 @@ func (s *Server) reloadMcpServers(ctx context.Context) {
 		}
 	} else {
 		s.mcpConfigs = cfg.MCPServers
+		s.setCoordinatorMode(cfg.EnableCoordinatorMode)
 	}
 	defer func() { mcp.RegisterResourceTools(s.registry, s.mcpMgr) }()
 	servers := s.mcpConfigs

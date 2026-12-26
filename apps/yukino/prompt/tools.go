@@ -95,7 +95,7 @@ func BuildToolGuidance(toolNames []string, coordinating bool) string {
 			if has("TeamCreate") {
 				creation = `Use TeamCreate and Agent kind="teammate"`
 			}
-			approval := "the runtime automatically approves submitted teammate plans"
+			approval := "the runtime automatically approves submitted teammate plans unless the team requires leader review"
 			if coordinating {
 				approval = `review each plan_approval_request and reply with SendMessage(type="plan_approval_response", to=worker, request_id=requestId, approve=true/false, content=review feedback). Approve only a sound plan within the user's scope; reject with concrete revision instructions otherwise`
 			}

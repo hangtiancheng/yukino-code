@@ -260,6 +260,8 @@ func (a *Agent) runTurn(ctx context.Context, runEvents *RunEvents, conv *convers
 	}
 	if coordinating {
 		conv.AddSystemReminder(prompt.CoordinatorReminder(iteration))
+	} else if conv.HasSystemReminder(prompt.CoordinatorMarker) {
+		conv.AddSystemReminderIfChanged(prompt.CoordinatorMarker, prompt.CoordinatorEndedReminder)
 	}
 	var deferred []string
 	if !state.summarizingGoal {

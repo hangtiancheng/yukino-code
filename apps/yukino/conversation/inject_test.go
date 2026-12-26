@@ -62,3 +62,32 @@ func TestInjectLongTermMemorySkillsOnly(t *testing.T) {
 		t.Errorf("skill section missing:\n%s", msgs[0].Content)
 	}
 }
+
+func TestSessionSnapshotTracksInjectedPrefix(t *testing.T) {
+	m := NewManager()
+	m.AddSystemReminder("keep me")
+	original := m.GetMessages()
+	m.InjectLongTermMemory("instructions", "", "")
+	fork := m.Fork()
+	check := func(conv *Manager, want ...string) {
+		t.Helper()
+		msgs, err := conv.SessionSnapshot()
+		if err != nil || len(msgs) != len(want) {
+			t.Fatal(msgs, err)
+		}
+		for i, content := range want {
+			if msgs[i].Content != content {
+				t.Fatal(msgs)
+			}
+		}
+	}
+	check(fork, original[0].Content)
+	fork.ReplaceWithCompacted("summary", original, nil)
+	fork.InjectLongTermMemory("", "", "skills")
+	check(fork, "summary", original[0].Content)
+	fork.TruncateTo(0)
+	fork.AddUserMessage("fresh")
+	check(fork, "fresh")
+	m.Reset()
+	check(m)
+}

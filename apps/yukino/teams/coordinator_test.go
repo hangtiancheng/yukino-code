@@ -33,40 +33,49 @@ func TestCoordinatorKeepsTeamDeleteToAvoidLockIn(t *testing.T) {
 	}
 }
 
-func TestCoordinatorToolFilterIsStatic(t *testing.T) {
-	filter := CoordinatorToolFilter(true)
-	if filter == nil {
-		t.Fatal("enabled=true should return a filter")
+func TestCoordinatorTracksTeams(t *testing.T) {
+	useTempHome(t)
+	dir := t.TempDir()
+	mgr := NewTeamManager(dir)
+	mgr.SetCoordinatorMode(true)
+	filter := mgr.CoordinatorToolFilter(func(name string) bool { return name != "Goal" })
+	check := func(active bool) {
+		t.Helper()
+		if mgr.CoordinatorActive() != active {
+			t.Fatalf("expected coordinator active=%t", active)
+		}
+		for _, name := range []string{"ReadFile", "EditFile", "Bash", "mcp__github__create_issue"} {
+			if filter(name) == active {
+				t.Errorf("unexpected visibility of %s with active=%t", name, active)
+			}
+		}
+		if filter("Goal") || !filter("TeamDelete") || !filter("Agent") {
+			t.Fatal("coordinator and session filters must both apply")
+		}
 	}
-
-	if filter("Bash") || filter("ReadFile") {
-		t.Error("when enabled only the whitelist passes, regardless of whether a team exists")
+	check(false)
+	createTestTeam(t, mgr, "first")
+	check(true)
+	createTestTeam(t, mgr, "second")
+	mgr.DeleteTeam("first")
+	check(true)
+	restored := NewTeamManager(dir)
+	restored.SetCoordinatorMode(true)
+	restored.RestoreFromDisk()
+	if !restored.CoordinatorActive() {
+		t.Fatal("restored teams should activate coordinator mode")
 	}
-	if !filter("Agent") || !filter("SendMessage") {
-		t.Error("orchestration tools should always pass")
-	}
+	restored.CloseAll()
+	mgr.DeleteTeam("second")
+	check(false)
 }
 
-func TestCoordinatorActiveFnTracksToolFilter(t *testing.T) {
-	filter := CoordinatorToolFilter(true)
-	active := CoordinatorActiveFn(true)
-	if active == nil {
-		t.Fatal("enabled=true should return the predicate")
-	}
-	if !active() {
-		t.Error("when enabled the predicate should always be active")
-	}
-	if active() != !filter("Bash") {
-		t.Error("reminder injection and tool narrowing disagree on the condition")
-	}
-}
-
-func TestCoordinatorDisabledReturnsNil(t *testing.T) {
-	if CoordinatorToolFilter(false) != nil {
-		t.Error("disabled should not return a filter")
-	}
-	if CoordinatorActiveFn(false) != nil {
-		t.Error("disabled should not return the predicate")
+func TestCoordinatorDisabledWithTeam(t *testing.T) {
+	useTempHome(t)
+	mgr := NewTeamManager(t.TempDir())
+	createTestTeam(t, mgr, "first")
+	if mgr.CoordinatorActive() || !mgr.CoordinatorToolFilter(nil)("ReadFile") {
+		t.Fatal("disabled coordinator restricted the leader")
 	}
 }
 
@@ -187,6 +196,8 @@ func TestCoordinatorWiringIsSameAcrossEntrypoints(t *testing.T) {
 		"ui":     {"../internal/ui"},
 		"remote": {"../remote/server.go"},
 		"print":  {"../cmd/yukino/print.go"},
+		"sdk":    {"../sdk/session.go"},
+		"a2a":    {"../a2a/runtime.go"},
 	}
 	required := []string{
 		"teams.TeamCreateTool",

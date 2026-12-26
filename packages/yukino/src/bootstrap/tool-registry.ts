@@ -136,12 +136,3 @@ export function wireSkillsToRegistry(
     }
   }
 }
-
-export function buildComposedToolFilter(
-  coordinator: (name: string) => boolean,
-  skillFilter: ((name: string) => boolean) | null,
-): (name: string) => boolean {
-  return skillFilter
-    ? (name: string) => coordinator(name) && skillFilter(name)
-    : coordinator;
-}

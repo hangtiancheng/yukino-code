@@ -145,6 +145,7 @@ type Server struct {
 	stopOnce             sync.Once
 	stopped              chan struct{}
 	runMu                sync.Mutex
+	sessionToolFilter    func(string) bool
 	planMu               sync.Mutex
 	planApprovalID       string
 	planApprovalTimer    *time.Timer
@@ -353,6 +354,13 @@ func (s *Server) SetProjectTrust(globalCfg *config.AppConfig, cwd, configPath st
 	s.projectCwd = cwd
 }
 
+func (s *Server) setCoordinatorMode(enabled bool) {
+	s.enableCoordinatorMode = enabled
+	if s.teamMgr != nil {
+		s.teamMgr.SetCoordinatorMode(enabled)
+	}
+}
+
 func (s *Server) resolveProjectTrust(ctx context.Context) {
 	if s.globalConfig == nil || s.projectCwd == "" {
 		return
@@ -376,6 +384,7 @@ func (s *Server) resolveProjectTrust(ctx context.Context) {
 		}
 		s.mcpConfigs = s.globalConfig.MCPServers
 		s.hookCfgs = s.globalConfig.Hooks
+		s.setCoordinatorMode(s.globalConfig.EnableCoordinatorMode)
 		s.projectTrusted.Store(false)
 		log.Printf("[remote] project trust resolution failed: %v", err)
 		return
@@ -385,6 +394,7 @@ func (s *Server) resolveProjectTrust(ctx context.Context) {
 	s.mcpConfigs = resolved.Config.MCPServers
 	cfg := resolved.Config
 	s.hookCfgs = cfg.Hooks
+	s.setCoordinatorMode(cfg.EnableCoordinatorMode)
 	if s.ag == nil {
 		s.providers = cfg.Providers
 		s.defaultProvider = cfg.DefaultProvider
@@ -452,7 +462,9 @@ func (s *Server) mcpAppHandle() mcpAppHandle {
 	if s.ag != nil {
 		handle.Checker = s.ag.Checker
 		handle.Hooks = s.ag.Hooks
-		handle.ToolFilter = s.ag.ToolNameFilter
+		s.runMu.Lock()
+		handle.ToolFilter = s.sessionToolFilter
+		s.runMu.Unlock()
 	}
 	return handle
 }
@@ -903,10 +915,12 @@ func (s *Server) initAgent() error {
 		return messages, nil
 	}
 
-	ag.ToolNameFilter = teams.CoordinatorToolFilter(s.enableCoordinatorMode)
-	ag.CoordinatorActiveFn = teams.CoordinatorActiveFn(s.enableCoordinatorMode)
+	s.runMu.Lock()
+	ag.ToolNameFilter = s.teamMgr.CoordinatorToolFilter(s.sessionToolFilter)
+	ag.CoordinatorActiveFn = s.teamMgr.CoordinatorActive
 
 	s.ag = ag
+	s.runMu.Unlock()
 	s.provider = p
 	ag.EnableCacheWarming(p, systemPrompt)
 	ag.SetPreferences(s.preferences)
@@ -951,9 +965,10 @@ func (s *Server) registerTools(client llm.Client, p *config.ProviderConfig, wd s
 	loader := subagent.NewAgentLoader()
 	loader.LoadAll()
 	s.teamMgr = teams.NewTeamManager(wd)
-	s.teamMgr.CoordinatorMode = s.enableCoordinatorMode
-	// Restore pending notifications and reclaim interrupted teammates' work.
-	s.teamMgr.RestoreFromDisk()
+	s.teamMgr.SetCoordinatorMode(s.enableCoordinatorMode)
+	if s.projectTrusted.Load() {
+		s.teamMgr.RestoreFromDisk()
+	}
 
 	s.defaultTools = bootstrap.CreateToolRegistry(s.todoList, bootstrap.ToolRegistryOptions{
 		CodeMode:        s.CodeMode,
@@ -1672,7 +1687,7 @@ func (s *Server) rotateSessionState(sessionID string) error {
 		s.defaultTools.WriteFile.FileStateCache = s.ag.FileStateCache
 		s.ag.RecoveryState = compact.NewRecoveryState()
 		s.ag.ClearActiveSkills()
-		s.ag.SetToolFilter(teams.CoordinatorToolFilter(s.enableCoordinatorMode))
+		s.SetToolFilter(nil)
 	}
 	s.fileHistory = file_history.New(sessionID)
 	if s.ag != nil {
@@ -3479,11 +3494,8 @@ func (s *Server) RunSubagent(ctx context.Context, prompt string) (string, error)
 func (s *Server) SetToolFilter(allow func(name string) bool) {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	coordinator := teams.CoordinatorToolFilter(s.enableCoordinatorMode)
-	filter := allow
-	if coordinator != nil {
-		filter = func(name string) bool { return coordinator(name) && (allow == nil || allow(name)) }
-	}
+	s.sessionToolFilter = allow
+	filter := s.teamMgr.CoordinatorToolFilter(allow)
 	if s.ag != nil {
 		s.ag.SetToolFilter(filter)
 	}

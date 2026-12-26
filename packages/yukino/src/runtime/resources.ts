@@ -57,6 +57,9 @@ async function applyResources(
     disabled: config.skills?.disabled,
   });
   runtime.activeSkills.clear();
+  runtime.teamManager.setCoordinatorMode(
+    config.enable_coordinator_mode ?? false,
+  );
   applyRuntimePreferences(runtime, RuntimePreferencesSchema.parse(config));
   configureRuntimeShell(runtime, {
     shellPath: config.shell_path,

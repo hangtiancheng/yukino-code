@@ -219,6 +219,64 @@ function toolCall(): StreamEvent[] {
 }
 
 describe("terminal-independent SDK", () => {
+  it("synchronizes the first input after compaction without duplicating the retained tail", async () => {
+    mkdirSync(getYukinoDir(), { recursive: true });
+    writeFileSync(join(getYukinoDir(), "AGENTS.md"), "current guidance");
+    const client = new MockClient([
+      [{ type: "text_delta", text: "<summary>summary</summary>" }, end],
+    ]);
+    const { session, sessionManager } = await make(client);
+    await session.runHostOperation((runtime) => {
+      for (let i = 0; i < 6; i++) {
+        runtime.conv.addUserMessage("question " + String(i));
+        runtime.conv.addAssistantFull("answer " + String(i), [], []);
+      }
+      return Promise.resolve();
+    });
+    expect((await session.compact()).compacted).toBe(true);
+    const before = sessionManager.getMessages().map((m) => m.content);
+    const result = await session.prompt("next");
+    expect(client.calls.at(-1)?.[0].content).toContain("current guidance");
+    expect(sessionManager.getMessages().map((m) => m.content)).toEqual([
+      ...before,
+      "next",
+      result.text,
+    ]);
+  });
+
+  it("keeps injected instructions out of replay across memory session rebuilds", async () => {
+    mkdirSync(getYukinoDir(), { recursive: true });
+    const instructions = join(getYukinoDir(), "AGENTS.md");
+    const manager = SessionManager.create(cwd(), { persist: false });
+    const literal = "<system-reminder>literal user input</system-reminder>";
+    manager.append({ role: "user", content: literal });
+    manager.append({ role: "assistant", content: "prior reply" });
+    const history = [literal, "prior reply"];
+    const client = new MockClient();
+    for (const question of ["one", "two", "three"]) {
+      writeFileSync(instructions, "guidance for " + question);
+      const { session } = await make(client, {
+        sessionManager: manager,
+        disabled: true,
+      });
+      const result = await session.prompt(question);
+      const request = client.calls[client.calls.length - 1].map(
+        (m) => m.content,
+      );
+      expect(request[0]).toContain("guidance for " + question);
+      expect(request.slice(1)).toEqual([...history, question]);
+      history.push(question, result.text);
+      for (const messages of [
+        manager.getMessages(),
+        result.messages,
+        session.getMessages(),
+      ]) {
+        expect(messages.map((m) => m.content)).toEqual(history);
+      }
+      await session.dispose();
+    }
+  });
+
   it("serializes background waits with foreground work and cancels them on session replacement", async () => {
     const { session, client } = await make();
     const gate = deferred();

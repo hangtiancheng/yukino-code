@@ -265,7 +265,10 @@ func NewSession(opts Options) (*Session, error) {
 	s.todos = todoList
 	s.goalManager = s.newGoalManager(sessionID)
 	s.teamMgr = teams.NewTeamManager(opts.Cwd)
-	s.teamMgr.CoordinatorMode = opts.Config.EnableCoordinatorMode
+	s.teamMgr.SetCoordinatorMode(opts.Config.EnableCoordinatorMode)
+	if opts.Persist && s.trusted {
+		s.teamMgr.RestoreFromDisk()
+	}
 
 	toolsOpts := bootstrap.ToolRegistryOptions{
 		CodeMode: s.preferences.CodeMode, InteractionMode: "non-interactive",
@@ -366,8 +369,8 @@ func (s *Session) buildAgent() *agent.Agent {
 		}
 		return messages, nil
 	}
-	ag.ToolNameFilter = teams.CoordinatorToolFilter(s.cfg.EnableCoordinatorMode)
-	ag.CoordinatorActiveFn = teams.CoordinatorActiveFn(s.cfg.EnableCoordinatorMode)
+	ag.ToolNameFilter = s.teamMgr.CoordinatorToolFilter(nil)
+	ag.CoordinatorActiveFn = s.teamMgr.CoordinatorActive
 	if at, ok := s.registry.Get("Agent").(*subagent.AgentTool); ok {
 		at.ParentChecker = ag.Checker
 	}
@@ -551,7 +554,7 @@ func (s *Session) prompt(ctx context.Context, text string, attachments []map[str
 			return nil, err
 		}
 	}
-	messages, err := s.conv.Snapshot()
+	messages, err := s.conv.SessionSnapshot()
 	if err != nil {
 		return nil, err
 	}

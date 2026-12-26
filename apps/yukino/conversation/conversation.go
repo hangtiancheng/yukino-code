@@ -330,6 +330,19 @@ func (m *Manager) Snapshot() ([]Message, error) {
 	return detachMessages(m.GetMessages())
 }
 
+// SessionSnapshot omits the model-only prefix while preserving ordinary reminders and user input.
+func (m *Manager) SessionSnapshot() ([]Message, error) {
+	m.mu.RLock()
+	history := m.history
+	if m.ltmInjected {
+		history = history[1:]
+	}
+	messages := make([]Message, len(history))
+	copy(messages, history)
+	m.mu.RUnlock()
+	return detachMessages(messages)
+}
+
 func CloneMessages(messages []Message) ([]Message, error) {
 	return detachMessages(slices.Clone(messages))
 }
@@ -436,20 +449,29 @@ func (m *Manager) ReplaceWithCompacted(summary string, keep []Message, details *
 	m.ltmInjected = false
 	m.clearUsageAnchor()
 }
+func (m *Manager) latestSystemReminder(marker string) string {
+	prefix := SystemReminderOpen + "\n" + marker
+	for i := len(m.history) - 1; i >= 0; i-- {
+		msg := &m.history[i]
+		if msg.Role == "user" && msg.UserInput == nil && strings.HasPrefix(msg.Content, prefix) {
+			return msg.Content
+		}
+	}
+	return ""
+}
+
+func (m *Manager) HasSystemReminder(marker string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.latestSystemReminder(marker) != ""
+}
+
 func (m *Manager) AddSystemReminderIfChanged(marker, content string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	prefix := SystemReminderOpen + "\n" + marker
-	for i := len(m.history) - 1; i >= 0; i-- {
-		msg := m.history[i]
-		if msg.Role == "user" && strings.HasPrefix(msg.Content, prefix) {
-			if msg.Content != WrapSystemReminder(content) {
-				m.addSystemReminder(content)
-			}
-			return
-		}
+	if m.latestSystemReminder(marker) != WrapSystemReminder(content) {
+		m.addSystemReminder(content)
 	}
-	m.addSystemReminder(content)
 }
 
 func (m *Manager) UsageSnapshot() (messages []Message, baselineTokens, anchorCount int, hasUsage bool) {

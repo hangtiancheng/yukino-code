@@ -326,7 +326,7 @@ describe("remote execution boundaries", () => {
       registry,
       cwd: process.cwd(),
       sessionId: "compact-test",
-      enableCoordinatorMode: true,
+      teamManager: { coordinatorActive: true },
       toolFilter: (name: string) => name !== "Agent",
     });
 

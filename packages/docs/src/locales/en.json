@@ -561,7 +561,7 @@
       },
       "teammates": {
         "question": "What are teammate agents?",
-        "answer": "Teammates run in-process, keep their context between assignments, and exchange messages through SQLite-backed mailboxes and a shared task board. They can work in isolated Git worktrees."
+        "answer": "Teammates run in-process, keep their context between assignments, and exchange messages through SQLite-backed mailboxes and a shared task board. They can work in isolated Git worktrees. Optional coordinator mode limits the leader to delegation while at least one team exists. Only trusted projects restore teams automatically."
       },
       "delegation": {
         "question": "Forks, subagents, teammates — what's the difference?",

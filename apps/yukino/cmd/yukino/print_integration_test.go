@@ -13,6 +13,7 @@ import (
 	"github.com/hangtiancheng/yukino-code/apps/yukino/config"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/session"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/storage"
+	"github.com/hangtiancheng/yukino-code/apps/yukino/teams"
 )
 
 func TestPrintPersistenceAndResume(t *testing.T) {
@@ -60,6 +61,12 @@ data: [DONE]
 	if _, err := os.Stat(storage.YukinoPath(storage.DatabaseName)); !os.IsNotExist(err) {
 		t.Fatalf("unexpected persisted state: %v", err)
 	}
+	seed := teams.NewTeamManager(cwd)
+	if _, err := seed.CreateTeam("persisted", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	seed.CloseAll()
+	cfg.EnableCoordinatorMode = true
 	run("first", "", false)
 	sessions := session.ListSessions(cwd)
 	if len(sessions) != 1 || sessions[0].MessageCount != 2 {
@@ -76,7 +83,10 @@ data: [DONE]
 	}
 	run("second", mode.SessionID, false)
 	<-requests
-	<-requests
+	first, err := json.Marshal(<-requests)
+	if err != nil || strings.Contains(string(first), "# Coordinator mode") {
+		t.Fatalf("unexpected coordinator reminder without project trust: %s %v", first, err)
+	}
 	messages := <-requests
 	if n := len(messages); n < 3 || messages[n-2]["content"] != "response" {
 		t.Fatal(messages)

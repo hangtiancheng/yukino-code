@@ -108,7 +108,6 @@ import {
   rejectWebSocketUpgrade,
 } from "@/remote/websocket-security.js";
 import { workspaceRequest } from "@/remote/workspace.js";
-import { composeAgentToolFilter } from "@/runtime/agent-runtime.js";
 import { createAgentRuntime } from "@/runtime/factory.js";
 import { applyRuntimePreferences } from "@/runtime/preferences.js";
 import { reloadRuntimeResources } from "@/runtime/resources.js";
@@ -157,6 +156,7 @@ import {
 } from "@/storage/private.js";
 import { PLAN_AGENT_NAME } from "@/subagent/constants.js";
 import { spawnSubagent } from "@/subagent/spawn.js";
+import { coordinatorToolFilter } from "@/teams/coordinator.js";
 import { subscribeLeaderTasks } from "@/teams/task-tools.js";
 import type { Asker } from "@/tools/ask-user.js";
 import { BashTool } from "@/tools/bash.js";
@@ -3071,8 +3071,8 @@ export class RemoteServer {
 
     try {
       const protocol = handle.client.protocol ?? "anthropic";
-      const toolFilter = composeAgentToolFilter(
-        handle.enableCoordinatorMode,
+      const toolFilter = coordinatorToolFilter(
+        handle.teamManager,
         handle.toolFilter,
       );
       const toolNames = handle.registry.listVisibleToolNames(

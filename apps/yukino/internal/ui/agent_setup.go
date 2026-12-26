@@ -94,9 +94,10 @@ func (m *Model) registerAgentTools(client llm.Client, providerCfg *config.Provid
 
 	// The TeamManager exists from ui.New (the mount-time core registry holds
 	// TeamTodoWrite); activation only finalizes and restores it.
-	m.teamMgr.CoordinatorMode = m.EnableCoordinatorMode
-	// Restore pending notifications and reclaim interrupted teammates' work.
-	m.teamMgr.RestoreFromDisk()
+	m.teamMgr.SetCoordinatorMode(m.EnableCoordinatorMode)
+	if m.authorized != nil {
+		m.teamMgr.RestoreFromDisk()
+	}
 	teamMgr := m.teamMgr
 	// The reference initClient registers skill tools, the ask tool and the
 	// team/task tools on top of the mount-time core registry, in this order.
@@ -243,7 +244,7 @@ func (m Model) SetToolFilter(allow func(name string) bool) {
 	if m.ag == nil {
 		return
 	}
-	m.ag.SetToolFilter(allow)
+	m.ag.SetToolFilter(m.teamMgr.CoordinatorToolFilter(allow))
 }
 
 func (m Model) ToolRegistry() *tools.Registry {

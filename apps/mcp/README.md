@@ -40,6 +40,8 @@ Supply `EMBEDDING_API_KEY` through the environment before enabling document sear
 
 ## Connect a client
 
+When `enable_coordinator_mode` is on, the Yukino host hides MCP tools from the leader while a team exists. Deleting the last team restores access under the session's normal tool and permission rules. Remote MCP Apps opened by the user keep the session’s tool restrictions and permissions across team changes.
+
 For **stdio**, let the agent launch the executable. Add an entry to `mcp_servers` in `~/.yukino/config.yaml`, replacing both paths with absolute paths on the agent host.
 
 ```yaml
@@ -128,5 +130,7 @@ pnpm check:generated
 Use a host with race detector support and install the [workspace dependencies](../../CONTRIBUTING.md#set-up-a-checkout) before checking generated files. For connection errors, verify the working directory and explicit config path. For a missing tool, check server logs and the [agent's exposure settings](../../packages/yukino/README.md#mcp-commands-and-resources).
 
 ## Tool contracts
+
+When embedding the server in a Yukino host, store the SDK session snapshot for replay. It preserves MCP tool calls and results in order and leaves runtime instructions to the host. The Go SDK exposes this history through the prompt result and RPC `get_messages`.
 
 Run `pnpm sync:go` at the repository root after changing the [JSON field mapping](../../packages/mcp/src/shared/settings.json), tool schemas, annotations or MCP App metadata. The [generator](../../packages/mcp/scripts/go-contracts.ts) lists tools over an in-memory transport without initializing backends. Review [the generated schemas](internal/tools/contracts.json) alongside the Go handlers. `pnpm check:generated` checks for drift.

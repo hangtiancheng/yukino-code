@@ -365,6 +365,27 @@ describe("runtime preferences", () => {
 });
 
 describe("unified resource reload", () => {
+  it("refreshes coordinator mode for existing and new teams", async () => {
+    const env = await environment();
+    const manager = env.runtime.teamManager;
+    const existing = manager.create("existing");
+    for (const enabled of [true, false]) {
+      await reloadRuntimeResources(
+        env,
+        AppConfigSchema.parse({
+          providers: [],
+          enable_coordinator_mode: enabled,
+        }),
+      );
+      expect(env.runtime.enableCoordinatorMode).toBe(enabled);
+      expect(manager.coordinatorActive).toBe(enabled);
+      expect(existing.requiresLeaderPlanApproval).toBe(enabled);
+      expect(
+        manager.create(enabled ? "on" : "off").requiresLeaderPlanApproval,
+      ).toBe(enabled);
+    }
+  });
+
   it("replaces prompt and skill resources and hooks without replacing the runtime, permissions or conversation", async () => {
     const cwd = directory();
     mkdirSync(join(cwd, ".git"));

@@ -111,15 +111,25 @@ export class ConversationManager {
     });
   }
 
-  addSystemReminderIfChanged(marker: string, content: string): void {
+  private latestSystemReminder(marker: string) {
     const prefix = `${SYSTEM_REMINDER_OPEN}\n${marker}`;
-    const latest = this.history.findLast(
+    return this.history.findLast(
       (message) =>
         message.role === "user" &&
+        !message.userInput &&
         typeof message.content === "string" &&
         message.content.startsWith(prefix),
     );
-    if (latest?.content !== wrapSystemReminder(content)) {
+  }
+
+  hasSystemReminder(marker: string): boolean {
+    return this.latestSystemReminder(marker) !== undefined;
+  }
+
+  addSystemReminderIfChanged(marker: string, content: string): void {
+    if (
+      this.latestSystemReminder(marker)?.content !== wrapSystemReminder(content)
+    ) {
       this.addSystemReminder(content);
     }
   }
@@ -230,6 +240,16 @@ export class ConversationManager {
 
   getMessages(): Message[] {
     return [...this.history];
+  }
+
+  // The model-only prefix can appear after a session has already restored its history.
+  sessionLength(): number {
+    return this.history.length - (this.longTermMemoryInjected ? 1 : 0);
+  }
+
+  getSessionMessages(start = 0): Message[] {
+    const offset = this.longTermMemoryInjected ? 1 : 0;
+    return this.history.slice(offset + Math.max(0, start));
   }
 
   insertRecoveredToolResult(result: ToolResultBlock): void {

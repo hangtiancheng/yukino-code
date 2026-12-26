@@ -134,7 +134,7 @@ export interface AgentRuntime {
   recoveryState: RecoveryState;
   teamManager: TeamManager;
   backgroundTaskManager: TaskManager;
-  enableCoordinatorMode: boolean;
+  readonly enableCoordinatorMode: boolean;
   memoryManager: MemoryManager;
   memoryEnabled: boolean;
   contextWindow: number;

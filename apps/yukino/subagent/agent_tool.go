@@ -346,8 +346,9 @@ func (t *AgentTool) runAsTeammate(ctx context.Context, targetTeam, description, 
 		teammatePermissionMode = "plan"
 	}
 	registry := FilterToolsForAgent(CloneRegistryForTeammate(t.Registry, teammatePermissionMode), spec.Tools, spec.DisallowedTools, false, teammatePermissionMode)
+	requiresApproval := t.TeamMgr.CoordinatorEnabled()
 	if registry.Get("ExitPlanMode") != nil {
-		registry.Register(&tools.ExitPlanModeTool{SubmitTeammatePlan: func(plan string) (string, error) { return team.SubmitPlan(memberName, plan) }, RequiresLeaderApproval: team.RequiresLeaderPlanApproval})
+		registry.Register(&tools.ExitPlanModeTool{SubmitTeammatePlan: func(plan string) (string, error) { return team.SubmitPlan(memberName, plan) }, RequiresLeaderApproval: requiresApproval})
 	}
 	registry.Register(&teams.SendMessageTool{TeamMgr: t.TeamMgr, SenderName: memberName, TeamName: team.Name})
 	registry.Register(&teams.TeamTodoWriteTool{TeamMgr: t.TeamMgr, TeamName: team.Name, AgentName: memberName})
@@ -384,7 +385,7 @@ func (t *AgentTool) runAsTeammate(ctx context.Context, targetTeam, description, 
 	checker := inherited.ForSubagent(cwd, permissions.PermissionMode(teammatePermissionMode))
 	checker.Teammate = true
 	checker.ReadOnly = spec.ReadOnly
-	checker.RequiresLeaderPlanApproval = team.RequiresLeaderPlanApproval
+	checker.RequiresLeaderPlanApproval = requiresApproval
 	metaModel := model
 	if metaModel == "" {
 		metaModel = spec.Model

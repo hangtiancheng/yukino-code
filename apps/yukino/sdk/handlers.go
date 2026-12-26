@@ -67,7 +67,7 @@ func (s *Session) buildHandlers() map[string]rpc.Handler {
 			return nil, err
 		},
 		"get_messages": func(args map[string]any) (any, error) {
-			return s.conv.Snapshot()
+			return s.conv.SessionSnapshot()
 		},
 		"get_tasks": func(args map[string]any) (any, error) {
 			return map[string]any{"list": s.taskMgr.List()}, nil

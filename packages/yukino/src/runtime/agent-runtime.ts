@@ -62,10 +62,7 @@ import {
   registerSessionStorageTarget,
   resolveSessionStorageTarget,
 } from "@/subagent/task-manager.js";
-import {
-  coordinatorActive,
-  coordinatorToolFilter,
-} from "@/teams/coordinator.js";
+import { coordinatorToolFilter } from "@/teams/coordinator.js";
 import { tryAcquireFileSyncLock } from "@/teams/file-lock.js";
 import { TaskStore } from "@/todo/store.js";
 import { BashTool } from "@/tools/bash.js";
@@ -83,6 +80,7 @@ export type RuntimeState = Omit<
   | "updateProvider"
   | "getStatus"
   | "goalManager"
+  | "enableCoordinatorMode"
   | "ownSubagentSession"
   | "planFilePath"
   | "checker"
@@ -98,14 +96,6 @@ export type RuntimeState = Omit<
   | "stopMemoryTasks"
   | "dispose"
 >;
-
-export function composeAgentToolFilter(
-  enableCoordinatorMode: boolean,
-  handleFilter: ((name: string) => boolean) | null,
-): (name: string) => boolean {
-  const coordinatorFilter = coordinatorToolFilter(enableCoordinatorMode);
-  return (name) => coordinatorFilter(name) && (handleFilter?.(name) ?? true);
-}
 
 export class AgentRuntimeImpl implements AgentRuntime {
   preferences: AgentRuntime["preferences"];
@@ -149,7 +139,9 @@ export class AgentRuntimeImpl implements AgentRuntime {
   recoveryState: AgentRuntime["recoveryState"];
   teamManager: AgentRuntime["teamManager"];
   backgroundTaskManager: AgentRuntime["backgroundTaskManager"];
-  enableCoordinatorMode: boolean;
+  get enableCoordinatorMode(): boolean {
+    return this.teamManager.coordinatorMode;
+  }
   memoryManager: AgentRuntime["memoryManager"];
   memoryEnabled: boolean;
   contextWindow: number;
@@ -195,7 +187,6 @@ export class AgentRuntimeImpl implements AgentRuntime {
     this.recoveryState = state.recoveryState;
     this.teamManager = state.teamManager;
     this.backgroundTaskManager = state.backgroundTaskManager;
-    this.enableCoordinatorMode = state.enableCoordinatorMode;
     this.memoryManager = state.memoryManager;
     this.memoryEnabled = state.memoryEnabled;
     this.contextWindow = state.contextWindow;
@@ -263,7 +254,7 @@ export class AgentRuntimeImpl implements AgentRuntime {
             ) ?? null),
       registry: this.registry,
       toolFilter: () =>
-        composeAgentToolFilter(this.enableCoordinatorMode, this.toolFilter),
+        coordinatorToolFilter(this.teamManager, this.toolFilter),
       goalStatus: () => this.goalManager?.get()?.status,
       cacheGuard: this.cache?.getGuard() ?? this.options.cacheGuard,
       branch: (requestBranch) => {
@@ -537,9 +528,6 @@ export class AgentRuntimeImpl implements AgentRuntime {
       if (this.mcpManager) {
         syncMcpInstructions(this.conv, this.mcpAnnounced, this.mcpManager);
       }
-      const coordinatorFilter = coordinatorToolFilter(
-        this.enableCoordinatorMode,
-      );
       const agent = new Agent({
         steeringMode: () => this.preferences.steering_mode,
         autoCompaction: () => this.preferences.auto_compaction,
@@ -565,10 +553,11 @@ export class AgentRuntimeImpl implements AgentRuntime {
         recoveryState: this.recoveryState,
         taskManager: this.backgroundTaskManager,
         activeSkills: this.activeSkills,
-        toolFilter: (name) =>
-          coordinatorFilter(name) && (this.toolFilter?.(name) ?? true),
-        coordinatorActiveFn: () =>
-          coordinatorActive(this.enableCoordinatorMode),
+        toolFilter: coordinatorToolFilter(
+          this.teamManager,
+          (name) => this.toolFilter?.(name) ?? true,
+        ),
+        coordinatorActiveFn: () => this.teamManager.coordinatorActive,
         instructions: () => loadInstructions(this.cwd),
         memoryContent: () =>
           this.memoryEnabled ? this.memoryManager.buildSystemReminder() : "",

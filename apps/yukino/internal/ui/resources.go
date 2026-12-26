@@ -101,6 +101,10 @@ func (m Model) applyResources(msg resourcesLoaded) (tea.Model, tea.Cmd) {
 		return m.finishMCPCommand()
 	}
 	m.ProjectResources = msg.resources
+	m.EnableCoordinatorMode = msg.cfg.EnableCoordinatorMode
+	if m.teamMgr != nil {
+		m.teamMgr.SetCoordinatorMode(m.EnableCoordinatorMode)
+	}
 	bootstrap.ConfigureBashShell(m.registry, msg.cfg)
 	if m.settingSources == nil {
 		m.settingSources = map[string]string{}

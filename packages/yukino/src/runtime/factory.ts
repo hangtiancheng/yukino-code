@@ -481,7 +481,6 @@ export async function createAgentRuntime(
         recoveryState: new RecoveryState(),
         teamManager,
         backgroundTaskManager,
-        enableCoordinatorMode,
         memoryManager,
         memoryEnabled,
         contextWindow: getContextWindow(provider),

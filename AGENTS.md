@@ -4,6 +4,8 @@ Run commands from the repository root. Use Node.js 24.6+ for the full workspace 
 
 Use the [contribution guide](CONTRIBUTING.md) for environment setup, focused checks and submission. Read the package instructions for every area you touch.
 
+Agents must never invoke the `yukino-backbone` skill unless the user explicitly invokes it for the current task.
+
 ## Harness parity
 
 Every harness change MUST update all four components, including the [TypeScript harness](packages/yukino/AGENTS.md), [TypeScript MCP](packages/mcp/README.md), [Go harness](apps/yukino/AGENTS.md) and [Go MCP](apps/mcp/README.md) in the same change. Keep behavior, defaults, configuration, tool schemas, permission decisions, Remote protocols and stored data in sync. Add or update regression coverage and validate both implementations before marking a harness change complete.

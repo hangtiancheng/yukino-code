@@ -9,6 +9,7 @@ import type { LLMClient } from "@/llm/client.js";
 import type { StreamEvent } from "@/llm/events.js";
 import { PermissionChecker } from "@/permissions/index.js";
 import { AgentTool } from "@/subagent/agent-tool.js";
+import { coordinatorToolFilter } from "@/teams/coordinator.js";
 import { TaskList } from "@/todo/index.js";
 import { TodoWriteTool } from "@/todo/tools.js";
 import { ToolRegistry } from "@/tools/registry.js";
@@ -32,6 +33,7 @@ function fixture(
     toolName: tool.name,
     arguments: {},
   })),
+  toolFilter?: (name: string) => boolean,
 ) {
   const conversation = new ConversationManager();
   conversation.addUserMessage("run tools");
@@ -65,6 +67,7 @@ function fixture(
     cwd: process.cwd(),
     abortSignal,
     hookEngine,
+    toolFilter,
   });
   return { iterator: agent.run(), conversation, requests: () => requests };
 }
@@ -111,6 +114,43 @@ async function collectEvents(iterator: AsyncGenerator<AgentEvent>) {
   return events;
 }
 describe("tool completion streaming", () => {
+  it("rechecks the coordinator filter after a teammate starts in the same batch", async () => {
+    const manager = { coordinatorActive: false };
+    const read = vi.fn(() =>
+      Promise.resolve({ output: "contents", isError: false }),
+    );
+    const { iterator } = fixture(
+      [
+        tool("Agent", () => {
+          manager.coordinatorActive = true;
+          return Promise.resolve({ output: "created", isError: false });
+        }),
+        tool("ReadFile", read),
+      ],
+      undefined,
+      undefined,
+      [
+        {
+          toolUseId: "spawn",
+          toolName: "Agent",
+          arguments: { kind: "teammate" },
+        },
+        { toolUseId: "read", toolName: "ReadFile", arguments: {} },
+      ],
+      coordinatorToolFilter(manager),
+    );
+    const events = await collectEvents(iterator);
+    expect(manager.coordinatorActive).toBe(true);
+    expect(read).not.toHaveBeenCalled();
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "tool_result",
+        toolId: "read",
+        isError: true,
+      }),
+    );
+  });
+
   it.each(["create", "update", "read"])(
     "TodoWrite %s completes while earlier foreground Agents are still running",
     async (operation) => {

@@ -69,8 +69,6 @@ type agentRuntime struct {
 	memoryEnabled  bool
 	contextWindow  int
 
-	enableCoordinatorMode bool
-
 	mcpMgr       *mcp.Manager
 	mcpAnnounced map[string]bool
 	currentAgent *agent.Agent
@@ -127,28 +125,28 @@ func CreateA2aRuntime(cwd string, sessionID string) (Runtime, error) {
 	}
 
 	r := &agentRuntime{
-		sessionID:             sessionID,
-		cwd:                   cwd,
-		provider:              provider,
-		conv:                  conversation.NewManager(),
-		fileHistory:           file_history.New(sessionID),
-		fileStateCache:        tools.NewFileStateCache(),
-		recoveryState:         &compact.RecoveryState{},
-		goalManager:           goal.NewGoalManager(cwd, sessionID),
-		skillCatalog:          catalog,
-		trusted:               resolved.Project.Trusted(),
-		activeSkills:          map[string]string{},
-		teamMgr:               teams.NewTeamManager(cwd),
-		memoryMgr:             memory.NewManager(cwd, nil),
-		memoryEnabled:         cfg.MemoryEnabled(),
-		preferences:           cfg.RuntimePreferences,
-		contextWindow:         config.GetContextWindow(provider),
-		enableCoordinatorMode: cfg.EnableCoordinatorMode,
-		mcpAnnounced:          map[string]bool{},
+		sessionID:      sessionID,
+		cwd:            cwd,
+		provider:       provider,
+		conv:           conversation.NewManager(),
+		fileHistory:    file_history.New(sessionID),
+		fileStateCache: tools.NewFileStateCache(),
+		recoveryState:  &compact.RecoveryState{},
+		goalManager:    goal.NewGoalManager(cwd, sessionID),
+		skillCatalog:   catalog,
+		trusted:        resolved.Project.Trusted(),
+		activeSkills:   map[string]string{},
+		teamMgr:        teams.NewTeamManager(cwd),
+		memoryMgr:      memory.NewManager(cwd, nil),
+		memoryEnabled:  cfg.MemoryEnabled(),
+		preferences:    cfg.RuntimePreferences,
+		contextWindow:  config.GetContextWindow(provider),
+		mcpAnnounced:   map[string]bool{},
 	}
-	r.teamMgr.CoordinatorMode = cfg.EnableCoordinatorMode
-	// Restore pending notifications and reclaim interrupted teammates' work.
-	r.teamMgr.RestoreFromDisk()
+	r.teamMgr.SetCoordinatorMode(cfg.EnableCoordinatorMode)
+	if r.trusted {
+		r.teamMgr.RestoreFromDisk()
+	}
 	_ = history.RegisterProject(cwd)
 
 	store, err := todo.NewStore(sessionID)
@@ -206,6 +204,7 @@ func CreateA2aRuntime(cwd string, sessionID string) (Runtime, error) {
 	r.registry.Register(&teams.TeamListTool{TeamMgr: r.teamMgr})
 	r.registry.Register(&teams.SendMessageTool{TeamMgr: r.teamMgr, SenderName: "leader"})
 	r.registry.Register(&teams.TaskStopTool{TeamMgr: r.teamMgr, TaskManager: r.taskMgr})
+	r.registry.Register(&tools.SyntheticOutputTool{})
 	loader := subagent.NewAgentLoader()
 	loader.LoadAll()
 	r.registry.Register(&subagent.AgentTool{
@@ -377,8 +376,8 @@ func (r *agentRuntime) runAgent(ctx context.Context, out chan<- agent.AgentEvent
 	ag.Checker = r.checker
 	ag.Hooks = r.hookEngine
 	ag.TaskManager = r.taskMgr
-	ag.ToolNameFilter = teams.CoordinatorToolFilter(r.enableCoordinatorMode)
-	ag.CoordinatorActiveFn = teams.CoordinatorActiveFn(r.enableCoordinatorMode)
+	ag.ToolNameFilter = r.teamMgr.CoordinatorToolFilter(nil)
+	ag.CoordinatorActiveFn = r.teamMgr.CoordinatorActive
 	ag.NotificationFn = func() ([]string, error) {
 		var messages []string
 		if r.taskMgr != nil {

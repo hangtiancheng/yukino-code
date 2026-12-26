@@ -117,3 +117,31 @@ func TestReplaceSessionRefreshesActivityAfterClear(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestMcpAppUsesSessionFilterAcrossCoordinatorTransitions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	s := newPendingServer()
+	s.teamMgr = teams.NewTeamManager(t.TempDir())
+	s.teamMgr.SetCoordinatorMode(true)
+	s.ag = &agent.Agent{}
+	s.SetToolFilter(func(name string) bool { return name != "blocked" })
+	check := func(active bool) {
+		t.Helper()
+		filter := s.mcpAppHandle().ToolFilter
+		if filter == nil || !filter("mcp__demo__read") || filter("blocked") {
+			t.Fatal("MCP App must retain session permissions")
+		}
+		if s.ag.ToolNameFilter("mcp__demo__read") == active || s.ag.ToolNameFilter("blocked") {
+			t.Fatal("leader must follow both coordinator and session restrictions")
+		}
+	}
+	check(false)
+	if _, err := s.teamMgr.CreateTeam("demo", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	s.teamMgr.DeleteTeam("demo")
+	check(false)
+}

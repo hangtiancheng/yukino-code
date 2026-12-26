@@ -130,20 +130,6 @@ func (f *fakeMcpTool) Execute(_ context.Context, _ map[string]any) tools.ToolRes
 	return tools.ToolResult{}
 }
 
-func TestBuildComposedToolFilter(t *testing.T) {
-	coordinator := func(name string) bool { return name != "blocked" }
-	if got := BuildComposedToolFilter(coordinator, nil); got == nil {
-		t.Fatal("nil skill filter must return the coordinator")
-	}
-	composed := BuildComposedToolFilter(coordinator, func(name string) bool { return name != "skill-blocked" })
-	if !composed("ok") {
-		t.Fatal("ok should pass both")
-	}
-	if composed("blocked") || composed("skill-blocked") {
-		t.Fatal("either filter rejecting must reject")
-	}
-}
-
 func TestConfigureBashSandbox(t *testing.T) {
 	dt := CreateToolRegistry(newTaskList(t), ToolRegistryOptions{WorkDir: t.TempDir()})
 	enabled := true

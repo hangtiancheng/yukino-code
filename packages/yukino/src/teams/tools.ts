@@ -112,6 +112,7 @@ export class SendMessageTool implements Tool {
   ) {}
 
   parameters() {
+    const canReview = this.mgr.canReviewPlans;
     return z.strictObject({
       team_name: z.string().describe(TEAM_NAME_PARAM_DESCRIPTION).optional(),
       to: z.string().describe(SEND_MESSAGE_TO_DESCRIPTION),
@@ -121,9 +122,9 @@ export class SendMessageTool implements Tool {
           MSG_TEXT,
           MSG_SHUTDOWN_REQUEST,
           MSG_SHUTDOWN_RESPONSE,
-          ...(this.mgr.coordinatorMode ? [MSG_PLAN_APPROVAL_RESPONSE] : []),
+          ...(canReview ? [MSG_PLAN_APPROVAL_RESPONSE] : []),
         ])
-        .describe(buildSendMessageTypeDescription(this.mgr.coordinatorMode))
+        .describe(buildSendMessageTypeDescription(canReview))
         .optional(),
       request_id: z
         .string()

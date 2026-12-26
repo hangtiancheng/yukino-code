@@ -16,7 +16,6 @@ import (
 	"github.com/hangtiancheng/yukino-code/apps/yukino/permissions"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/session"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/subagent"
-	"github.com/hangtiancheng/yukino-code/apps/yukino/teams"
 )
 
 type initSingleProviderMsg struct{}
@@ -78,8 +77,8 @@ func (m *Model) activateInitialProvider(p *config.ProviderConfig) tea.Cmd {
 	// and before each user Bash, mirroring the reference's runAgentLoop prep, so
 	// provider setup does not configure it here.
 	ag.NotificationFn = m.drainTaskNotifications
-	ag.ToolNameFilter = teams.CoordinatorToolFilter(m.EnableCoordinatorMode)
-	ag.CoordinatorActiveFn = teams.CoordinatorActiveFn(m.EnableCoordinatorMode)
+	ag.ToolNameFilter = m.teamMgr.CoordinatorToolFilter(nil)
+	ag.CoordinatorActiveFn = m.teamMgr.CoordinatorActive
 	// Mirror the reference's `shouldContinueGoal: () => !followUps.hasPending()`:
 	// a queued follow-up pauses goal continuation at the next turn boundary. The
 	// queue depth is pushed via syncFollowUps at the Update return points.

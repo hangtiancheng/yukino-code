@@ -1,3 +1,4 @@
+export const COORDINATOR_MARKER = "# Coordinator mode";
 export const TOOL_GUIDANCE_MARKER = "# Active tool guidance";
 export const DEFERRED_GUIDANCE_MARKER = "# Deferred tool guidance";
 

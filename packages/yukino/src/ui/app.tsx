@@ -8,7 +8,6 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import type { InteractionSummary } from "@/bootstrap/interaction-summary.js";
 import { resolveInvocationProvider } from "@/bootstrap/invocation.js";
 import {
-  buildComposedToolFilter,
   countMcpTools,
   createToolRegistry,
   wireSkillsToRegistry,
@@ -1940,8 +1939,8 @@ export function App({
             const controller = new AbortController();
             const client = clientRef.current;
             const protocol = client.protocol ?? "anthropic";
-            const toolFilter = buildComposedToolFilter(
-              coordinatorToolFilter(enableCoordinatorMode ?? false),
+            const toolFilter = coordinatorToolFilter(
+              teamManagerRef.current,
               toolFilterRef.current,
             );
             abortControllerRef.current = controller;

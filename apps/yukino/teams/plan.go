@@ -30,7 +30,7 @@ func (t *Team) SubmitPlan(name, plan string) (string, error) {
 		return "", err
 	}
 	member.PendingPlan = &pendingPlanApproval{Request: request}
-	if t.RequiresLeaderPlanApproval {
+	if member.Checker.RequiresLeaderPlanApproval {
 		member.PlanApprovalRequired = true
 	}
 	return request.RequestID, nil
@@ -38,10 +38,10 @@ func (t *Team) SubmitPlan(name, plan string) (string, error) {
 func (t *Team) RespondToPlan(name, requestID string, approve bool, feedback string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if !t.RequiresLeaderPlanApproval {
+	member := t.Members[name]
+	if member != nil && member.Checker != nil && !member.Checker.RequiresLeaderPlanApproval {
 		return fmt.Errorf("Teammate plans are automatically approved outside coordinator mode.")
 	}
-	member := t.Members[name]
 	if member == nil || !member.Active || member.PendingPlan == nil || member.PendingPlan.Request.RequestID != requestID {
 		return fmt.Errorf("No matching pending plan approval request for this teammate.")
 	}

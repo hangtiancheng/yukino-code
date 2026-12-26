@@ -68,6 +68,8 @@ For example, `{"docs_dir":"/srv/docs","index":{"db_path":"/srv/index.db"},"embed
 
 ### Client environment and headers
 
+When `enable_coordinator_mode` is on, the Yukino host hides MCP tools from the leader while a team exists. Deleting the last team restores access under the session's normal tool and permission rules. Remote MCP Apps opened by the user keep the session’s tool restrictions and permissions across team changes.
+
 Choose the file by who reads it.
 
 | File                            | Reader                           | What goes there                                                                 |
@@ -151,6 +153,8 @@ curl -fsS http://127.0.0.1:3300/mcp \
 Expect a JSON response with `result.tools`. The Accept header is part of Streamable HTTP negotiation. A successful discovery does not verify backend credentials. Follow it with a narrow read such as `SELECT 1` on a read-only connection.
 
 ## Image results and host responsibilities
+
+For conversation replay, store the Yukino SDK session messages from `session.getMessages()` or RPC `get_messages`. They preserve MCP tool calls and results in order and omit the runtime-injected context prefix. Avoid filtering messages by text, since user input and tool results can contain literal reminder markup.
 
 Both hosts pass through images up to 3.75 MiB. Larger animated WebP results become a JPEG of the first frame on the full canvas. Canceling the request also cancels queued or active image conversion and propagates the cancellation to the caller.
 

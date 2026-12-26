@@ -15,7 +15,6 @@ import (
 	"github.com/hangtiancheng/yukino-code/apps/yukino/session"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/skills"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/subagent"
-	"github.com/hangtiancheng/yukino-code/apps/yukino/teams"
 	"github.com/hangtiancheng/yukino-code/apps/yukino/todo"
 )
 
@@ -216,7 +215,7 @@ func (m *Model) applySessionRuntime(runtime sessionRuntime) {
 	replacement := runtime.replacement
 	if m.ag != nil {
 		m.ag.ClearActiveSkills()
-		m.ag.SetToolFilter(teams.CoordinatorToolFilter(m.EnableCoordinatorMode))
+		m.ag.SetToolFilter(m.teamMgr.CoordinatorToolFilter(nil))
 	}
 	if replacement != nil {
 		m.registry.RestoreDeclarations(nil, nil, false)

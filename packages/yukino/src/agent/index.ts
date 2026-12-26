@@ -62,11 +62,13 @@ import type { PermissionChecker } from "@/permissions/index.js";
 import { requestToolPermission } from "@/permissions/request.js";
 import { createPlanPath, getOrCreatePlanPath } from "@/plan-file/index.js";
 import {
+  COORDINATOR_MARKER,
   DEFERRED_GUIDANCE_MARKER,
   TOOL_GUIDANCE_MARKER,
 } from "@/prompt/constants.js";
 import { coordinatorReminder } from "@/prompt/coordinator.js";
 import { buildPlanModeReminder } from "@/prompt/plan-mode.js";
+import { COORDINATOR_ENDED_REMINDER } from "@/prompt/prompts.js";
 import {
   buildDeferredToolGuidance,
   buildToolGuidance,
@@ -163,10 +165,6 @@ export interface AgentConfig {
   onLoopComplete?: (conversation: ConversationManager) => void;
   activeSkills?: Map<string, string>;
   toolFilter?: (name: string) => boolean;
-  // coordinatorActiveFn reports whether coordinator mode is currently active.
-  // Checked each turn so the dispatch guidance keeps appearing while the tool
-  // set is narrowed. Like the tool filter it is config-driven and stays in
-  // effect for the whole session — it does not end when a team is torn down.
   coordinatorActiveFn?: () => boolean;
   // Project instructions and memory content, need re-injection after compaction.
   // A function form re-reads the current content at each (re)injection, so a
@@ -814,6 +812,11 @@ export class Agent {
         // prefix — mutating it would invalidate the entire cache and re-incur cost.
         if (coordinating) {
           this.conversation.addSystemReminder(coordinatorReminder(iteration));
+        } else if (this.conversation.hasSystemReminder(COORDINATOR_MARKER)) {
+          this.conversation.addSystemReminderIfChanged(
+            COORDINATOR_MARKER,
+            COORDINATOR_ENDED_REMINDER,
+          );
         }
 
         const deferredNames = !visibleTools.has("ToolSearch")
@@ -1611,7 +1614,12 @@ export class Agent {
       options.before?.(tu.toolUseId);
       callsById.set(tu.toolUseId, tu);
       if (tu.parseError) {
-        executor.submit(tu.toolUseId, tu.toolName, tu.arguments, tu.parseError);
+        executor.submit({
+          toolId: tu.toolUseId,
+          toolName: tu.toolName,
+          arguments: tu.arguments,
+          parseError: tu.parseError,
+        });
         if (!parallel) {
           for await (const result of executor.runPending()) {
             yield await this.processToolResult(
@@ -1812,7 +1820,7 @@ export class Agent {
         }
       }
 
-      const revoked =
+      const revoked = () =>
         (authorization !== undefined &&
           !this.registry.validateAuthorization(authorization)) ||
         this.registry.get(tu.toolName) !== tool ||
@@ -1825,7 +1833,7 @@ export class Agent {
           this.checker.check(call.name, call.category, call.args).effect ===
           "deny",
       );
-      if (revoked || denied) {
+      if (revoked() || denied) {
         yield {
           type: "tool_result",
           toolName: tu.toolName,
@@ -1848,7 +1856,12 @@ export class Agent {
           args: asRecord(tu.arguments.arguments ?? {}),
         });
       }
-      executor.submit(tu.toolUseId, tu.toolName, tu.arguments);
+      executor.submit({
+        toolId: tu.toolUseId,
+        toolName: tu.toolName,
+        arguments: tu.arguments,
+        revoked,
+      });
 
       if (!parallel) {
         for await (const result of executor.runPending()) {

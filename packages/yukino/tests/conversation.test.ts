@@ -9,6 +9,26 @@ import { buildOpenAIInput } from "@/llm/openai.js";
 import { asRecord, strArg } from "@/utils/index.js";
 
 describe("ConversationManager", () => {
+  it("tracks the injected prefix across forks, compaction and reset", () => {
+    const conv = new ConversationManager();
+    conv.addSystemReminder("keep me");
+    const original = conv.getMessages();
+    conv.injectLongTermMemory("instructions", "", "");
+    const fork = conv.fork();
+    expect(fork.getSessionMessages()).toEqual(original);
+    expect(fork.sessionLength()).toBe(1);
+    fork.replaceWithCompacted("summary", original);
+    fork.injectLongTermMemory("", "", "skills");
+    expect(fork.getSessionMessages(1)).toEqual(original);
+    expect(fork.sessionLength()).toBe(2);
+    fork.truncateTo(0);
+    fork.addUserMessage("fresh");
+    expect(fork.getSessionMessages()).toEqual(fork.getMessages());
+    conv.reset();
+    expect(conv.sessionLength()).toBe(0);
+    expect(conv.getSessionMessages()).toEqual([]);
+  });
+
   it("deduplicates only the latest tagged reminder and restores it after compaction", () => {
     const mgr = new ConversationManager();
     const marker = "# Active tools";

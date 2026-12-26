@@ -116,6 +116,7 @@ func (s *Session) applyReload(resolved *project.ResolvedProject, global, next *c
 	s.setProject(resolved)
 	s.bindSkills()
 	s.global, s.cfg = *global, next
+	s.teamMgr.SetCoordinatorMode(next.EnableCoordinatorMode)
 	s.engine = nil
 	if len(next.Hooks) > 0 {
 		s.engine = hooks.NewEngine(next.Hooks)

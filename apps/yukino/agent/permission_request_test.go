@@ -212,6 +212,24 @@ func TestPendingAuthorizationRechecked(t *testing.T) {
 	}
 }
 
+func TestCoordinatorFilterRecheckedBeforeExecution(t *testing.T) {
+	reg := tools.NewRegistry()
+	a := New(nil, reg, "anthropic")
+	tool := &mockTool{name: "ReadFile"}
+	reg.Register(tool)
+	active := false
+	a.SetToolFilter(func(name string) bool { return !active || name == "Agent" })
+	tc := toolCallInfo{toolName: tool.name, toolID: "read", arguments: map[string]any{}}
+	prep, result := a.prepareToolCall(t.Context(), nil, tc)
+	if prep == nil || result != nil {
+		t.Fatal(prep, result)
+	}
+	active = true
+	if got := a.executePreparedCall(t.Context(), tc, prep, nil); !got.isError || got.output != "Tool is unavailable or its authorization changed before execution." {
+		t.Fatal(got)
+	}
+}
+
 func TestDeferredInvocationRecheckedBeforeExecution(t *testing.T) {
 	reg := tools.NewRegistry()
 	a := New(nil, reg, "anthropic")

@@ -1,5 +1,4 @@
 import { createChildLogger } from "@/logger/index.js";
-import type { ToolAuthorization } from "@/mcp/policy.js";
 import {
   observeToolExecution,
   type AgentTelemetry,
@@ -11,14 +10,12 @@ import { asErrorString } from "@/utils/index.js";
 
 const log = createChildLogger({ module: "agent" });
 
-interface PendingCall {
+type PendingCall = {
   toolId: string;
   toolName: string;
   arguments: Record<string, unknown>;
-  parseError?: string;
   approvedPermissionMode?: ToolContext["approvedPermissionMode"];
-  authorization?: ToolAuthorization;
-}
+} & ({ parseError: string } | { revoked: () => boolean });
 
 interface ExecutionResult {
   toolId: string;
@@ -43,29 +40,10 @@ export class StreamingExecutor {
     this.telemetry = telemetry;
   }
 
-  submit(
-    toolId: string,
-    toolName: string,
-    args: Record<string, unknown>,
-    parseError?: string,
-  ): void {
+  submit(call: PendingCall): void {
     this.pending.push({
-      toolId,
-      toolName,
-      arguments: args,
+      ...call,
       approvedPermissionMode: this.ctx.permissionChecker?.mode,
-      ...(this.registry.canInvoke(
-        toolName,
-        this.ctx.invocationEntry ?? "direct",
-      )
-        ? {
-            authorization: this.registry.captureAuthorization(
-              toolName,
-              this.ctx.invocationEntry ?? "direct",
-            ),
-          }
-        : {}),
-      ...(parseError ? { parseError } : {}),
     });
   }
 
@@ -98,7 +76,7 @@ export class StreamingExecutor {
 
   private async executeCall(call: PendingCall): Promise<ExecutionResult> {
     const start = Date.now();
-    if (call.parseError) {
+    if ("parseError" in call) {
       return {
         toolId: call.toolId,
         toolName: call.toolName,
@@ -136,10 +114,7 @@ export class StreamingExecutor {
       };
     }
 
-    if (
-      !call.authorization ||
-      !this.registry.validateAuthorization(call.authorization)
-    ) {
+    if (call.revoked()) {
       return {
         toolId: call.toolId,
         toolName: call.toolName,

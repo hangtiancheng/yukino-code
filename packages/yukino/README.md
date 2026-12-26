@@ -374,7 +374,7 @@ Choose the smallest unit that fits the work.
 | Mechanism    | Example                                                                                                                               | Where to check progress                                       |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | Subagent     | Ask `explore` to trace callers, `plan` to design a change, `review` to inspect a pull request or `general-purpose` to implement a fix | [Worker lifecycle](#worker-lifecycle)                         |
-| Team         | Give teammates independent tasks and use a shared board and mailboxes. Coordinator mode restricts the leader to orchestration.        | [Tasks and background work](#tasks-todos-and-background-work) |
+| Team         | Share tasks and messages. Optional coordinator mode limits the leader to delegation while a team exists.                              | [Tasks and background work](#tasks-todos-and-background-work) |
 | Git worktree | Give concurrent edits separate working directories                                                                                    | `/worktree`                                                   |
 | Workflow     | Run the same review over a list of files and collect the results                                                                      | `/workflows list` and [replay rules](#workflows)              |
 | Goal         | Keep working toward a verifiable outcome across turns                                                                                 | `/goal status` and [budget rules](#persistent-goals)          |
@@ -503,8 +503,11 @@ default_provider: 0
 # false turns off index injection, recall, background extraction and consolidation.
 enable_memory: false
 
-# Coordinator mode. Default: false. true narrows the leader's toolset to pure orchestration
-# (team/task management) so all actual work is delegated to teammates.
+# Coordinator mode defaults to false. When enabled, creating or restoring a team
+# limits the leader to orchestration. Deleting the last team restores direct tools
+# subject to the session's existing permissions.
+# Only trusted projects restore teams automatically. Reloading the setting
+# updates the leader's tools and leaves pending plan reviews in place.
 enable_coordinator_mode: false
 
 # Tool presentation: off (direct), on (direct + CodeMode), only (script first).
@@ -1314,6 +1317,8 @@ try {
 `provider` is an explicit `ProviderConfig` with protocol, endpoint and model. A custom `LLMClient` can replace it; [The SDK example](./examples/sdk.ts) demonstrates an offline mock through the published package entry. `persist: false` keeps conversation records in memory and cleans owned temporary artifacts. Importing the SDK neither requires a TTY nor installs process exit/crash handlers; it is a Node API, not a browser bundle.
 
 ### Queues and session lifetime
+
+Use `session.getMessages()`, `PromptResult.messages` or RPC `get_messages` for replay. These snapshots and the in-memory session tree omit the runtime-injected prefix containing instructions, memory and skills. The model still receives that prefix. User input and other reminders stay in order, including literal text that looks like a reminder. The low-level `runtime.conv.getMessages()` includes the prefix.
 
 `steer()` accepts the same `string | PromptInput` as `followUp()`, including image-only input (`text: ""` plus `attachments`). RPC `prompt`, `steer` and `follow_up` accept `attachments` content blocks as well. Receipts, queue inspection, cancellation and persisted messages retain attachments. Steering delivers after the current tool batch and before the next model call. In the TUI, paste an image or enter an `@image` reference while a run is active; queued-message recall returns its original reference to the editor.
 

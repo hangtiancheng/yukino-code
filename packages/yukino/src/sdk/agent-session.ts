@@ -119,6 +119,7 @@ import type {
 import { sessionPath } from "@/storage/index.js";
 import { MAX_TASK_WAIT_TIMEOUT_MS } from "@/subagent/constants.js";
 import { formatAgentTaskNotification } from "@/subagent/prompts.js";
+import { coordinatorToolFilter } from "@/teams/coordinator.js";
 import { BashTool } from "@/tools/bash.js";
 import { hasAnyForegroundTasks } from "@/tools/shell-background.js";
 import {
@@ -405,7 +406,7 @@ export class AgentSession {
       this.manager,
       this.permissionHandler,
     );
-    this.memoryCursor = this.environment.runtime.conv.len();
+    this.memoryCursor = this.environment.runtime.conv.sessionLength();
     if (!this.manager.persistent) {
       this.memoryArtifactOwners.add(this.sessionId);
     }
@@ -1054,7 +1055,7 @@ export class AgentSession {
       this.manager.refresh();
       return;
     }
-    const messages = this.environment.runtime.conv.getMessages();
+    const { conv } = this.environment.runtime;
     if (event?.type === "compact" && event.boundary) {
       this.manager.append({
         role: "system",
@@ -1062,12 +1063,12 @@ export class AgentSession {
         content: JSON.stringify(event.boundary),
         timestamp: Date.now() / 1000,
       });
-      this.memoryCursor = messages.length;
-    } else {
-      for (const message of messages.slice(this.memoryCursor)) {
-        this.manager.append(message);
-      }
-      this.memoryCursor = messages.length;
+      this.memoryCursor = conv.sessionLength();
+      return;
+    }
+    for (const message of conv.getSessionMessages(this.memoryCursor)) {
+      this.manager.append(message);
+      this.memoryCursor++;
     }
   }
   private permissionHandler: PermissionRequestHandler = async (...args) => {
@@ -1245,7 +1246,7 @@ export class AgentSession {
           this.manager.append(message);
         }
       }
-      this.memoryCursor = h.conv.len();
+      this.memoryCursor = h.conv.sessionLength();
       this.syncMessages();
     }
     return {
@@ -1285,7 +1286,7 @@ export class AgentSession {
     }
   }
   getMessages(): Message[] {
-    return structuredClone(this.environment.runtime.conv.getMessages());
+    return structuredClone(this.environment.runtime.conv.getSessionMessages());
   }
   getEntries() {
     this.manager.refresh();
@@ -1713,7 +1714,7 @@ export class AgentSession {
               fileOperations: summary.details,
             },
           ]);
-          this.memoryCursor = this.environment.runtime.conv.len();
+          this.memoryCursor = this.environment.runtime.conv.sessionLength();
         },
       },
     );
@@ -1892,7 +1893,7 @@ export class AgentSession {
         async () => {
           await this.environment.runtime.cache.invalidate("compaction");
           const h = this.environment.runtime;
-          const filter = h.toolFilter ?? undefined;
+          const filter = coordinatorToolFilter(h.teamManager, h.toolFilter);
           const result = await forceCompact(
             h.conv,
             h.client,
@@ -2436,7 +2437,7 @@ export class AgentSession {
         h.conv.appendMessages([message]);
       }
       this.manager.append(message);
-      this.memoryCursor = h.conv.len();
+      this.memoryCursor = h.conv.sessionLength();
       this.publish(
         "tool_result",
         {
