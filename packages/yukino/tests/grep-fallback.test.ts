@@ -19,6 +19,7 @@ import { SearchOutput } from "@/tools/search-output.js";
 
 let root: string;
 let cwd: string;
+let bundledRgPath: string | undefined;
 const grep = new GrepTool();
 
 beforeEach(() => {
@@ -27,8 +28,12 @@ beforeEach(() => {
   mkdirSync(cwd);
   writeFileSync(join(cwd, "sample.txt"), "ignored\nNeedle: item\r\n");
   vi.stubEnv("PATH", "");
+  bundledRgPath = undefined;
   vi.doMock("@vscode/ripgrep", () => {
-    throw new Error("Missing optional platform package");
+    if (!bundledRgPath) {
+      throw new Error("Missing optional platform package");
+    }
+    return { rgPath: bundledRgPath };
   });
 });
 afterEach(() => {
@@ -176,8 +181,7 @@ describe.skipIf(process.platform === "win32")("ripgrep selection", () => {
   }
 
   it("keeps the bundled binary ahead of PATH", async () => {
-    const rgPath = install(cwd, `echo '{"type":"summary"}'; exit 1`);
-    vi.doMock("@vscode/ripgrep", () => ({ rgPath }));
+    bundledRgPath = install(cwd, `echo '{"type":"summary"}'; exit 1`);
     vi.stubEnv("PATH", root);
     install(root, "echo called > called");
     const result = await grep.execute({ cwd }, { pattern: "needle" });
@@ -193,7 +197,7 @@ describe.skipIf(process.platform === "win32")("ripgrep selection", () => {
   });
 
   it("uses an executable on PATH when the bundled binary cannot spawn", async () => {
-    vi.doMock("@vscode/ripgrep", () => ({ rgPath: join(root, "missing") }));
+    bundledRgPath = join(root, "missing");
     vi.stubEnv("PATH", root);
     install(
       root,
