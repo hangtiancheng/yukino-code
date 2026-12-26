@@ -2,9 +2,23 @@
 
 Follow the [workspace instructions](../../AGENTS.md). Run package commands from the repository root.
 
+## Runtime boundaries
+
 - Check CLI arguments in `src/cli.ts`, configuration in `src/config/` and SDK exports in `src/index.ts`. Update the [reference](README.md) and relevant tests when these contracts change.
 - Keep the SDK independent of the terminal UI. The build checks library imports and export collisions. Build the Remote browser with `pnpm --filter @yukino.js/yukino build:browser` or run the full package build.
 - Run focused tests with `pnpm --filter @yukino.js/yukino exec vitest run tests/<file>.test.ts`. For installer changes, run `tests/install-config-template.test.ts` with Bash and PowerShell (`pwsh`) on PATH on macOS or Linux.
+
+## Select focused coverage
+
+| Change                          | Tests under [tests](tests)                                                          | Also verify                                                                                                 |
+| ------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Project discovery or trust      | `project.test.ts`, `sdk-project-trust.test.ts`                                      | Fresh approval after changed executable declarations                                                        |
+| Session and queue behavior      | `sdk-session.test.ts`, `sdk-stream.test.ts`, `rpc.test.ts`                          | Event ordering, cancellation, resume and disposal                                                           |
+| Remote protocol or file editing | `remote-parity.test.ts`, `remote-workspace.test.ts`, `remote-browser-types.test.ts` | Go host, [mobile client](../mobile/AGENTS.md) and embedded browser                                          |
+| Installer defaults              | `install-config-template.test.ts`                                                   | Both scripts, the three [configuration examples](README.md#configuration) and [homepage](../docs/README.md) |
+| Bundle boundaries               | `build-guards.test.ts`, `sdk-entry.test.ts`                                         | Run `node packages/yukino/examples/sdk.ts` after building the package                                       |
+
+Follow the [Go regeneration guide](../../apps/yukino/AGENTS.md#scripts-and-generated-assets) for changes to shared assets. Run the [terminal rendering tests](README.md#terminal-rendering-tests) for input, layout or resize changes. Check clipboard and selection in a real terminal.
 
 ## Image processing and packaging
 

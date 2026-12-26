@@ -23,7 +23,7 @@ func Retrieve(ctx context.Context, store *Context, query string, limit int) ([]R
 		return nil, err
 	}
 	queryVector := NormalizeVector(vector)
-	cache, err := ensureCache(store)
+	cache, err := ensureCache(ctx, store)
 	if err != nil {
 		return nil, err
 	}
@@ -81,14 +81,17 @@ func Retrieve(ctx context.Context, store *Context, query string, limit int) ([]R
 	return docs, nil
 }
 
-func ensureCache(store *Context) (*VectorCache, error) {
+func ensureCache(ctx context.Context, store *Context) (*VectorCache, error) {
 	store.cacheMu.Lock()
 	defer store.cacheMu.Unlock()
-	version := DataVersion(store.DB)
-	if store.Cache != nil && store.Cache.DataVersion == version {
+	revision, err := readMeta(ctx, store.DB, "vector_revision")
+	if err != nil {
+		return nil, err
+	}
+	if store.Cache != nil && store.Cache.Revision == revision {
 		return store.Cache, nil
 	}
-	dimText, err := ReadMeta(store.DB, "dim")
+	dimText, err := readMeta(ctx, store.DB, "dim")
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +118,7 @@ func ensureCache(store *Context) (*VectorCache, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	cache := &VectorCache{DataVersion: version, Dim: dim, IDs: ids, Matrix: matrix}
+	cache := &VectorCache{Revision: revision, Dim: dim, IDs: ids, Matrix: matrix}
 	store.Cache = cache
 	return cache, nil
 }

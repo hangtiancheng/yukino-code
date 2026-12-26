@@ -136,7 +136,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if next.workflowClients != nil {
 		next.workflowClients.set(next.client, next.selectedProvider)
 	}
-	if next.StartupResume != nil && next.StartupResume != "" && next.state == stateChat && next.ag != nil {
+	if next.ready && next.StartupResume != nil && next.StartupResume != "" && next.state == stateChat && next.ag != nil {
 		args, _ := next.StartupResume.(string)
 		next.StartupResume = nil
 		text := "/resume"

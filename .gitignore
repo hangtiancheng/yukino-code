@@ -131,3 +131,6 @@ packages/mobile/android/
 codex-session-*.md
 packages/app/test-results/
 apps/mcp/.config.jsonc
+/apps/mcp/config.json
+/packages/mcp/config.json
+/config.json

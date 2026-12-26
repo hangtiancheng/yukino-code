@@ -4,7 +4,7 @@
       "type": "object",
       "properties": {
         "connection_url": {
-          "description": "Connection URL override; otherwise uses the JSON configuration.",
+          "description": "Connection URL override; otherwise uses the configured environment variable.",
           "type": "string",
           "minLength": 1
         },
@@ -36,7 +36,7 @@
           }
         },
         "database": {
-          "description": "Database override (clickhouse.database fallback).",
+          "description": "Database override (CLICKHOUSE_DATABASE fallback).",
           "type": "string",
           "minLength": 1
         },
@@ -438,8 +438,8 @@
           "minLength": 1
         },
         "config": {
-          "description": "franz-go client options: requestTimeout, connectTimeout, retries (integer), retryDelay, acks (-1/0/1), compression, groupId, maxWaitTime, maxBytes, maxBytesPerPartition, autocreateTopics, nested tls (ca_file/cert_file/key_file/server_name/insecure_skip_verify) and sasl (mechanism/username/password/token). Legacy librdkafka keys are rejected.",
           "default": {},
+          "description": "Kafka client options, e.g. {requestTimeout:5000,sasl:{mechanism:'SCRAM-SHA-512',username:'user',password:'pass'},tls:{}}. Legacy librdkafka keys are not accepted.",
           "type": "object",
           "propertyNames": {
             "type": "string"
@@ -658,7 +658,7 @@
           }
         },
         "database": {
-          "description": "Database name injected as dbName in the body (milvus.database fallback).",
+          "description": "Database name injected as dbName in the body (MILVUS_DATABASE fallback).",
           "type": "string",
           "minLength": 1
         },
@@ -851,7 +851,7 @@
       "type": "object",
       "properties": {
         "connection_url": {
-          "description": "Connection URL override; otherwise uses the JSON configuration.",
+          "description": "Connection URL override; otherwise uses the configured environment variable.",
           "type": "string",
           "minLength": 1
         },
@@ -918,6 +918,11 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "connection_url": {
+          "description": "Connection URL override; otherwise uses the configured environment variable.",
+          "type": "string",
+          "minLength": 1
+        },
         "sql": {
           "type": "string",
           "minLength": 1,
@@ -980,7 +985,7 @@
       "type": "object",
       "properties": {
         "connection_url": {
-          "description": "Connection URL override; otherwise uses the JSON configuration.",
+          "description": "Connection URL override; otherwise uses the configured environment variable.",
           "type": "string",
           "minLength": 1
         },
@@ -1152,7 +1157,7 @@
       "type": "object",
       "properties": {
         "connection_url": {
-          "description": "Connection URL override; otherwise uses the JSON configuration.",
+          "description": "Connection URL override; otherwise uses the configured environment variable.",
           "type": "string",
           "minLength": 1
         },

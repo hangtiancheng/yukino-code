@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -77,6 +78,19 @@ func processEnvironment() map[string]string {
 // location supported by project .mcp.json files without mutating the config.
 func ExpandMCPServerConfigEnvironment(cfg config.MCPServerConfig, environment map[string]string) (config.MCPServerConfig, error) {
 	var err error
+	if cfg.Env != nil {
+		env := make(map[string]string, len(cfg.Env))
+		for key, value := range cfg.Env {
+			if env[key], err = ExpandEnv(value, environment); err != nil {
+				return cfg, err
+			}
+		}
+		cfg.Env = env
+		merged := make(map[string]string, len(environment)+len(env))
+		maps.Copy(merged, environment)
+		maps.Copy(merged, env)
+		environment = merged
+	}
 	if cfg.Command, err = ExpandEnv(cfg.Command, environment); err != nil {
 		return cfg, err
 	}
@@ -91,15 +105,6 @@ func ExpandMCPServerConfigEnvironment(cfg config.MCPServerConfig, environment ma
 	}
 	if cfg.URL, err = ExpandEnv(cfg.URL, environment); err != nil {
 		return cfg, err
-	}
-	if cfg.Env != nil {
-		env := make(map[string]string, len(cfg.Env))
-		for key, value := range cfg.Env {
-			if env[key], err = ExpandEnv(value, environment); err != nil {
-				return cfg, err
-			}
-		}
-		cfg.Env = env
 	}
 	if cfg.Headers != nil {
 		headers := make(map[string]string, len(cfg.Headers))

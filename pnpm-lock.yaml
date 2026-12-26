@@ -470,8 +470,8 @@ importers:
   packages/docs:
     dependencies:
       '@yukino.js/backbone':
-        specifier: latest
-        version: 0.0.3(@types/react@19.3.3)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
+        specifier: 0.0.4
+        version: 0.0.4(@types/react@19.3.3)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
       cn:
         specifier: ^0.5.2
         version: 0.5.2
@@ -5227,8 +5227,8 @@ packages:
   '@xterm/xterm@6.0.0':
     resolution: {integrity: sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==}
 
-  '@yukino.js/backbone@0.0.3':
-    resolution: {integrity: sha512-0GWciKoh32m1PWssO2TYYeFvuriyTqkFLMLjwRE3xI2iPrTi2h6J9jcH6VuPSteSYYxe2mxQ8RlvNqJU/FYCAQ==}
+  '@yukino.js/backbone@0.0.4':
+    resolution: {integrity: sha512-FcdxKc0aAuxJPnhfKgtduc2gZQSXW7G5QW+HA5XRl2OqdxDdkpnF32nce9OGgCjmDTO94ZX4wtY4VTOIT6gtNw==}
 
   abbrev@4.0.0:
     resolution: {integrity: sha512-a1wflyaL0tHtJSmLSOVybYhy22vRih4eduhhrkcjgrWGnRfrZtovJ2FRjxuTtkkj47O/baf0R86QU5OuYpz8fA==}
@@ -15904,7 +15904,7 @@ snapshots:
 
   '@xterm/xterm@6.0.0': {}
 
-  '@yukino.js/backbone@0.0.3(@types/react@19.3.3)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))':
+  '@yukino.js/backbone@0.0.4(@types/react@19.3.3)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))':
     dependencies:
       '@babel/parser': 7.29.21
       '@babel/types': 7.29.20

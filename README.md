@@ -1,7 +1,8 @@
 <h1 align="center">Yukino</h1>
 
 <p align="center">
-  <strong>Yukino</strong> is a terminal-based AI coding agent — chat with LLMs, edit files, run commands,<br/>and orchestrate multi-agent workflows, all from your terminal.
+  <strong>A coding agent for your own workspace.</strong><br/>
+  Investigate a failure, review a plan, and follow the changes from the terminal, desktop, browser or phone.
 </p>
 
 <p align="center">
@@ -10,32 +11,62 @@
   <a href="./LICENSE"><img src="https://img.shields.io/npm/l/@yukino.js/yukino.svg" alt="license" /></a>
 </p>
 
----
+[Quick start](#quick-start) · [CLI reference](packages/yukino/README.md) · [Go guide](apps/yukino/README.md) · [MCP tools](packages/mcp/README.md#tools) · [Documentation site](https://hangtiancheng.github.io/yukino-code/#reference)
 
-## Highlights
+Yukino connects your project to Anthropic Messages, OpenAI Responses or an OpenAI-compatible Chat Completions endpoint. Choose a Node.js or Go host. The host reads files, runs tools and keeps session history. The provider receives the context for each model request.
 
-- **Run modes**. Work in the terminal or browser, print a single result, connect an editor over ACP, drive a session over stdio RPC, or serve A2A 1.0 on loopback. Embed the same runtime through the Node SDK.
-- **Configurable models and tools**. Connect Anthropic Messages, OpenAI Responses, or OpenAI-compatible Chat Completions. Read and patch files, run shells, compose tools in CodeMode, and extend the registry through MCP.
-- **Sessions and goals**. Resume, branch, export or rewind a session, compact its context, recall saved memories, and continue toward a persistent goal with a token budget.
-- **Parallel work**. Use foreground or background subagents, in-process teams, shared tasks, isolated Git worktrees, and replayable JavaScript workflows.
-- **Project resources and permissions**. Load trusted project settings, skills, prompt templates, MCP servers and extensions. Both agents can start with a malformed `.mcp.json`. In valid JSON, a bad server entry leaves other entries available. Configure approvals, hooks, and the optional Bash OS sandbox.
-- **Integrations**. Authorize MCP servers through OAuth, view MCP Apps in Remote mode, insert file references from VS Code, and opt in to telemetry and cache warming.
+## Quick Start
 
-Read the [documentation website](https://hangtiancheng.github.io/yukino-code/#reference) or use the [CLI and SDK reference](./packages/yukino/README.md) in this repository.
-
-## Installation
-
-The CLI needs **Node.js 22.19 or later on the 22.x line, or Node.js 24+**. For the MCP server or a full workspace checkout, use **Node.js 24.6+**.
+Install the Node CLI with **Node.js 22.19+ on the 22.x line or Node.js 24+**. For other installation methods, see [Installation](#installation).
 
 ```sh
 npm install -g @yukino.js/yukino
 yukino --version
-yukino
 ```
 
-Start in the directory you want to work on. On first launch, enter your provider, endpoint, API key and model in the login form. Use `/login` to add another provider and `/help` to explore commands. See [Configuration](#configuration) to set up a provider manually.
+1. Open a terminal in your project and run `yukino`. Review the project path and any requested resources. You can skip them and still explore the code.
+2. If prompted, enter a provider name, protocol, base URL, API key and model ID. Use `/login` to add a provider later. For automation, [configure the host](#configuration) first.
+3. Try `/plan Trace one failing test to its implementation and propose a minimal fix`. Choose **Keep planning** to stop at the proposal, request changes or approve with confirmations enabled. Review each proposed edit and command.
+4. Check the diff and test output. Later, run `yukino --continue` in the same directory or `yukino --resume` to choose a saved session.
 
-Run `yukino --yolo` to start in `bypassPermissions` for this invocation only. It leaves the configured permission mode unchanged. Explicit deny and ask rules, project trust, tool restrictions and the OS sandbox still apply. Combining `--yolo` with `--permission-mode` is an error.
+For a first request without tool calls, pipe a reviewed diff to the configured model. This sends the diff to your provider.
+
+```sh
+git diff --cached | yukino -p "Flag regressions in this staged diff" --stdin --no-tools --no-project-resources --no-persist
+```
+
+This review runs in memory and cannot be resumed. To save it, omit `--no-persist`. A temporary review leaves your latest saved session unchanged. Continue in the same directory with `yukino --continue --no-tools --no-project-resources` to keep the same restrictions.
+
+From a different directory, add `--cwd /absolute/path/to/project` to select the original project. See [session selection](packages/yukino/README.md#continue-a-saved-conversation) for a complete example.
+
+## Highlights
+
+| When you need to…                 | Use                                                                                                                                                                                                               |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inspect a codebase before editing | [Plan mode](packages/yukino/README.md#planning-and-approval), file search, image attachments and reviewable patches                                                                                               |
+| Try a different approach          | [Session trees](packages/yukino/README.md#project-trust-and-session-trees), forks and checkpoints with optional tracked file restoration                                                                          |
+| Finish work across several turns  | A [persistent goal](packages/yukino/README.md#persistent-goals) with a token budget, pause and resume controls                                                                                                    |
+| Split independent work            | [Subagents and teams](packages/yukino/README.md#worker-lifecycle) with shared tasks, mailboxes and optional Git worktrees                                                                                         |
+| Repeat a procedure                | [Skills and prompts](packages/yukino/README.md#skills-and-prompts), [CodeMode](packages/yukino/README.md#codemode) for composing tools, or [workflows](packages/yukino/README.md#workflows) with a replay journal |
+| Connect external services         | [MCP](packages/yukino/README.md#mcp-commands-and-resources) with per-tool visibility, OAuth, resources and interactive MCP Apps                                                                                   |
+
+## Choose an interface
+
+| Interface                                                           | Start here                                                                                          | Where work runs                                                 |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Terminal                                                            | `yukino` or [build the Go CLI](apps/yukino/README.md#build-the-go-cli)                              | Current project on the CLI host                                 |
+| [Desktop](packages/app/README.md)                                   | Open a project in the Electron app                                                                  | Local Node SDK, alongside the editor, terminal and mini monitor |
+| [Browser](packages/yukino/README.md#remote-mode-browser-and-mobile) | `yukino --remote` and open the invitation                                                           | CLI host, listening on loopback by default                      |
+| [Mobile](packages/mobile/README.md)                                 | Paste a reachable invitation on iOS or Android                                                      | Connected host, or the on-device Go process on Android ARM64    |
+| Automation                                                          | `yukino -p "Explain the test suite" --output-format stream-json`                                    | One non-interactive run with a final result event               |
+| Editors and services                                                | `yukino --rpc` for JSONL, `yukino --a2a` for loopback A2A, Node CLI `--acp` or `--acp-ws 0` for ACP | CLI subprocess or server                                        |
+| Embedded application                                                | [Node SDK](packages/yukino/README.md#library-build) or [Go SDK](apps/yukino/README.md#go-sdk)       | Your application owns the session lifecycle                     |
+
+**Keep invitations private.** Remote clients can read and edit project files directly. Use the [mobile connection guide](packages/mobile/README.md#connect-to-a-computer) for LAN and HTTPS setup.
+
+## Installation
+
+The [npm command](#quick-start) installs the Node CLI. For the standalone Node MCP server or a full checkout, use **Node.js 24.6+**. The [Go build](apps/yukino/README.md#build-the-go-cli) embeds the shared browser client.
 
 ### File search and shell commands
 
@@ -83,30 +114,21 @@ If your shell cannot find `yukino`, check `npm prefix -g`. Add that directory on
 
 ### Via Nix
 
-From a checkout with flakes enabled, run Yukino with Nix on Linux (x86-64 or ARM64) or macOS (Apple Silicon). The flake builds the CLI from source with Node.js 24 and the repository's pnpm lockfile.
+From a checkout with flakes enabled, run Yukino with Nix on Linux (x86-64 or ARM64) or macOS (Apple Silicon). The flake builds both CLIs from source. The default output uses Node.js 24 and the repository’s pnpm lockfile.
 
 ```bash
 nix run . -- --version
+nix run .#yukino-go -- --version
 nix profile add .#yukino
 ```
 
 Use `nix build --no-link .` to build without creating a `result` symlink. The [Nix Docker guide](./nix/README.md) covers Compose setup, CLI-only dependency installation and tests, and how to refresh the package hashes.
 
-## Quick Start
+## Configuration
 
-```bash
-yukino                              # interactive TUI
-yukino -p "explain this codebase"   # print mode (non-interactive, CI-friendly)
-yukino --remote                     # open the browser invitation URL printed at startup
-yukino --rpc                        # bidirectional JSONL for a local host
-yukino --acp                        # ACP v1 over stdio for editors
-yukino --acp-ws 0                   # print a private ACP WebSocket URL on a free port
-yukino --a2a                        # loopback A2A server on port 18890
-```
+Run `yukino --yolo` to start in `bypassPermissions` for this invocation only. Explicit deny and ask rules, project trust, tool restrictions and the OS sandbox still apply. Combining `--yolo` with `--permission-mode` is an error.
 
-### Configuration
-
-Configure a provider before using headless modes. Keep Remote and ACP invitation URLs private. Print mode cannot prompt for approval, so commands that require interaction need prior authorization.
+Print mode cannot answer approval prompts. Preauthorize only the operations the job needs or use an interactive session. `--no-persist` keeps the conversation in memory. Tools and diagnostics can still write files.
 
 The default user config is `~/.yukino/config.yaml`. The minimal YAML below uses an OpenAI Responses endpoint and reads the credential from `OPENAI_API_KEY` in your host environment. Replace the model ID with one available to your account.
 
@@ -118,23 +140,24 @@ providers:
     base_url: https://api.openai.com/v1
     model: your-model-id
 default_provider: 0
+enable_memory: false
 ```
 
-See the [configuration reference](./packages/yukino/README.md#configuration) for provider settings, environment variables, project preferences, permissions, MCP, hooks and sandboxing.
+Automatic memory defaults to on when the field is absent. This example and the installer starter turn it off. See the [configuration reference](./packages/yukino/README.md#configuration) for provider settings, environment variables, project preferences, permissions, MCP, hooks and sandboxing.
 
 ## Repository Layout
 
 The [pnpm workspace](pnpm-workspace.yaml) covers `packages/*`. The [Go workspace](go.work) covers both modules under `apps/`.
 
-| Package                                  | Description                                                           |
-| ---------------------------------------- | --------------------------------------------------------------------- |
-| [`@yukino.js/yukino`](./packages/yukino) | The terminal AI coding agent (Node.js)                                |
-| [`@yukino.js/mcp`](./packages/mcp)       | Document search, MCP Apps, GitHub, databases and infrastructure tools |
-| [`@yukino.js/app`](./packages/app)       | The Electron desktop workspace built on `@yukino.js/yukino`           |
-| [`docs`](./packages/docs)                | The Backbone documentation website                                    |
-| [`@yukino.js/mobile`](./packages/mobile) | Expo client for Remote with an Android ARM64 local agent              |
-| [Go agent](./apps/yukino)                | Go CLI and embeddable SDK with the shared Remote browser              |
-| [Go MCP server](./apps/mcp)              | Go implementation of the MCP tool catalog                             |
+| Package                                  | Description                                                                                                                |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| [`@yukino.js/yukino`](./packages/yukino) | Node CLI, session SDK, RPC protocol and Remote browser                                                                     |
+| [`@yukino.js/mcp`](./packages/mcp)       | Document search, MCP Apps, GitHub, databases and infrastructure tools                                                      |
+| [`@yukino.js/app`](./packages/app)       | The Electron desktop workspace built on `@yukino.js/yukino`                                                                |
+| [`docs`](./packages/docs)                | The Backbone documentation website                                                                                         |
+| [`@yukino.js/mobile`](./packages/mobile) | Expo client for Remote with an Android ARM64 local agent                                                                   |
+| [Go agent](./apps/yukino)                | Go CLI and embeddable SDK with the shared Remote browser                                                                   |
+| [Go MCP server](./apps/mcp)              | [Go server settings](apps/mcp/README.md#configuration-and-transports) for the same 15 tools over stdio and Streamable HTTP |
 
 ## Development
 
@@ -145,7 +168,7 @@ pnpm install --frozen-lockfile
 
 pnpm --filter @yukino.js/yukino dev   # launch the TUI from source
 pnpm --filter @yukino.js/mcp dev      # run the MCP server over stdio
-pnpm --filter @yukino.js/app dev      # launch the desktop app from source
+pnpm --filter @yukino.js/app dev      # build the SDK and launch Electron
 pnpm --filter docs dev                # run the documentation site
 ```
 

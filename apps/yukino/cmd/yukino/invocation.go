@@ -44,7 +44,7 @@ func (m *cliMode) prepareDirectory() error {
 			sessions = sessions[1:]
 		}
 		if len(sessions) == 0 {
-			return errors.New("No session is available to continue")
+			return errors.New("No session is available to continue in this directory. Use --cwd to select a project with saved sessions.")
 		}
 		m.SessionID = sessions[0].ID
 		m.Resume = m.SessionID

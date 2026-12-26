@@ -5,7 +5,7 @@ import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamable
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MCPClient } from "@/mcp/client.js";
+import { MCPClient, expandMcpServerConfigEnvironment } from "@/mcp/client.js";
 import {
   MCPConnectionError,
   isOptionalMCPConnectionError,
@@ -293,4 +293,23 @@ describe("MCP connection diagnostics", () => {
     ).rejects.toThrow("unset environment");
     expect(connect).not.toHaveBeenCalled();
   });
+});
+
+it("expands server env before the HTTP URL and headers", () => {
+  const env = { HOST_TOKEN: "example", TENANT: "host" };
+  expect(
+    expandMcpServerConfigEnvironment(
+      {
+        name: "demo",
+        url: "https://example.com/$TENANT/mcp",
+        env: { TENANT: "server", API_KEY: "$HOST_TOKEN" },
+        headers: { Authorization: "Bearer $API_KEY" },
+      },
+      env,
+    ),
+  ).toMatchObject({
+    url: "https://example.com/server/mcp",
+    headers: { Authorization: "Bearer example" },
+  });
+  expect(env.TENANT).toBe("host");
 });

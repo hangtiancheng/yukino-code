@@ -1,10 +1,9 @@
-// Package http_server serves MCP over Streamable HTTP and legacy SSE.
+// Package http_server serves MCP over Streamable HTTP.
 package http_server
 
 import (
 	"context"
 	"fmt"
-	"log"
 	"net"
 	"net/http"
 	"time"
@@ -14,20 +13,15 @@ import (
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/logger"
 )
 
-// Handler serves stateless JSON Streamable HTTP at /mcp and legacy SSE at /sse.
+// Handler serves stateless JSON Streamable HTTP at /mcp.
 func Handler(server *mcp.Server) http.Handler {
 	getServer := func(*http.Request) *mcp.Server { return server }
 	streamable := mcp.NewStreamableHTTPHandler(getServer, &mcp.StreamableHTTPOptions{
 		Stateless:    true,
 		JSONResponse: true,
 	})
-	protection := http.NewCrossOriginProtection()
-	sse := protection.Handler(newLegacySSE(server))
-
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", protection.Handler(streamable))
-	mux.Handle("/sse", sse)
-	mux.Handle("/messages", sse)
+	mux.Handle("/mcp", http.NewCrossOriginProtection().Handler(streamable))
 	return mux
 }
 
@@ -56,9 +50,7 @@ func Listen(ctx context.Context, addr string, server *mcp.Server) error {
 	logger.Info("MCP HTTP server listening",
 		"addr", listener.Addr().String(),
 		"streamableHttp", "POST /mcp",
-		"sse", "GET /sse, POST /messages?sessionId=...",
 	)
-	log.Printf("MCP HTTP listening on http://%s (POST /mcp, GET /sse, POST /messages?sessionId=...)", listener.Addr())
 
 	finished := make(chan error, 1)
 	go func() { finished <- httpServer.Serve(listener) }()

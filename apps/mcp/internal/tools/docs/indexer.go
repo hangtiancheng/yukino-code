@@ -112,21 +112,20 @@ func transact(ctx context.Context, db *sql.DB, label string, work func(*sql.Conn
 		}
 		return err
 	}
-	if err := work(conn); err != nil {
-		_, _ = conn.ExecContext(ctx, `ROLLBACK`)
+	if err = work(conn); err == nil {
+		_, err = conn.ExecContext(ctx, `INSERT INTO meta(key,value) VALUES ('vector_revision','1')
+ ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`)
+	}
+	if err == nil {
+		_, err = conn.ExecContext(ctx, `COMMIT`)
+	}
+	if err != nil {
+		_, _ = conn.ExecContext(context.WithoutCancel(ctx), `ROLLBACK`)
 		if IsBusyError(err) {
 			return &LockConflictError{Source: label}
 		}
-		return err
 	}
-	if _, err := conn.ExecContext(ctx, `COMMIT`); err != nil {
-		_, _ = conn.ExecContext(ctx, `ROLLBACK`)
-		if IsBusyError(err) {
-			return &LockConflictError{Source: label}
-		}
-		return err
-	}
-	return nil
+	return err
 }
 
 func validVectors(vectors [][]float64) bool {

@@ -8,36 +8,48 @@ Yukino Mobile is an Expo Router and React Native client for the TypeScript and G
 | Android ARM64      | LAN or HTTPS          | Yes                     |
 | Other Android ABIs | LAN or HTTPS          | No                      |
 
-## Language
+[Connect](#connect-to-a-computer) · [Edit files](#files-and-code) · [Run locally](#work-locally-on-android) · [Troubleshoot](#troubleshooting) · [Development builds](#develop-and-verify)
 
-Yukino currently supports English only. Messages, file contents and server responses retain their original language.
+Choose **Remote workspace** for an existing checkout on your computer. Choose **Start on this device** for a separate workspace on an ARM64 Android phone. Files and session history belong to the selected host. Switching hosts does not copy your checkout.
+
+The interface is in English. Messages, file contents and server responses retain their original language.
 
 ## Connect to a computer
 
-1. On the computer, open your project directory. Start either Yukino CLI with your computer’s LAN address.
+**Treat the entire invitation as a credential.** It allows direct file reads and writes as well as control of the agent. Use plain HTTP or WS only on a trusted private network. They transmit credentials and content unencrypted.
+
+1. Open your project on the computer. Start the [Node](../yukino/README.md#remote-mode-browser-and-mobile) or [Go](../../apps/yukino/README.md#remote-mode-browser-and-mobile) CLI. Replace the example IP with the computer's LAN address.
    ```sh
    yukino --remote 192.168.1.8:18888
    ```
 2. On the phone, allow local network access. Paste the complete link from the terminal into **Invite link**, including the `#token=…` fragment. Tap **Connect**. Loopback addresses refer to the phone itself.
 3. Choose a provider if prompted. Use the history button to resume a saved session or the settings button to change the model, thinking level or permission mode.
 
-Resuming keeps the session’s saved tool restrictions. If the host reports an unavailable tool after an upgrade, start a new session to use the current tool set.
-
 Chat follows new replies until you scroll up. Tap the down arrow above the message field to return to the latest reply. Type `/` for commands or `@` for files.
+
+### HTTPS and saved invitations
 
 For a public host, bind Yukino to loopback with `yukino --remote` and put a trusted HTTPS reverse proxy in front of it. Forward `/auth` and the WebSocket upgrade at `/ws`, preserve the public Host header and query parameters, and exclude tokens from access logs. Replace the origin in the invitation with your HTTPS origin, for example `https://code.example.com/#token=…`. The client also accepts WSS links.
 
-Anyone with the invitation can control the workspace. Each server restart creates a new token. **Remember link** stores the invitation in Expo SecureStore. Turn it off to remove the saved link. Plain HTTP and WS send credentials and content unencrypted. Only use them on a trusted private network. Set up providers directly on the computer or use TLS when entering credentials remotely. Provider settings are saved on the host running the harness.
+Each server restart creates a new token. **Remember link** stores the invitation in Expo SecureStore. Turn it off to remove the saved link. Set up providers directly on the computer or use TLS when entering credentials remotely. Provider settings are saved on the host running the harness.
 
 ## Files and code
 
 The active host processes the attachment. A [Node host](../yukino/README.md#images-and-screenshots) loads sharp on the computer. The [Go host](../../apps/yukino/README.md#images-and-screenshots) uses its own codecs on a computer or an Android device. Both keep small attachments intact, including metadata. Check photos for sensitive details before sending.
 
+### Attach photos
+
 Tap the image button to attach photos. Thumbnails appear above your draft. Pending uploads resume automatically when the workspace reconnects. An expired invitation stops uploads and requires a new link. Tap the cross to remove an image or the retry icon if an upload fails. You can send images on their own once all uploads finish.
 
-Tap the folder icon in the composer. Browse folders, filter by name or use the new file button to start an empty draft. Tap a file to preview it. Use the pencil to edit, the eye to preview changes, **Save** to write to the workspace and **@** to mention the saved file in chat. The copy button copies a whole code block. The editor, file previews, fenced Markdown code and tool diffs share the same syntax highlighting.
+### Edit or mention a file
 
-The app bundles [Geist Mono](https://github.com/vercel/geist-font) (font version 1.900) under the [SIL Open Font License](assets/fonts/OFL.txt). If the font is unavailable, iOS tries SF Mono, Menlo, Monaco and the system monospace font in order. Android falls back to the system monospace font.
+1. Tap the folder in the composer. Browse by name or use the new file button for an empty draft.
+2. Tap a file to preview it. Use the pencil to edit and the eye to review changes.
+3. Tap **Save** to write to the workspace. Tap **@** to mention the saved file in chat.
+
+The copy button copies a whole code block. The editor, file previews, fenced Markdown code and tool diffs share the same syntax highlighting.
+
+The app bundles [Geist Mono](https://github.com/vercel/geist-font) (font version 1.900) under the SIL Open Font License. If the font is unavailable, iOS tries SF Mono, Menlo, Monaco and the system monospace font in order. Android falls back to the system monospace font.
 
 The editor supports regular UTF-8 text files up to 512 KiB. It skips symbolic links, rejects paths outside the workspace and limits a folder listing to 5,000 entries. Large or complex code blocks display as plain text. The server compares the file version before saving. If another client changed the file, use the file-plus button to save a copy or refresh to discard the draft and reload. A disconnected client never replays a save. Unsaved drafts are kept in memory while the editor is open.
 
@@ -55,21 +67,33 @@ The Kotlin module launches the Go executable in `noBackupFilesDir/yukino/workspa
 
 Both harnesses prefer Bash and use the system `sh` when Bash is missing on Unix. Use POSIX syntax in that case. If both shells are unavailable, only a remote Node harness can fall back to `just-bash` for built-in commands and workspace files. Android app permissions and the installed command-line tools determine what can run. The app does not bundle Git, Node.js or a Linux distribution.
 
+## Troubleshooting
+
+| Symptom                             | What to do                                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| The invitation is rejected          | Paste the full URL from the current server, including the fragment. Replace a saved link after restarting the host.                   |
+| The host is unreachable             | Check local network permission and the computer's LAN address. For HTTPS, verify that the proxy forwards both `/auth` and `/ws`.      |
+| An image or edit was interrupted    | Pending uploads can resume. Reopen the editor and check the file version before saving again. A save is never replayed automatically. |
+| The editor reports a conflict       | Save a copy with the file-plus button to keep your draft. Refresh only if you want to discard it.                                     |
+| Local startup is unavailable        | Check that the device is Android ARM64 and the build contains the native module. Use Remote on other platforms.                       |
+| A tool disappeared after an upgrade | Resumed sessions retain saved tool restrictions. Start a new session to use the current tool set.                                     |
+
 ## Develop and verify
 
-Use Node.js 24.6+, the repository’s pinned pnpm and Go 1.27.3+ for Android builds. Run these commands from the repository root.
+Use Node.js 24.6+, the repository’s pinned pnpm and a native development build. For local Android builds also install Go 1.27.3+ and Make. Run these commands from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter @yukino.js/yukino build
 pnpm --filter @yukino.js/mobile check
-pnpm --filter @yukino.js/mobile build:harness
 pnpm --dir packages/mobile exec npx @expo/agent-cli status
 ```
 
-CI runs the package checks against the built SDK. See [Contributing](../../CONTRIBUTING.md) for shared checks. Use a native build. Expo Go cannot load the local module. On a machine with the platform SDK installed, run `pnpm --filter @yukino.js/mobile android` or `pnpm --filter @yukino.js/mobile ios`. The native projects are generated by Expo. Keep changes in the Expo config and local module.
+CI runs the package checks against the built SDK. See [Contributing](../../CONTRIBUTING.md) for shared checks. Expo Go cannot load the local module. With the platform SDK installed, run `pnpm --dir packages/mobile exec npx @expo/agent-cli dev --android` or substitute `--ios`. Expo generates the native projects. Keep changes in the Expo config and local module.
 
 ### Android development builds
+
+To build only the executable, run `pnpm --filter @yukino.js/mobile build:harness`. The [build script](scripts/build-harness.ts) prepares the embedded Remote browser when it is missing. After browser edits, refresh it explicitly with `pnpm --filter @yukino.js/yukino build:browser` and `make -C apps/yukino sync-browser-dist`.
 
 Gradle runs `scripts/build-harness.ts` for the requested build type. Debug and release use separate output directories under `modules/yukino-harness/android/build/generated/jniLibs`. Each package includes one ARM64 Go executable at `arm64-v8a/libyukino.so`. The config plugin enables extraction. iOS builds exclude this module.
 

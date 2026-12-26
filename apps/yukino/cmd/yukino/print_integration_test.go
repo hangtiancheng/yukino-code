@@ -65,7 +65,16 @@ data: [DONE]
 	if len(sessions) != 1 || sessions[0].MessageCount != 2 {
 		t.Fatal(sessions)
 	}
-	run("second", sessions[0].ID, false)
+	t.Chdir(t.TempDir())
+	other := cliMode{Kind: "print", Continue: true}
+	if err := other.prepareDirectory(); err == nil || !strings.Contains(err.Error(), "--cwd") {
+		t.Fatalf("unexpected cross-directory continuation: %v", err)
+	}
+	mode := cliMode{Kind: "print", Continue: true, Cwd: cwd}
+	if err := mode.prepareDirectory(); err != nil || mode.SessionID != sessions[0].ID {
+		t.Fatalf("continue from another directory: %q %v", mode.SessionID, err)
+	}
+	run("second", mode.SessionID, false)
 	<-requests
 	<-requests
 	messages := <-requests

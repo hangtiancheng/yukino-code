@@ -620,14 +620,8 @@ export function App({
   });
   const [resumeDialogActive, setResumeDialogActive] = useState(false);
   const initialResumeHandledRef = useRef(false);
-  const resumeBeforeInitialization = useRef(
-    typeof resume === "string" &&
-      invocationOptions.provider === undefined &&
-      invocationOptions.model === undefined &&
-      invocationOptions.thinking === undefined &&
-      !invocationOptions.trustProject &&
-      !invocationOptions.name,
-  );
+  const resumeBeforeInitialization = useRef(typeof resume === "string");
+
   const [permissionRequest, setPermissionRequest] =
     useState<PermissionRequest | null>(null);
   const [askRequest, setAskRequest] = useState<Question[] | null>(null);

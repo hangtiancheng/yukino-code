@@ -30,7 +30,9 @@
     "yukino-mcp": "dist/main.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "config.example.json",
+    "config.http.example.json"
   ],
   "publishConfig": {
     "access": "public"

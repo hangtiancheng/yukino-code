@@ -109,10 +109,8 @@ func buildConfig(cfg config.KafkaConfig, values map[string]any, timeoutMS int) (
 	if protocol != "" && protocol != "PLAINTEXT" && protocol != "SSL" && protocol != "SASL_PLAINTEXT" && protocol != "SASL_SSL" {
 		return nil, extra, fmt.Errorf("unsupported Kafka security_protocol %q", protocol)
 	}
-	tlsOptions := cfg.TLS
-	if extra.TLS != nil {
-		tlsOptions = extra.TLS
-	}
+	tlsOptions := extra.TLS
+
 	if tlsOptions == nil && (protocol == "SSL" || protocol == "SASL_SSL") {
 		tlsOptions = &config.TLSConfig{}
 	}

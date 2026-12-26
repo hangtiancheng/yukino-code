@@ -1,17 +1,25 @@
-## Change and motivation
+## What changed and why
 
-<!-- Describe the user-visible result and link any related issue. -->
+<!-- Describe the problem, the user-visible result and any related issue. For a bug, include a short reproduction. -->
 
-## Verification
+## How to verify
 
-<!-- List commands, results, untested platforms and redacted screenshots for UI changes. -->
+<!-- Give reviewers the steps, expected result and commands you ran. Include redacted screenshots for UI changes. -->
 
-<!-- For native changes, identify the OS, CPU, libc or target SDK and compiler settings. Distinguish cross-compilation from execution on the target. For image changes, include an installed worker check. -->
+| Check or scenario | Result | Platform or notes |
+| ----------------- | ------ | ----------------- |
+|                   |        |                   |
+
+<!-- Identify skipped checks and untested targets. For native changes, include OS, architecture, libc or target SDK and compiler settings. Distinguish cross-compilation from running the artifact. Include the installed worker check for image changes. -->
+
+## Compatibility and rollout
+
+<!-- Describe breaking changes, migration steps, configuration defaults, stored data impact and any release work. Omit this section if it does not apply. -->
 
 ## Review checklist
 
-- [ ] I covered the change with tests or explained why tests do not apply.
-- [ ] I checked both harnesses and both MCP implementations for affected runtime behavior.
-- [ ] I reviewed dependency, lockfile, platform binary and Nix hash changes where applicable.
-- [ ] I updated affected docs, examples and generated files.
-- [ ] I documented any breaking changes and removed secrets from the diff and attachments.
+- [ ] I added regression coverage or explained why tests do not apply.
+- [ ] For harness changes, I updated and verified both agents and both MCP implementations.
+- [ ] I reviewed affected generated files, dependencies, lockfiles, platform binaries and Nix hashes.
+- [ ] I updated affected documentation, examples and homepage copy.
+- [ ] I removed credentials, invitations and private data from the diff, logs and attachments.

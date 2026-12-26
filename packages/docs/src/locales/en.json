@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Yukino — The AI coding agent that lives in your terminal",
-    "description": "Yukino connects configurable model providers to a streaming terminal and browser UI, with file tools, persistent goals, workflows, MCP, and a Node SDK."
+    "description": "Use Yukino from a terminal, desktop, browser or phone. Review file changes, coordinate agents and embed sessions with the Node or Go SDK."
   },
   "common": {
     "getStarted": "Get started",
@@ -40,7 +40,7 @@
     "titleA": "The",
     "titleHighlight": "coding agent",
     "titleB": "that lives in your terminal",
-    "subtitle": "Yukino edits files, runs commands, and coordinates agents with Anthropic Messages, OpenAI Responses, or OpenAI-compatible APIs.",
+    "subtitle": "Plan a change, review edits and run tests with your chosen Anthropic Messages, OpenAI Responses or OpenAI-compatible provider.",
     "quickTui": "Interactive TUI",
     "quickPrint": "Print mode",
     "quickRemote": "Browser UI",
@@ -53,7 +53,7 @@
     "eyebrow": "See it work",
     "titleA": "One agent,",
     "titleHighlight": "every surface",
-    "description": "Run Yukino in the terminal, in a browser over WebSocket, or in print mode for CI. Yukino Desktop adds an editor and an always-on-top mini monitor for agent status and queue counts.",
+    "description": "Start in the terminal, send a prompt from CI or connect a browser or phone to a Remote host. Yukino Desktop combines a code editor, terminal and mini monitor.",
     "tabTerminal": "Terminal",
     "tabBrowser": "Browser UI",
     "tabPrint": "Print mode",
@@ -129,8 +129,8 @@
         "description": "Four permission modes, two-tier allow/deny/ask rules, lifecycle hooks, and OS-level sandboxing via seatbelt on macOS and bwrap on Linux."
       },
       "memory": {
-        "title": "Memory that compounds",
-        "description": "Recall relevant Markdown memories across sessions and extract new entries in the background. AGENTS.md instructions are loaded independently."
+        "title": "Cross-session memory",
+        "description": "Enable memory to recall notes and extract new entries in the background. The installer scripts turn memory off in new configurations. AGENTS.md instructions load independently."
       },
       "sessions": {
         "title": "Sessions & compaction",
@@ -142,7 +142,7 @@
       },
       "multiAgent": {
         "title": "Multi-agent workflows",
-        "description": "Spawn subagents, coordinate teams over SQLite-backed mailboxes, and isolate parallel work in git worktrees."
+        "description": "Delegate code exploration or review to a subagent. Give teammates a shared task board and separate Git worktrees for independent edits."
       },
       "mcp": {
         "title": "MCP tools and resources",
@@ -181,12 +181,12 @@
         "description": "yukino --a2a serves Yukino as an Agent2Agent server so other agents and orchestrators can call it directly."
       },
       "library": {
-        "title": "Embed it as a library",
-        "description": "Embed the Node session SDK for event streams, queues, settings, and explicit disposal. Drive a session over stdio JSONL RPC or use the SDK’s chat helpers to display its history."
+        "title": "Node and Go SDKs",
+        "description": "Embed a managed session in Node or Go. Subscribe to events, handle approvals and dispose of the session when work ends. Use JSONL RPC for a separate process."
       },
       "goals": {
         "title": "Goals that persist",
-        "description": "Set an objective with /goal and Yukino keeps working turn after turn until it completes or hits a blocker — with token budgets, pause & resume, and state that survives compaction, /resume and checkpoint rewind."
+        "description": "Set a session objective with /goal, inspect progress with /goal status and pause or resume across turns. An optional token budget covers main conversation requests."
       },
       "automation": {
         "title": "CodeMode and workflows",
@@ -206,7 +206,7 @@
     "eyebrow": "Run modes",
     "titleA": "One engine,",
     "titleHighlight": "six ways to run it",
-    "description": "Run Yukino in the terminal, as a one-shot script, in a browser, through RPC or ACP, or as a loopback A2A 1.0 server.",
+    "description": "The Node and Go CLIs support the terminal, print, Remote, RPC and A2A. The Node CLI also connects to editors over ACP.",
     "defaultChip": "default",
     "items": {
       "tui": {
@@ -215,11 +215,11 @@
       },
       "print": {
         "tagline": "Print mode",
-        "description": "Run one prompt and receive text or stream-json events. Print supports sessions and goals. Tool permissions still apply."
+        "description": "Run one prompt and read text or stream-json events. Preauthorize the tools you need. Print mode cannot answer approval prompts."
       },
       "remote": {
         "tagline": "Remote mode",
-        "description": "Open the invitation in a browser or Yukino Mobile to stream replies, approve tools and use MCP Apps. Review workspace trust separately and preview images before sending. Pending image uploads resume after a reconnect. Install Yukino Remote from a supported browser over HTTPS or on loopback. On iOS and Android, browse files, preview highlighted code and save edits from chat."
+        "description": "Open a private invitation in a browser or Yukino Mobile. Approve tools, attach images and use MCP Apps. Anyone with the link can access workspace files directly."
       },
       "a2a": {
         "tagline": "A2A mode",
@@ -238,29 +238,29 @@
   },
   "workflow": {
     "eyebrow": "Workflow",
-    "titleA": "From prompt to",
-    "titleHighlight": "ship",
-    "description": "No new mental model to learn. Describe the task, review what matters, and keep a rewind button for everything else.",
+    "titleA": "From a plan to a",
+    "titleHighlight": "tested change",
+    "description": "Trace a failing test, review the proposed fix and check the result before you move on.",
     "steps": {
       "connect": {
         "title": "Connect a provider",
-        "description": "Run /login or drop a config.yaml. Anthropic, OpenAI and OpenAI-compatible endpoints all work out of the box."
+        "description": "Start Yukino in your project. Review project trust, then use /login to enter the endpoint, credentials and model."
       },
       "describe": {
-        "title": "Describe the task",
-        "description": "Ask in plain language. Yukino plans, streams its reasoning and reaches for the right tools on its own."
+        "title": "Request a plan",
+        "description": "Try /plan followed by the failing test name. Review the proposed changes and request revisions before implementation."
       },
       "approve": {
-        "title": "Approve the risky bits",
-        "description": "Approve writes and commands when the active policy asks. Save an approval for future calls when the dialog offers a stable rule."
+        "title": "Review tool requests",
+        "description": "Inspect the file path, proposed edit or shell command. Save a rule only when future calls should receive the same permission."
       },
       "ship": {
-        "title": "Ship and rewind",
-        "description": "Snapshots and checkpoints let you undo a turn, or hand the work to a teammate agent."
+        "title": "Verify the result",
+        "description": "Check the diff and test output. Use /tree to explore a different branch or /rewind to review a checkpoint and optionally restore tracked files."
       }
     },
     "interruptTitle": "Built to be interrupted",
-    "interruptBody": "Keep typing while it works — messages steer the current run or queue as follow-up turns. Ctrl+C clears the prompt or stops a stream, and checkpoints let you rewind a turn or hand the thread to a teammate.",
+    "interruptBody": "Steer a running turn or queue a follow-up. Ctrl+C clears the prompt or stops a stream. Run yukino --continue in the same directory to resume the latest saved, nonempty, unarchived session. From elsewhere, add --cwd with the project path. Use --provider or --model to override the saved selection.",
     "shortcuts": {
       "ctrlC": "Clear input or stop the stream",
       "ctrlO": "Toggle full tool output",
@@ -541,7 +541,7 @@
       },
       "headless": {
         "question": "Can it run without a terminal?",
-        "answer": "Yes. Use -p for a one-shot prompt, --rpc for local stdio JSONL, --remote for browser or mobile control, --acp or --acp-ws for editor integration, or --a2a for a loopback Agent2Agent server."
+        "answer": "Yes. Use -p for one prompt, --rpc for a JSONL session, --remote for browser or mobile access, or --a2a for a loopback Agent2Agent server. The Node CLI also offers --acp and --acp-ws for editors."
       },
       "ide": {
         "question": "Does Yukino work inside my IDE?",

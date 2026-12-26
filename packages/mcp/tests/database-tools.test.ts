@@ -247,6 +247,35 @@ describe("unrestricted database tools", () => {
     expect(drivers.mysql.end).toHaveBeenCalledOnce();
   });
 
+  it("uses the per-call MySQL URL and rejects malformed options without exposing credentials", async () => {
+    process.env["MYSQL_URL"] = "mysql://configured/db";
+    const url = "mysql://u%40ser:p%23ss@[::1]/a%20b";
+    await call("mysql_tool", {
+      sql: "SELECT 1",
+      connection_url: " " + url + "?ssl=true ",
+    });
+    expect(drivers.createMysql).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uri: url,
+        ssl: { rejectUnauthorized: true, verifyIdentity: true },
+      }),
+    );
+    for (const connection_url of [
+      "mysql://user:secret@host:99999",
+      "mysql://host?tls=true",
+      "postgres://host",
+      "mysql://host?timezone=bad",
+    ]) {
+      const result = await call("mysql_tool", {
+        sql: "SELECT 1",
+        connection_url,
+      });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result)).not.toContain("secret");
+    }
+    expect(drivers.createMysql).toHaveBeenCalledOnce();
+  });
+
   it("publishes MySQL column metadata without driver packet internals", async () => {
     const field = {
       name: "id",

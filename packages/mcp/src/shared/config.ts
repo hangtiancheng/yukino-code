@@ -6,6 +6,8 @@ import { parseArgs } from "node:util";
 import { parse, populate } from "dotenv";
 import { z } from "zod";
 
+import settings from "./settings.json" with { type: "json" };
+
 export interface EmbeddingConfig {
   model: string;
   baseUrl: string;
@@ -160,7 +162,7 @@ const EnvSchema = z.object({
   KAFKA_SASL_MECHANISM: z.string().optional(),
   KAFKA_SECURITY_PROTOCOL: z.string().optional(),
   HOST: z.string().default("127.0.0.1"),
-  PORT: z.coerce.number().int().positive().default(3300).catch(3300),
+  PORT: z.coerce.number().int().positive().max(65535).default(3300).catch(3300),
 });
 
 function dropEmptyValues(
@@ -224,6 +226,55 @@ function normalizeEtcdUrl(raw: string): string {
   return stripTrailingSlashes(`http://${first}`);
 }
 
+interface Settings {
+  [key: string]: string | Settings;
+}
+
+function invalidJsonError(file: string, error: unknown): Error {
+  const position =
+    error instanceof SyntaxError
+      ? / at position (\d+)(?: \(line (\d+) column (\d+)\))?$/.exec(
+          error.message,
+        )
+      : null;
+  const location = position?.[2]
+    ? " at line " + position[2] + ", column " + position[3]
+    : position
+      ? " at position " + position[1]
+      : "";
+  return new Error("Invalid JSON in " + file + location);
+}
+
+function jsonSettings(raw: string, file: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  function visit(value: unknown, fields: Settings, prefix: string) {
+    const object = z.record(z.string(), z.unknown()).parse(value);
+    for (const [key, entry] of Object.entries(object)) {
+      const field = fields[key];
+      if (!Object.hasOwn(fields, key)) {
+        throw new Error("Unknown setting: " + prefix + key);
+      }
+      if (typeof field !== "string") {
+        visit(entry, field, prefix + key + ".");
+      } else if (field === "PORT") {
+        env[field] = String(z.number().int().min(1).max(65535).parse(entry));
+      } else if (field === "MCP_TRANSPORT") {
+        env[field] = z.enum(["http", "stdio"]).parse(entry);
+      } else {
+        env[field] = z.string().parse(entry);
+      }
+    }
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch (error) {
+    throw invalidJsonError(file, error);
+  }
+  visit(value, settings, "");
+  return env;
+}
+
 export function loadStartupOptions(
   args: string[],
   env: NodeJS.ProcessEnv = process.env,
@@ -234,21 +285,20 @@ export function loadStartupOptions(
     options: { config: { type: "string" }, http: { type: "boolean" } },
   });
   const selected = values.config ?? env["DOTENV_CONFIG_PATH"];
-  const file = path.resolve(cwd, selected ?? ".env");
-  try {
-    const parsed = parse(readFileSync(file));
-    if (selected !== undefined && Object.keys(parsed).length === 0) {
-      throw new Error(`Expected dotenv settings in ${file}`);
+  if (selected !== undefined) {
+    if (!selected) {
+      throw new Error("Expected a configuration file path");
+    }
+    const file = path.resolve(cwd, selected);
+    const data = readFileSync(file, "utf8");
+    const json = file.endsWith(".json");
+    const parsed = json ? jsonSettings(data, file) : parse(data);
+    if (!json && Object.keys(parsed).length === 0) {
+      throw new Error("Expected dotenv settings in " + file);
     }
     populate(env, parsed);
-  } catch (error) {
-    if (
-      selected !== undefined ||
-      !(error instanceof Error && "code" in error && error.code === "ENOENT")
-    ) {
-      throw error;
-    }
   }
+
   return { http: values.http === true || env["MCP_TRANSPORT"] === "http" };
 }
 

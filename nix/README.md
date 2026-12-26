@@ -1,10 +1,23 @@
-# Validate Yukino with Nix in Docker
+# Yukino with Nix
+
+Run these commands from the repository root with Nix commands and flakes enabled. The [flake](../flake.nix) supports `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`. Docker is optional.
+
+## Choose a package
+
+| Output             | Run without installing             | Build without a result symlink       |
+| ------------------ | ---------------------------------- | ------------------------------------ |
+| Node CLI (default) | `nix run . -- --version`           | `nix build --no-link -L .#yukino`    |
+| Go CLI             | `nix run .#yukino-go -- --version` | `nix build --no-link -L .#yukino-go` |
+
+Both packages expose `bin/yukino`. Install one with `nix profile add .#yukino` or `nix profile add .#yukino-go`. Use [separate profiles](#check-the-flake-and-both-packaged-clis) to compare both installations without a name collision. Version and help checks work without provider credentials. For a live session, follow the [first-run guide](../README.md#quick-start).
+
+## Build inputs
 
 The default flake output packages `@yukino.js/yukino` with Node.js 24 and the pnpm version pinned in the root `package.json`. The [TypeScript recipe](./yukino.nix) takes the CLI sources from `packages/yukino` and the workspace lockfile, fetches the CLI dependency graph, and installs the CLI's production dependencies into the Nix output. The desktop app, MCP server, and documentation site are outside this build.
 
 The [Go recipe](./yukino-go.nix) builds `apps/yukino/cmd/yukino` with the pinned nixpkgs Go toolchain and its standard cgo configuration. It embeds the browser bundle produced by the TypeScript package. The Go binary and the Nix package read the release version from [LATEST](../apps/yukino/LATEST). A clean Git archive contains all inputs needed for both builds.
 
-On a machine with Nix and flakes enabled, use `nix build .#yukino-go` or `nix run .#yukino-go -- --help`. The Docker instructions below exercise both implementations.
+Use `nix flake check --no-write-lock-file` to build the Go check and its Node dependency on the current system. The Docker workflow below repeats the checks against a committed revision.
 
 ## Native runtime checks
 
@@ -16,7 +29,7 @@ Run `nix build --no-link -L .#yukino` to isolate the Node build, then `nix build
 
 ## Start the Compose service
 
-Use Docker with the Compose plugin. Save the following service in a separate Compose file. It enables flakes and mounts a workspace at `/workspace`.
+For an isolated Linux check, use Docker with the Compose plugin. Run the following sections in one host shell so `compose_file` and `checkout_dir` remain available. Save the following service in a separate Compose file. It enables flakes and mounts a workspace at `/workspace`.
 
 ```yaml
 services:
@@ -44,7 +57,7 @@ docker compose -f "$compose_file" exec -T nix uname -m
 
 ## Copy the checkout into the container
 
-The workspace bind mount is relative to the Compose file. Stream a committed revision into a fresh directory to keep the validation independent of the host checkout and its `node_modules`. Replace `HEAD` with the revision you want to test if needed.
+The workspace bind mount is relative to the Compose file. Stream a committed revision into a fresh directory to keep the validation independent of the host checkout and its `node_modules`. Replace `HEAD` with the revision you want to test if needed. This excludes staged and unstaged changes. A local `nix build` on the working tree includes edits to tracked files.
 
 ```bash
 checkout_dir=$(docker compose -f "$compose_file" exec -T nix mktemp -d /tmp/yukino-nix.XXXXXX)
@@ -98,6 +111,15 @@ The frozen lockfile is shared with the workspace. The CLI pipeline runs type che
 ```bash
 docker compose -f "$compose_file" exec -T nix rm -rf -- "$checkout_dir"
 ```
+
+## Diagnose a build failure
+
+| Symptom                                      | Check first                                                                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A new input is missing in Docker             | Confirm the file is in the archived commit with `git ls-tree -r HEAD --name-only`.                                                    |
+| A dependency fetch reports a hash mismatch   | Identify whether the failing derivation is pnpm, the CLI dependency graph or the Go vendor tree. Refresh only the corresponding hash. |
+| The Node install check cannot load a worker  | Check the worker chunks, platform-specific optional packages and shared libraries in the output.                                      |
+| Evaluation succeeds for another architecture | Build and run on that target before claiming runtime coverage. `--no-build` only evaluates the outputs.                               |
 
 ## Refresh package hashes
 

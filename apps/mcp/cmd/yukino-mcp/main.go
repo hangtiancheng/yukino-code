@@ -35,7 +35,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := opts.loadConfig(); err != nil {
+	if err := config.LoadStartup(opts.configPath); err != nil {
 		return err
 	}
 	cfg := config.Load()
@@ -63,34 +63,25 @@ func run() error {
 }
 
 type options struct {
-	configPath     string
-	configExplicit bool
-	http           bool
-}
-
-func (opts options) loadConfig() error {
-	if err := config.LoadFile(opts.configPath); err != nil {
-		if opts.configExplicit || !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		logger.Info("configuration file not found; using defaults", "path", opts.configPath)
-	}
-	return nil
+	configPath *string
+	http       bool
 }
 
 func parseOptions(args []string) (options, error) {
 	var opts options
 	flags := flag.NewFlagSet("yukino-mcp", flag.ContinueOnError)
-	flags.StringVar(&opts.configPath, "config", config.DefaultPath, "JSON/JSONC configuration file")
+	if path, ok := os.LookupEnv("DOTENV_CONFIG_PATH"); ok {
+		opts.configPath = &path
+	}
+	flags.Func("config", "JSON or dotenv configuration `file`", func(path string) error {
+		opts.configPath = &path
+		return nil
+	})
+
 	flags.BoolVar(&opts.http, "http", false, "use HTTP transport instead of configured transport")
 	if err := flags.Parse(args); err != nil {
 		return opts, err
 	}
-	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "config" {
-			opts.configExplicit = true
-		}
-	})
 	if flags.NArg() != 0 {
 		return opts, errors.New("unexpected positional arguments")
 	}

@@ -1,84 +1,10 @@
-# Yukino
+# Yukino CLI and Node SDK
 
-Yukino is a terminal-based AI coding agent. It provides an interactive UI (terminal user interface) for conversing with large language models, executing code, manipulating files, and orchestrating multi-agent workflows, all from the command line.
+Run a coding session from the terminal, connect an editor or browser, or build an application around the same session API. Yukino supports Anthropic Messages, OpenAI Responses and OpenAI-compatible Chat Completions.
 
 ## Overview
 
-Yukino runs as a Node.js CLI that connects to configurable LLM providers (Anthropic, OpenAI, or any OpenAI-compatible endpoint). It renders a rich terminal interface using React and Ink, giving you streaming responses, tool execution feedback, permission prompts, and slash commands in a single pane.
-
-Yukino runs in the terminal, in non-interactive print mode, in a browser over WebSocket, over stdio RPC or ACP, or as an A2A 1.0 server. ACP clients can also connect over WebSocket. The Node SDK embeds the same agent in another application. Teams run as parallel in-process teammates, and workflows coordinate agents through replayable scripts.
-
-[Installation](#installation) · [CLI options](#command-line-options) · [Configuration](#configuration) · [Tools](#built-in-tool-reference) · [Usage](#usage) · [SDK and RPC](#sdk-and-rpc-controls) · [Documentation website](https://hangtiancheng.github.io/yukino-code/#reference)
-
-## Features
-
-### Core Capabilities
-
-- Multi-provider LLM support with Anthropic (Anthropic Messages), OpenAI (OpenAI Responses), and OpenAI-compatible (OpenAI Chat Completions) protocols
-- [Yukino Desktop](../app/README.md#mini-monitor) combines an editor and terminal with an always-on-top mini monitor for agent status and queue counts
-- Interactive terminal UI with streaming text, thinking indicators, and tool execution display
-- [Built-in tools](#built-in-tool-reference) for files and patches, shells, search, web fetch, desktop actions, planning, goals, worktrees, skills, teams, MCP tools and resources, CodeMode, and scripted workflows
-- MCP (Model Context Protocol) server integration for extending the tool set with external services
-- Permission system with four modes: default, acceptEdits, plan (read-only), and bypassPermissions
-- Sandbox support through [Anthropic Sandbox Runtime](https://github.com/anthropics/sandbox-runtime) (bubblewrap on Linux, Seatbelt on macOS)
-- Human-in-the-loop approval dialogs for file writes and shell commands, driven by permission mode and allow/deny rules
-- Tool completion events stream as calls finish; conversation history and session logs retain the original call order
-- Asynchronous text reads and batched file edits with overlap validation and preserved line endings
-- Home-relative tool paths (`~` and `~/...`) resolve consistently in file tools, search, and permission checks
-- Grep loads [bundled ripgrep](https://github.com/microsoft/vscode-ripgrep) on demand. If unavailable, it tries a system `rg` on an absolute PATH outside the working directory, then the pure JavaScript `rg` from [just-bash](https://github.com/vercel-labs/just-bash) in an isolated worker. All backends receive only approved files. The JavaScript engine supports common Unicode patterns, but advanced character classes and word boundaries can differ. Invalid patterns, timeouts and cancellation stop the search. The Linux Bash sandbox still requires system ripgrep.
-- Grep and Glob bound their result bodies to 50 KiB and honor cancellation; Grep shortens long matching lines at UTF-8 boundaries and explains how to read the full text
-- Image reads detect the actual format, including files without an image extension
-- Transient provider failures use bounded, interruptible retries before visible output; incomplete responses cannot execute pending tools
-
-`EditFile` accepts `file_path` and a non-empty `edits` array. Each entry contains `old_string`, `new_string`, and optional `replace_all`. All entries match the original file, and validation completes before the file is written once. Use one call for disjoint changes in the same file:
-
-```json
-{
-  "file_path": "src/example.ts",
-  "edits": [
-    { "old_string": "const first = 1;", "new_string": "const first = 2;" },
-    { "old_string": "const second = 3;", "new_string": "const second = 4;" }
-  ]
-}
-```
-
-### Conversation and Memory
-
-- Session persistence with SQLite storage for cross-session resume and JSONL import/export
-- Session-local persistent goals with automatic continuation, explicit pause/resume, token budgets, and completion/blocker audits
-- Automatic context compaction when conversations approach the model's context window
-- Long-term memory extraction and recall across sessions (disable with `enable_memory: false` in `~/.yukino/config.yaml`)
-- [Instruction files](#live-resources-settings-and-shell-preferences) load from the user directory and from the Git root down to the working directory
-
-### Skills and Commands
-
-- Skill catalog loading from `~/.agents/skills/`, `~/.yukino/skills/`, and project `.agents/skills/`, in increasing priority
-- Hot-reload support for skills edited on disk
-- Recursive discovery of grouped skills, with cycle protection and discovery stopping at each declared skill root
-- Inline and fork execution modes for skills
-- Slash command system with built-in commands and prompt templates from `~/.yukino/prompts/` and trusted project resources
-- Skill installation from a local path or a raw SKILL.md URL
-
-Command templates support quoted positional arguments (`$1`, `$2`, ...), `$@`, defaults such as `${1:-main}`, and slices such as `${@:2:3}`. `$ARGUMENTS` and `$@` join parsed arguments with spaces, matching Pi template expansion. Substitution runs once, so placeholder text inside an argument stays literal. A template without a placeholder appends the original arguments.
-
-### Agent Orchestration
-
-- Subagent spawning with built-in agent types: `general-purpose`, `plan` (read-only architect), `explore` (read-only code explorer), and `review` (pull request review)
-- Team coordination with SQLite-backed mailboxes and leader/member communication
-- Coordinator mode for managing multi-agent workflows
-- Git worktree isolation for parallel agent tasks
-
-### Hooks
-
-- Event-driven hook engine supporting: session_start, session_end, turn_start, turn_end, pre_send, post_receive, pre_tool_use, post_tool_use, shutdown
-- Hook actions: shell commands, HTTP requests, and prompt injection (`agent` actions fail application configuration validation)
-- Conditional execution, one-shot (`once`) hooks, `reject` (blocks a tool call on pre_tool_use), `on_error` handling (ignore, fail, reject), and fire-and-forget `async` execution (`reject` and `async` are mutually exclusive)
-
-### Remote Mode
-
-- Express HTTP server with WebSocket bridge for browser-based access
-- React frontend served at a configurable address
-- Bidirectional message streaming between browser and agent
+[Install](#installation) · [First session](#first-session) · [CLI options](#command-line-options) · [Commands](#slash-commands) · [Configuration](#configuration) · [Tools](#built-in-tool-reference) · [Node SDK](#library-build) · [Documentation site](https://hangtiancheng.github.io/yukino-code/#reference)
 
 ## Installation
 
@@ -124,6 +50,15 @@ After [workspace setup](../../README.md#development), run from the monorepo root
 pnpm --filter @yukino.js/yukino dev
 ```
 
+### First session
+
+1. Run `yukino` from the project directory. Review the resources requested by that project. To skip them for this run, start with `yukino --no-project-resources`.
+2. Complete the provider form if prompted. Use `/provider` to switch providers and `/settings` to inspect the effective settings and their sources.
+3. Enter `/plan Trace how this project loads its configuration and suggest a test for a missing file`. The planning agent returns a proposal. Review it before allowing implementation.
+4. Ask for the focused test output and a summary of changed files. Use `/tree` to revisit an earlier conversation branch. Use `/rewind` for a checkpoint and review the separate option to restore tracked files.
+
+To resume, run `yukino --continue` in the same directory. For a one-off review without interactive approvals, [use print mode](#print-mode-non-interactive).
+
 ## Command-line options
 
 Use `yukino --help` for the installed binary's option list and `yukino update --help` for the updater. The [CLI parser](./src/cli.ts) defines argument validation and which modes accept each option.
@@ -165,6 +100,290 @@ In the terminal or Remote UI, type `@` for file completion. References can inclu
 
 In VS Code, Yukino can connect to the Claude Code extension's local MCP WebSocket endpoint. It uses the extension's advertised port (`CLAUDE_CODE_SSE_PORT`) or an unambiguous workspace lockfile and reads lockfiles from `$CLAUDE_CONFIG_DIR/ide` (default `~/.claude/ide`). An IDE file reference inserts the path and optional line range into the terminal input. The TUI continues to accept ordinary references without an IDE connection.
 
+## Usage
+
+| Choose                                    | When you need                                                    |
+| ----------------------------------------- | ---------------------------------------------------------------- |
+| [Terminal](#interactive-ui-mode)          | Interactive planning, edits and approvals                        |
+| [Print](#print-mode-non-interactive)      | A single prompt with text or JSONL output                        |
+| [Remote](#remote-mode-browser-and-mobile) | A browser or phone connected to the host workspace               |
+| [RPC](#stdio-rpc)                         | A long-lived child process with events and interaction responses |
+| [A2A](#a2a-mode-agent2agent-server)       | A loopback Agent2Agent server                                    |
+| [ACP](#agent-client-protocol)             | An editor using stdio or WebSocket                               |
+
+Run `yukino --help` (or `-h`) for a summary of all command-line options; type `/help` inside a session for the list of slash commands.
+
+### Interactive UI Mode
+
+```bash
+yukino
+yukino --resume              # open the session picker at startup
+yukino --resume SESSION_ID   # replace SESSION_ID with a saved ID
+yukino --continue            # latest session in this directory
+```
+
+The terminal starts with the provider recorded as `default_provider` in `~/.yukino/config.yaml` (the one last selected via `/provider` or `/login`; the first provider by default). Use `/provider` to switch providers at runtime. When no provider is configured, the login form opens automatically.
+
+Use `/login` to configure and activate a provider from the UI. Name, protocol, base URL, API key, and model are required in the form. Use ↑↓ or Tab to move between fields, ←→ to select protocol or cycle the thinking level, Enter to save, and Esc to cancel. Changing the protocol keeps the thinking level; levels the new protocol cannot support display clamped to the nearest available level.
+
+The form saves to `~/.yukino/config.yaml`, retaining existing providers and other settings. `--config` selects the file used for initial loading, reload, and preference persistence through `/settings`. `base_url` is the provider identity: saving a provider whose `base_url` already exists replaces that entry in place instead of adding another one, and names may repeat freely. Context window accepts integers from 1000 to 10000000; max output accepts integers from 1 to 1000000 and must not exceed the context window. Leave optional fields empty to use the provider defaults.
+
+### Planning and approval
+
+Use `/plan` for the current task or `/plan <task>` for a specific request. In the terminal or browser, this command and the main agent's `EnterPlanMode` tool start a read-only planning agent with a copy of the conversation. The host saves the proposal and asks for a decision. Failed or cancelled planning skips the approval dialog.
+
+- **Keep planning** or Esc dismisses the dialog without starting implementation.
+- **Request changes** sends feedback for another pass.
+- The first approval option keeps edit confirmations enabled. Review any option that skips future confirmations before selecting it.
+
+`Shift+Tab` and the browser permission badge cycle through execution modes. From plan mode they return to `default`.
+
+### Continue a saved conversation
+
+`--continue` selects the latest readable, nonempty, unarchived session in the selected project directory. `--cwd` applies to one invocation. If your shell is already in that project, `yukino --continue` is sufficient. From another directory, select the project again. Use `--resume` to choose a specific saved session.
+
+```sh
+yukino --cwd /absolute/path/to/project --continue
+```
+
+Use `yukino --continue --provider NAME` or `yukino --session SESSION_ID --model MODEL` to override the saved provider selection on startup. Without a provider, model or thinking override, Yukino restores the saved settings when the endpoint still matches.
+
+An in-memory review leaves the latest saved session unchanged. To keep a review for follow-up, run both commands from the project directory.
+
+```sh
+git diff --cached | yukino -p "Review the staged changes" --stdin --no-tools --no-project-resources
+yukino --continue --no-tools --no-project-resources
+```
+
+### Print Mode (Non-Interactive)
+
+Review piped input before sending it to your configured model. Use a tool allowlist when the task needs local files. The staged diff example below uses `--no-persist`. It cannot be resumed. For a follow-up, [save the review](#continue-a-saved-conversation).
+
+```bash
+yukino -p "explain this codebase"
+yukino -p "Find tests for the config loader" --tools ReadFile,Glob,Grep --output-format stream-json
+git diff --cached | yukino -p "Review the staged changes" --stdin --no-tools --no-project-resources --no-persist
+yukino -- "--flag-like prompt text"
+```
+
+The `-p` flag uses the session SDK and prints text or typed session events with a final `result` (`--output-format stream-json`). It supports `--session`/`--resume <id>`, `--continue`, invocation model/tool/system-prompt controls, stdin (`-p -`) and `--no-persist`. Print has no implicit permission bypass: requests needing permission, questions or plan approval fail without preauthorization. Use trusted user policy or an explicit `--permission-mode` rather than putting API keys in argv.
+
+JSONL output includes incremental `stream_text` and `thinking_text`, tool lifecycle events paired by `tool_id`, cache usage, retry/compaction events, completion events, and a final `result`. SIGINT and SIGTERM cancel owned background tasks and retain exit codes 130 and 143. Put options before `--`; tokens after it are prompt data. CLI options and help are defined with [Commander](https://github.com/tj/commander.js). Repeated scalar options use the last value; `--attachment` accumulates files. A single dash-prefixed prompt can also be supplied as the required value of `-p`.
+
+### Remote Mode (Browser and Mobile)
+
+```sh
+yukino --remote                  # 127.0.0.1:18888
+yukino --remote 9000             # custom loopback port, also accepts :9000
+yukino --remote 0                # let the OS select an available port
+```
+
+Open the entire printed invitation, including `#token=…`. The browser moves the token into session storage and removes it from the address bar. The host checks the token and browser origin. Each server restart requires a new invitation.
+
+**Keep the link private.** A connected client can read and edit workspace files independently of agent tool permissions. On a trusted LAN, replace the example IP in `yukino --remote 192.168.1.8:18888` with the computer's address. For public access, use an HTTPS proxy with WebSocket support.
+
+[Yukino Mobile](../../packages/mobile/README.md#connect-to-a-computer) connects to either host. Tap the folder to preview files, edit UTF-8 text up to 512 KiB or mention a file in chat. Reload a conflicting file or save a copy. Tap **Open app** on a compatible MCP result. Android ARM64 builds can also run the Go agent on the device.
+
+Review project trust in a separate dialog. Your choice stays out of the conversation. In the browser, choose, paste or drop images into the composer. Select a thumbnail to preview it or remove it before sending. Images upload to the Remote host when attached. Browser and mobile drafts resume pending uploads after a reconnect. If a reply is lost, resending the same upload reuses its saved file in that session. Retry a failed image or remove its thumbnail to exclude it from the message.
+
+In a supported browser, open Remote over HTTPS or on loopback and choose **Install** or **Add to Home Screen**. If Yukino Remote asks for an invitation, paste the full URL for the same origin and select **Connect**. The token stays in session storage. The app can reopen offline after the first visit, but chatting and reviewing tool requests require a live connection.
+
+The Node host serves the bundled React client over Express and streams events over WebSocket.
+
+| In the browser        | Controls                                                                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Follow a run          | Inspect streamed text, reasoning, live tool output, TODO progress and context usage. Review questions, permissions and plans as they arrive. |
+| Change direction      | Send steering input or queue a follow-up. Esc cancels a turn. Ctrl+B moves a foreground shell to the background.                             |
+| Inspect parallel work | Open the Agents panel for subagents, tasks and teammates. Completions and notifications can wake an idle server.                             |
+| Compose a request     | Use ↑ and ↓ for history, `@file` for completion, `!` or `!!` for commands, and `/review` or a forked skill for focused work.                 |
+| Manage the session    | Use `/resume`, `/rewind`, `/worktree`, `/sandbox` or `/mcp reload`. **`/quit` shuts down the server.**                                       |
+| Adjust preferences    | Switch themes or use `/login`, `/provider`, `/model` and `/thinking`.                                                                        |
+
+Remote mode also hosts [MCP Apps](https://modelcontextprotocol.io/extensions/apps/build). Tools that declare `_meta.ui.resourceUri`, including yukino-mcp's `create_app`, display their UI below the tool card in a sandboxed iframe. The host forwards the tool input and full result (including `structuredContent` and UI-only `_meta`), applies the resource's CSP domains, and synchronizes theme and content height. Apps can load their declared `ui://` view and read ordinary resources on their originating MCP server through `McpReadResource`. A model-only tool can open a view without letting the App invoke that tool. Resource reads and app-visible tool calls use Yukino's permissions and pre-tool hooks. Open links and text messages back to the agent are supported. Apps are restored after browser refresh while the remote session remains active; clearing the transcript removes them. Saved-session resume does not restore App views.
+
+### A2A Mode (Agent2Agent Server)
+
+```bash
+yukino --a2a                 # A2A server, listens on 127.0.0.1:18890
+yukino --a2a 9000            # custom loopback port (host:port also works)
+```
+
+Serves Yukino as an Agent2Agent (`@a2a-js/sdk`) agent so other agents and orchestrators can call it. The agent card is at `/.well-known/agent-card.json`; JSON-RPC is served at `POST /` and HTTP+JSON/REST under `/v1/...`. Only A2A 1.0 is supported. Send `A2A-Version: 1.0` on every protocol request. JSON-RPC uses names such as `SendMessage`, `SendStreamingMessage`, `GetTask`, and `ListTasks`. The server only binds loopback addresses.
+
+Each context maps to one Yukino session. Assistant text streams as artifact updates with one stable artifact ID per assistant turn; the final update replaces its deltas with the complete text. Completed tasks expose the full final reply in `status.message` and in the corresponding artifact. History contains complete assistant messages, rather than individual tokens. Thinking and tool events appear only in streaming status-update `metadata.yukino`, using the `yukino` discriminator (`thinking`, `tool-call`, `tool-result`).
+
+`SendMessage.configuration.historyLength`, `GetTask.historyLength`, and `ListTasks.historyLength` default to 10 recent messages. REST uses the same field on send and the `historyLength` query parameter on task queries. Set it to 0 to omit history; `status.message` and artifacts still carry the answer. Request a larger value to retrieve more history. The JSON request-body limit is 100 KiB; oversized requests return a structured HTTP 413 error.
+
+#### Yukino A2A permissions v1
+
+The agent card declares the permission handshake as an extension, including the supported decisions. The server applies its local `permission_mode` configuration and project permission rules. Client metadata cannot elevate that policy. `default` asks before edits and commands; `acceptEdits` permits edits while commands remain subject to approval; `bypassPermissions` permits operations subject to explicit rules.
+
+Tool permission requests surface as `TASK_STATE_INPUT_REQUIRED` status updates. `status.message.parts` contains data parts with `{ yukino: "permission-request", permissionId, toolCallId, toolName, reason, args, source? }`. `source`, when present, contains `agentName` and `cwd`; `reason` contains only the approval reason. Send a data part `{ yukino: "permission-response", permissionId, decision: "allow" | "deny" | "allowAlways" }` on the same task and context. `allowAlways` persists matching project rules for future calls, while explicit denials still apply. Answer one pending permission per message; when several tools await approval, the server re-emits the remaining requests after each decision.
+
+### Slash Commands
+
+Use `/help` to list commands in your active session. Trusted resources can add more commands.
+
+| Command                              | Description                                                                                                                                                                                         |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/login`                             | Configure, save, and activate an LLM provider                                                                                                                                                       |
+| `/provider`                          | Switch the active provider                                                                                                                                                                          |
+| `/model [model]`                     | Switch the model of the current provider; without an argument, open the model picker                                                                                                                |
+| `/help [command]`                    | Show available commands, or details for a single command                                                                                                                                            |
+| `/status`                            | Show current session status (mode, model, provider, tokens, tools, sandbox, memories, skills, MCP, session, directory)                                                                              |
+| `/session`                           | Confirm the session is active; use /resume to list past sessions                                                                                                                                    |
+| `/memory`                            | List stored memories                                                                                                                                                                                |
+| `/memory clear`                      | Clear all memories                                                                                                                                                                                  |
+| `/skills`                            | List available skills                                                                                                                                                                               |
+| `/reload`                            | Reload configuration preferences, hooks, prompt templates, skills, workflows, project extensions/dependencies, MCP and instruction resources; preserve the current conversation and permission mode |
+| `/settings`                          | Search and change runtime/display preferences; ←/→ or Enter changes a value, Ctrl+S toggles saving to the selected user configuration, Esc closes                                                   |
+| `/retry [status / on / off / abort]` | Query/toggle automatic retry or cancel only the current retry wait                                                                                                                                  |
+| `/skills reload`                     | Hot-reload skills from disk                                                                                                                                                                         |
+| `/skill <name> [args]`               | Run a skill by name (shorthand for `/<name> [args]`; `/skill reload` routes to `/skills reload`)                                                                                                    |
+| `/plan [task]`                       | Run the built-in read-only plan agent synchronously with the main conversation context                                                                                                              |
+| `/goal [args]`                       | Set or view a persistent goal; pause, resume, replace, complete, clear, or continue after the turn limit                                                                                            |
+| `/compact`                           | Force conversation compaction                                                                                                                                                                       |
+| `/clear`                             | Reset the session and clear the terminal                                                                                                                                                            |
+| `/resume [id]`                       | List or restore a previous session                                                                                                                                                                  |
+| `/rewind`                            | Open checkpoint rewind dialog                                                                                                                                                                       |
+| `/sandbox [mode]`                    | Configure sandbox (auto=on+auto, manual=on+manual, off)                                                                                                                                             |
+| `/ultracode <task>`                  | Ask the main agent to create and execute a multi-agent workflow for the task                                                                                                                        |
+| `/workflows`                         | Open the terminal workflow monitor; in other hosts, list workflow runs                                                                                                                              |
+| `/workflows list`                    | List workflow run IDs, names, statuses, agent counts, and task IDs                                                                                                                                  |
+| `/workflows <run_id>`                | Show a workflow run's status, result, or error                                                                                                                                                      |
+| `/workflows stop <run_id>`           | Stop a running workflow and cancel its agents                                                                                                                                                       |
+| `/workflows resume <run_id>`         | Resume a saved workflow using its script, JSON arguments, and journal                                                                                                                               |
+| `/worktree`                          | List git worktrees                                                                                                                                                                                  |
+| `/mcp`                               | Show MCP server status                                                                                                                                                                              |
+| `/mcp reload`                        | Re-read MCP config; disconnect every server and reconnect the freshly read list                                                                                                                     |
+| `/thinking [level]`                  | Without an argument, open a picker of the supported thinking levels; with one, set the level (off, minimal, low, medium, high, xhigh, max). The setting persists to `~/.yukino/config.yaml`         |
+| `/review [PR or URL]`                | Review a pull request in a foreground subagent; without arguments, list open PRs                                                                                                                    |
+| `/quit`                              | Exit the application                                                                                                                                                                                |
+
+`/ultracode` gives the main agent workflow orchestration instructions. The agent scopes the task, writes a JavaScript workflow, and invokes the `Workflow` tool. Agents run in the background with a default concurrency of 3; their final result returns through a task notification.
+
+```text
+/ultracode Review the current changes for correctness, security, and test coverage; verify the findings and summarize.
+/workflows
+/workflows list
+/workflows <run_id>
+/workflows stop <run_id>
+/workflows resume <run_id>
+```
+
+Replace `<run_id>` with the `run_id` returned by `Workflow` or listed by `/workflows list`. These commands use workflow run IDs; `TaskOutput` and `TaskStop` use the separate `task_id`. Resuming replays matching recorded outcomes without repeating effects. Started calls without a durable outcome are uncertain and block automatic retry; source changes invalidate only a verified divergent suffix. Completed replays do not create duplicate tasks, notifications or fees.
+
+In the terminal monitor, Tab/Shift+Tab switches runs, ↑/↓ selects agents, x stops the selected agent, K stops the whole workflow, r resumes a finished run, and Esc/q closes the monitor. Stopping work requires confirmation in the monitor. See [Workflows](#workflows) for script primitives, named workflows, and persistence details.
+
+### User Bash Commands
+
+Start the main terminal input with `!` or `!!` to execute Bash directly, without calling the model. `! git status` includes the command and result in the next model context; `!! pnpm test` excludes both from model context. Commands are literal shell input: `@` references, slash commands, and skills are not expanded. Plan feedback and other dialogs do not interpret these prefixes.
+
+The command runs in the current workspace with Yukino's Bash timeout and output limits. Output appears while it runs, and Ctrl+O expands the tool card. Results retain at most the last 2,000 lines / 50 KiB; larger output is saved to a file whose path appears in the result. Prompt history supports recalling commands. Both modes persist their cards for `/resume` and checkpoint rewind, while `!!` results remain excluded when rebuilding model context. Agent permission modes (including Plan) do not restrict commands explicitly entered by the user; an enabled OS sandbox still applies and fails closed if unavailable.
+
+Commands can run while the model is streaming, with at most one user command at a time. Completed results wait until the current model turn or compaction finishes before entering session history and model context, preserving tool-call/result ordering. Esc or Ctrl+C cancels the user command first without stopping the model or background agents. New idle chat turns and slash commands wait for it to finish. User commands cannot be moved to the background with Ctrl+B and never produce model-facing task notifications.
+
+### Keyboard Shortcuts
+
+| Key       | Action                                                                              |
+| --------- | ----------------------------------------------------------------------------------- |
+| Ctrl+C    | Clear input or interrupt streaming (first press), exit app (second press within 2s) |
+| Ctrl+O    | Toggle full vs. truncated tool output                                               |
+| ↓         | On the last input line, view all teammates and background subagents                 |
+| Ctrl+B    | Move running foreground Bash/PowerShell tasks to the background                     |
+| Ctrl+V    | Paste a clipboard image (Alt+V on Windows)                                          |
+| Shift+Tab | Cycle default → acceptEdits → bypassPermissions → default                           |
+
+Press ↓ on the last visual row of the input to view all teammates and background subagents, including while the foreground agent is streaming. Completion menus and prompt-history navigation take precedence. Enter opens an agent's details, Escape returns or closes the list, and the unsent draft and cursor are preserved. Teammate spawn cards scroll with the transcript like background subagent cards; current progress is available in the Agents list.
+
+Terminal and browser UI share Catppuccin Mocha (dark) and Latte (light) palettes. Named foundation colors feed shared semantic tokens for both interfaces. Mauve identifies focus and progress, blue and mauve separate user and system messages, and tool cards use blue while running, green on success, and red on failure. Stopped terminal tool cards use yellow. Tinted surfaces and readable foreground shades are derived from the same palette. Automatic terminal appearance uses the reported background and foreground first, then a light/dark report, then `COLORFGBG`, and defaults to dark. Supporting terminals notify Yukino when their appearance changes; history, live output, and dialogs update together. Explicit light or dark settings remain fixed. Messages, tool cards, Markdown, and dialogs retain generous spacing, with layouts adapting to smaller terminals and screens.
+
+The terminal uses native scrollback. Scroll with the mouse wheel or trackpad, drag to select, and use the terminal's copy/paste shortcuts. The input and footer scroll out of view while reading history; new-output following and scrollback retention depend on the terminal. Up/Down navigates completion menus, visual input rows, and prompt history. Home/End and Ctrl+A/E move within the input line; PageUp/PageDown use the terminal's bindings.
+
+Completed messages stay in scrollback when the terminal resizes; live text, tools, input, and status use the current dimensions. Markdown tables wrap cells and fall back to raw Markdown when a grid cannot fit. Ctrl+O rebuilds the transcript with expanded or collapsed details; clear, resume, and rewind also rebuild it, clearing the prior screen and scrollback.
+
+Pastes longer than 10 lines or 1,000 characters collapse to `[paste #1 +124 lines]` or `[paste #1 1234 chars]`. Clipboard images appear as `[Image #1]`. Arrow keys move across each placeholder as a unit, and Backspace/Delete remove it as a unit. Placeholders survive dialog switches; submitting restores the full text and image attachments.
+
+Pasting an image saves it as a PNG under `~/.yukino/sessions/artifacts/<session-id>/file-history/`. Its placeholder expands to a cwd-relative `@` reference on submit and loads as an inline image block. Linux requires `wl-clipboard` (Wayland) or `xclip` (X11).
+
+## Features
+
+| Task                              | Start here                                                                                                                                                               |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Investigate an unfamiliar project | [Plan a change](#first-session), search approved files and review tool calls                                                                                             |
+| Work across sessions              | [Navigate branches](#project-trust-and-session-trees), restore checkpoints or [export a session](#session-organization-and-maintenance)                                  |
+| Coordinate a longer task          | [Goals](#persistent-goals), [teams](#worker-lifecycle), [Git worktrees](#git-worktrees) and [workflows](#workflows)                                                      |
+| Customize your environment        | [Project resources](#project-resources-and-extensions), [hooks](#hooks) and [MCP servers](#mcp-commands-and-resources)                                                   |
+| Integrate another client          | [Print](#print-mode-non-interactive), [Remote](#remote-mode-browser-and-mobile), [RPC](#stdio-rpc), [ACP](#agent-client-protocol) or [A2A](#a2a-mode-agent2agent-server) |
+
+### Core Capabilities
+
+The terminal streams replies, reasoning indicators and tool results. Calls can finish out of order while the saved transcript preserves the original call order. [Yukino Desktop](../app/README.md#mini-monitor) adds a local editor, terminal and mini monitor. The [Go CLI](../../apps/yukino/README.md#differences-from-the-node-harness) shares the Remote browser and implements its own file search and image processing.
+
+- The [tool registry](#built-in-tool-reference) covers files, shells, desktop actions, web content and external MCP services. [Project trust](#project-trust-and-session-trees), permission rules and the optional [Bash sandbox](#path-and-shell-restrictions) govern different parts of execution.
+- File tools can read concurrently. Batched edits check overlapping changes and preserve line endings. File tools, search and permission checks expand `~` and `~/...` consistently.
+
+- Grep loads [bundled ripgrep](https://github.com/microsoft/vscode-ripgrep) on demand. If unavailable, it tries a system `rg` on an absolute PATH outside the working directory, then the pure JavaScript `rg` from [just-bash](https://github.com/vercel-labs/just-bash) in an isolated worker. All backends receive only approved files. The JavaScript engine supports common Unicode patterns, but advanced character classes and word boundaries can differ. Invalid patterns, timeouts and cancellation stop the search. The Linux Bash sandbox still requires system ripgrep.
+- Grep and Glob bound their result bodies to 50 KiB and honor cancellation; Grep shortens long matching lines at UTF-8 boundaries and explains how to read the full text
+- Image reads detect the actual format, including files without an image extension
+- Transient provider failures use bounded, interruptible retries before visible output; incomplete responses cannot execute pending tools
+
+`EditFile` accepts `file_path` and a non-empty `edits` array. Each entry contains `old_string`, `new_string`, and optional `replace_all`. All entries match the original file, and validation completes before the file is written once. Use one call for disjoint changes in the same file:
+
+```json
+{
+  "file_path": "src/example.ts",
+  "edits": [
+    { "old_string": "const first = 1;", "new_string": "const first = 2;" },
+    { "old_string": "const second = 3;", "new_string": "const second = 4;" }
+  ]
+}
+```
+
+### Conversation and Memory
+
+- Session persistence with SQLite storage for cross-session resume and JSONL import/export
+- Session-local persistent goals with automatic continuation, explicit pause/resume, token budgets, and completion/blocker audits
+- Automatic context compaction when conversations approach the model's context window
+- Long-term memory extraction and recall across sessions (disable with `enable_memory: false` in `~/.yukino/config.yaml`)
+- [Instruction files](#live-resources-settings-and-shell-preferences) load from the user directory and from the Git root down to the working directory
+
+### Skills and Commands
+
+- Skill catalog loading from `~/.agents/skills/`, `~/.yukino/skills/`, and project `.agents/skills/`, in increasing priority
+- Hot-reload support for skills edited on disk
+- Recursive discovery of grouped skills, with cycle protection and discovery stopping at each declared skill root
+- Inline and fork execution modes for skills
+- Slash command system with built-in commands and prompt templates from `~/.yukino/prompts/` and trusted project resources
+- Skill installation from a local path or a raw SKILL.md URL
+
+Command templates support quoted positional arguments (`$1`, `$2`, ...), `$@`, defaults such as `${1:-main}`, and slices such as `${@:2:3}`. `$ARGUMENTS` and `$@` join parsed arguments with spaces, as in `/check "two words" src` → `two words src`. Substitution runs once, so placeholder text inside an argument stays literal. A template without a placeholder appends the original arguments.
+
+### Agent Orchestration
+
+Choose the smallest unit that fits the work.
+
+| Mechanism    | Example                                                                                                                               | Where to check progress                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Subagent     | Ask `explore` to trace callers, `plan` to design a change, `review` to inspect a pull request or `general-purpose` to implement a fix | [Worker lifecycle](#worker-lifecycle)                         |
+| Team         | Give teammates independent tasks and use a shared board and mailboxes. Coordinator mode restricts the leader to orchestration.        | [Tasks and background work](#tasks-todos-and-background-work) |
+| Git worktree | Give concurrent edits separate working directories                                                                                    | `/worktree`                                                   |
+| Workflow     | Run the same review over a list of files and collect the results                                                                      | `/workflows list` and [replay rules](#workflows)              |
+| Goal         | Keep working toward a verifiable outcome across turns                                                                                 | `/goal status` and [budget rules](#persistent-goals)          |
+
+### Hooks
+
+Hooks can run shell commands, make HTTP requests or inject prompts. Review executable hooks before enabling them. Configuration rejects `agent` actions.
+
+- Session events include `session_start`, `session_end` and `shutdown`.
+- Turn and provider events include `turn_start`, `turn_end`, `pre_send` and `post_receive`.
+- Use `pre_tool_use` to check a call before execution and `post_tool_use` to act on its result. A rejecting hook must run synchronously. `async` and `reject` are mutually exclusive.
+- Use a condition to narrow the event, `once` for a single execution and `on_error` to select `ignore`, `fail` or `reject`.
+
+### Remote Mode
+
+Run `yukino --remote` to serve the browser on loopback. The agent and its credentials stay on the host. **Anyone with the invitation can access workspace files directly.** See [Remote setup](#remote-mode-browser-and-mobile) for authentication, reconnects and mobile access.
+
 ## Images and screenshots
 
 Use `@path/to/file` for an image in the workspace, paste from the clipboard, or choose a file in Remote. The host reads the file and prepares the model input. Check that your selected provider and model accept image content before sending it.
@@ -203,108 +422,13 @@ JS
 
 If neither binding loads, verify that the deployed package includes matching versions of `sharp` and `@img/sharp-wasm32`, including the latter’s `.wasm` file. Check the runtime with `node -p "process.platform + '-' + process.arch"`. On Linux, check the target's libc as well. Reinstall on the target with optional dependencies enabled. For a global npm installation, run `npm install -g --include=optional @yukino.js/yukino`. For a workspace checkout, run `pnpm install --frozen-lockfile` and rebuild the package. See the [sharp installation guide](https://sharp.pixelplumbing.com/install/) for supported binaries, cross-platform installs and source builds.
 
-## Storage
-
-Yukino stores its configuration and runtime state under `~/.yukino`. The current directory (`cwd`) determines where tools execute and which project `/resume` opens. It does not determine the storage root. Directories are created when their features are used. On POSIX, Yukino state directories use `0700` and state files use `0600`, including existing files reopened for reading or appending and temporary files used for atomic replacement. This policy covers runtime state, configuration and memory; it does not chmod working-tree source files. State writes reject symbolic links. These mode bits do not establish a Windows ACL policy.
-
-SQLite uses write-ahead logging. It manages `yukino.db-wal` and the shared-memory index `yukino.db-shm` while the database is open.
-
-```text
-~/.yukino/                                 # Per-user storage root for global configuration, reusable definitions, project/session state and diagnostics.
-├── config.yaml                            # Provider endpoints, credentials and models; default provider, permission mode, hooks, MCP and runtime settings.
-├── AGENTS.md                              # Global Markdown instructions and coding/workflow rules supplied to sessions in every project.
-├── permissions.yaml                       # User-wide Tool(pattern) permission rules and their effects, evaluated alongside project-specific rules.
-├── yukino.db                              # Transcripts, session and team state, activity, trust, remembered project approvals, workflows, credentials and the default MCP docs index.
-├── prompts/                               # Global reusable slash-command templates; nested directories provide command namespaces.
-│   └── <command>.md                       # Markdown prompt body and optional YAML metadata; its relative path determines the slash-command name.
-├── agents/                                # User-defined agent profiles that add agents or override built-in agent definitions by name.
-│   └── <agent>.md                         # YAML model/tool/permission/turn-limit settings plus Markdown task instructions and optional system-prompt override.
-├── skills/                                # Yukino-specific global skill catalog, including skills installed through InstallSkill.
-│   └── <skill>/                           # One reusable skill package, with its entrypoint and any accompanying scripts, references or assets.
-│       └── SKILL.md                       # Skill name, description and execution metadata in YAML frontmatter, followed by Markdown workflow instructions.
-├── memory/                                # User-scoped long-term memory shared across projects, including preferences and feedback about assistant behavior.
-│   ├── MEMORY.md                          # Global memory entrypoint containing concise topic links and summaries for inclusion in model context.
-│   └── <memory>.md                        # Individual user/feedback memory: YAML name, description and type, followed by detailed Markdown content.
-├── projects/                              # Project-scoped permission and memory state, isolated by canonical working-directory identity.
-│   └── <project-key>/                     # One project namespace; the key is the SHA-256 hash of its canonical absolute cwd.
-│       ├── permissions.yaml               # User-authored project Tool(pattern) rules.
-│       ├── workflows/<run-id>/            # Editable script.js snapshot.
-│       └── memory/                        # Long-term knowledge about this project, such as architecture, conventions, decisions and reference material.
-│           ├── MEMORY.md                  # Project memory entrypoint with concise links to project topics and shared global memories.
-│           └── <memory>.md                # Project/reference memory with YAML name, description and type plus detailed Markdown facts or guidance.
-├── sessions/                              # Session locks, leases and artifacts.
-│   ├── <project-key>/                     # Locks and run leases for sessions in this project.
-│   └── artifacts/                         # Session-owned supporting data, keyed by session ID independently of the executing agent's current directory.
-│       └── <session-id>/                  # File backups, clipboard images, MCP resources and tool/shell output.
-│           ├── file-history/              # File-rewind checkpoints and original file bytes, together with clipboard image attachments for this session.
-│           │   ├── <file-backup>          # Original file bytes for first-tracked baselines and per-checkpoint versions used to restore workspace files.
-│           │   └── <clipboard-image>.png  # Clipboard image bytes; prompt @ references load these PNGs as image attachments in user messages.
-│           └── tool-results/              # Full tool responses and shell capture files that remain accessible beyond shortened context/UI previews.
-│               ├── <tool-call-id>.txt     # Full text of a spilled tool result, addressed by the encoded tool-call ID and referenced from shortened results.
-│               └── shell-<random>.output  # Captured shell stdout/stderr, including complete command output beyond the in-memory preview.
-├── plans/                                 # Markdown plan documents shared through explicit per-session plan-file references.
-│   └── <slug>.md                          # One plan's Markdown content, used by plan-mode editing, user approval and subsequent plan execution.
-├── logs/                                  # Structured Pino logs.
-│   └── <session-id>.jsonl                 # Warnings and errors for one logger session.
-├── crash.log                              # Timestamped process starts/exits, terminal disconnections and crash stack traces for post-mortem diagnosis.
-├── teams/                                 # Persistent team coordination state, isolated by project and team identity.
-│   └── <project-key>/                     # Teams belonging to one canonical cwd; prevents unrelated projects from sharing rosters, tasks or mailboxes.
-│       └── <team>/                        # Directory identifying a team within this project.
-└── worktrees/                             # Git worktrees used to isolate agent changes from the original checkout.
-    └── <repository-key>/                  # Repository namespace keyed by the canonical Git repository root; shared across its subdirectories.
-        └── <slug>/                        # Named worktree location for an EnterWorktree invocation or a worktree-enabled agent.
-            └── <Git working tree>         # Checked-out source files on the worktree branch, the .git link file and copied project .agents resources.
-```
-
-Drizzle ORM defines the SQLite tables and runs synchronous queries and transactions through Node.js's built-in `node:sqlite`. Yukino reuses one connection per process and uses WAL so readers can continue while another process commits. Store initialization SQL lives alongside the table definitions in `src/storage/`. JSONL remains the session interchange format for `/export`, `/import`, and the corresponding SDK and RPC APIs.
-
-Yukino creates the unified database on first use and upgrades its schema transactionally.
-
-### Global resources
-
-`config.yaml` contains provider and application settings. `AGENTS.md` supplies global instructions. `permissions.yaml` supplies global permission rules; project rules are stored separately under `projects/`.
-
-`prompts/` contains user slash-command templates, `agents/` contains agent definitions that can override built-in definitions, and `skills/` contains skills installed by `InstallSkill`. Skill discovery also reads standard `~/.agents/skills/` and project `.agents/skills/`, in this order: global standard skills, global Yukino skills, then project standard skills. Later entries override earlier names. Project `AGENTS.md` and `.mcp.json` remain ordinary project resources.
-
-`yukino.db` records user input, canonical project directories, and resolved command names across CLI, WebSocket and print mode. It preserves separate events for identical submissions; input recall merges consecutive duplicate texts and retains the latest 10,000 events. Each input transaction updates cumulative command usage and the project registry while trimming recall to its limit. `memory/` stores user memories shared across projects, while `plans/` stores plan documents; each live session tracks its active plan path.
-
-Pino writes warnings and errors to `logs/<session-id>.jsonl`. Logger startup removes log files older than 30 days. The TUI started with `pnpm dev` also mirrors logs to stderr, and remote mode mirrors them to stdout. `crash.log` records process exits and failures.
-
-### Project namespaces and resume
-
-A project key is the lowercase hexadecimal SHA-256 of the canonical absolute `cwd`. Canonicalization resolves symlinks, so aliases of the same directory share a namespace. Distinct directories, including subdirectories and worktree directories, have distinct namespaces. Renaming or moving a project changes its key.
-
-The database stores conversation transcripts, compaction records and goal state by project. Session locks and run leases live under `sessions/<project-key>/`. `/resume` lists sessions only from the current directory's namespace. `projects/<project-key>/memory/` stores project memories, and `projects/<project-key>/permissions.yaml` defines manually configured project permission rules. Remembered approvals are stored in SQLite by canonical project key. Teams use the same directory-based project key under `teams/`.
-
-For example, starting Yukino in `/workspace/repo/app` and in `/workspace/other` produces different session lists and project memories, while both use the same input history and global prompt templates.
-
-### Session artifacts and teams
-
-`sessions/artifacts/<session-id>/` groups data owned by one session. The database stores each session’s private task list and next-ID counter, background tasks and rewind index. `file-history/` stores original file backups and clipboard images. `tool-results/` stores complete tool output and shell capture files. Session IDs are generated independently of the current directory, so artifacts keep their path when the executing agent switches directories.
-
-Sessions and branch-referenced artifacts are not deleted automatically by an inactivity deadline. Archive and clean up sessions deliberately; reads do not refresh their user activity timestamps. Logs older than 30 days are cleaned separately. Shell output falls back to an operating-system temporary file if session storage is unavailable.
-
-The database scopes rosters, shared task boards and mailboxes by team. In-process teammates use `teams/<project-key>/<team>/` as the team identity.
-
-Both task boards store `{ nextId, tasks }`. `nextId` is the positive integer allocated to the next new task; task IDs are positive decimal strings such as `"1"`. Deleting tasks preserves the counter, so later tasks do not reuse deleted IDs. TodoWrite reads and edits the complete task model, including structured `metadata`. Metadata edits merge top-level keys, with `null` deleting a key and nested values replaced as a whole; omitted fields retain their values.
-
-### Git worktrees
-
-Every Yukino-created worktree is stored at `~/.yukino/worktrees/<repository-key>/<slug>/`. The repository key uses the same SHA-256 algorithm as project keys, applied to the canonical Git repository root rather than the caller's subdirectory. Calls from different subdirectories of the same repository therefore place worktrees together. Different repositories have separate directories even when they use the same slug.
-
-For example, a worktree named `fix-login` created from `/workspace/repo/app` is placed in `~/.yukino/worktrees/<SHA-256 of /workspace/repo>/fix-login/`, with branch `worktree/fix-login/work`. Yukino returns the absolute worktree path to the caller. Git's own worktree metadata remains in the repository's Git directory; `git worktree list` shows the registered paths.
-
-Global configuration, prompts, agent definitions, and installed skills are shared directly with the worktree. Standard project `.agents` resources are copied into it; direct skill links are materialized so they keep resolving inside the worktree. No project `.yukino` settings are copied. `EnterWorktree` accepts an optional `slug` (randomly generated when omitted) and switches the agent's working directory into the worktree. `ExitWorktree` operates on that agent's active session with `{ action: "keep" | "remove", discard_changes?: boolean }` and restores the original working directory. `keep` preserves the directory and branch; `remove` deletes both, using the runtime's recorded repository, branch, Git identity and initial HEAD. Removal refuses changed files, new commits, or unverifiable state unless the user confirms discarding work and `discard_changes` is true. With no active session, exit is a no-op. Existing trees from another runtime are never adopted. Project identity for resume, memory, and permissions stays anchored to the original project; starting a separate session directly in a worktree uses that directory's own project namespace.
-
-Project `.yukino/workflows/` contains named workflow scripts. Configuration and runtime state use the global storage paths above.
-
-Session lists order by the last persisted real user input on the active tree path, excluding tool results and internal reminders. Read-only transcript loads do not refresh modification time, and resume does not renew an expiry deadline: sessions are not automatically deleted for inactivity. Branch navigation changes the active path and its ordering time without deleting the departed branch. `/rewind` file restoration is a separate confirmed action, not destructive transcript truncation. `Session.listAllSessions()` returns globally ordered sessions with their canonical `cwd` and `projectKey`, using the activity log project registry. Projects without recoverable directory metadata are discovered when their known cwd is registered; older messages without user-input provenance have no last-user-message time.
-
 ## Configuration
 
 User configuration defaults to `~/.yukino/config.yaml`. Use `--config <path>` for a different user file. Trusted projects can also contribute settings from `.yukino/config.yaml`.
 
-Both installers create the following minimal starter only when `~/.yukino/config.yaml` does not already exist; existing configuration and credentials are preserved. The starter uses `permission_mode: default`, has no providers, MCP servers or hooks, and explicitly disables automatic memory, coordinator mode and CodeMode. It does not start external MCP processes, connect to MCP endpoints or run command hooks.
+### Installer defaults
+
+Both installer scripts write this starter only if `~/.yukino/config.yaml` is missing. They preserve existing files and credentials. The starter uses `permission_mode: default`, has no providers, MCP servers or hooks, and explicitly disables automatic memory, coordinator mode and CodeMode. It does not start external MCP processes, connect to MCP endpoints or run command hooks.
 
 ```yaml
 permission_mode: default
@@ -325,7 +449,9 @@ sandbox:
 
 With no provider, the TUI opens the login form. Remote mode also supports provider setup from the browser. Configure a provider before running prompts through print, RPC, ACP or A2A. Unless overridden, Yukino selects `default_provider` and falls back to the first entry if the index is out of range. Print has no implicit permission bypass: non-interactive operations requiring approval fail without explicit preauthorization. The disabled OS sandbox is not isolation; `network_enabled: true` does not itself initiate network access.
 
-The following is an opt-in configuration reference, not the installer template. Configure a provider through `/login` or put your own API key in your private configuration. The empty `api_key` fields below are deliberately not usable credentials and must be filled privately before making authenticated requests; omit the field instead if you explicitly want the matching host environment fallback. Do not commit credentials.
+### Annotated configuration
+
+Use this example to select individual settings. The installer creates only the shorter file above. Configure a provider with `/login` or fill in the empty `api_key` privately. **Omit the field entirely** to use the matching host environment variable. An explicit empty string overrides that fallback. Keep credentials out of source control.
 
 ```yaml
 # Initial permission mode. Enum: default | acceptEdits | plan | bypassPermissions.
@@ -470,10 +596,10 @@ mcp_servers:
       API_KEY: "${YUKINO_MCP_API_KEY}"
   - name: http-code-mode
     enabled: false
-    url: "http://localhost:3300/mcp" # Exactly one of command | url per active server
+    url: "https://mcp.example.com/mcp" # Authenticated gateway. Choose command or url.
     transport: http # Streamable HTTP; default for URL servers
     exposure: code-mode # CodeMode only; also requires code_mode.mode: on or only
-    # Headers for URL servers use the same variable expansion as env.
+    # Headers use the same expansion as env. HTTP env values are available for substitution.
     headers:
       Authorization: "Bearer ${YUKINO_MCP_API_KEY}"
   - name: http-hidden
@@ -500,7 +626,9 @@ Run `yukino --yolo` to start in `bypassPermissions` for this invocation only. It
 
 Runtime preferences use `permission_mode` and `theme` in `config.yaml` and take effect on startup. The safe initial permission mode is `default`; `bypassPermissions` is an explicit user opt-in, never an implicit print/RPC default. MCP tools use server `exposure` (`direct`, `deferred`, `code-mode`, `hidden`) and ordered `tool_exposure` rules; omitted exposure is `deferred`. These exposure rules do not authorize connections or execution: keep optional servers disabled until explicitly configured and approved. Automatic TUI update checks and background task support are always enabled. Background shell tasks can be started explicitly, created on timeout, or moved from foreground with Ctrl+B when a task manager is attached.
 
-Yukino's E2E test environment settings are:
+### Environment variables
+
+These variables configure end-to-end tests.
 
 | Variable               | Values / default                                                | Purpose                                                                                               |
 | ---------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -525,9 +653,11 @@ Yukino also sets the following variables for hooks, native helpers, and test inf
 | `YUKINO_TEST_HOME`         | Test setup         | A fresh temporary home directory for each test; used by the mocked `homedir()`. |
 | `YUKINO_LIB_ENTRY`         | Library entry test | File URL of the built library imported by the child Node.js process.            |
 
-The companion [Yukino MCP server](../mcp/README.md#configuration) additionally reads `YUKINO_DOCS_DIR` (document directory, default `~/.yukino/docs`) and `YUKINO_INDEX_DB` (index database, default `~/.yukino/yukino.db`). They may be supplied through CLI environment defaults when Yukino starts that server as a child process, or through its `mcp_servers[].env`. The examples use `YUKINO_MCP_API_KEY` and the repository's `mcp.json` uses `YUKINO_MCP_AUTH_TOKEN` as credential placeholders expanded in MCP configuration; these names have no built-in CLI behavior.
+The [TypeScript and Go MCP servers](../mcp/README.md#client-environment-and-headers) support the same `config.json`, dotenv files and process variables. Pass a trusted absolute path with `--config` or `DOTENV_CONFIG_PATH`. Without either, both servers use only process variables and defaults. Both read `YUKINO_DOCS_DIR` (document directory, default `~/.yukino/docs`) and `YUKINO_INDEX_DB` (index database, default `~/.yukino/yukino.db`). They may be supplied through CLI environment defaults when Yukino starts that server as a child process, or through its `mcp_servers[].env`. The examples use `YUKINO_MCP_API_KEY` and the repository's `mcp.json` uses `YUKINO_MCP_AUTH_TOKEN` as credential placeholders expanded in MCP configuration; these names have no built-in CLI behavior.
 
 Other environment variables are read-only inputs to Yukino and belong in the host environment, outside the global `env` block. These include provider key fallbacks (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) and IDE integration (`CLAUDE_CODE_SSE_PORT`, `CLAUDE_CONFIG_DIR`, default `~/.claude`). Terminal and OS probes include `TERM`, `TERM_PROGRAM`, `TERM_PROGRAM_VERSION`, `COLORTERM`, `TMUX`, `VTE_VERSION`, `KITTY_WINDOW_ID`, `ZED_TERM`, `WT_SESSION`, `COLORFGBG`, `SHELL`, `DISPLAY`, `WAYLAND_DISPLAY`, `CI`, `SSH_CONNECTION`, `SSH_CLIENT`, and `SSH_TTY`; color and hyperlink controls such as `FORCE_COLOR`, `NO_COLOR`, and `FORCE_HYPERLINK` are also host inputs.
+
+### Path and shell restrictions
 
 Main agents, subagents, and teammates use the same path sandbox policy: read-only tools can access paths outside the working directory without path approval. Writes outside the agent's working directory, the system temp directory, or an explicitly allowed root require approval unless an explicit allow rule applies. `bypassPermissions` disables this path sandbox; switching back restores it. Explicit deny/ask rules and an agent's own plan approval lock still apply. The OS-level Bash sandbox is separate and remains controlled by the `sandbox` configuration or the TUI's `/sandbox` command. Isolated worktree agents instead receive their own worktree write root, without the parent workspace or a shared system-temp write grant; per-command output directories remain writable. Explicit OS deny-write entries still take precedence.
 
@@ -537,7 +667,7 @@ Shell rules check every executable segment separated by newlines, `;`, `&&`, `||
 
 Sandbox configuration applies to TUI, print, Remote/A2A, and in-process teammates. Enabling it fails closed when the native backend is unavailable. `bypassPermissions` does not disable it. Relative allow/deny write paths resolve against the command's execution directory; home-relative paths use the same resolver as file tools. Each command runs the official `@anthropic-ai/sandbox-runtime` in a separate helper process so concurrent worktrees and background tasks keep independent policies and cleanup. Linux requires bubblewrap, socat and ripgrep; macOS uses sandbox-exec. The policy confines Bash writes; runtime convenience write roots outside the command's grants are denied. With `network_enabled: true`, outbound traffic uses the runtime's HTTP/SOCKS proxies with destinations permitted by Yukino; native runtime restrictions still apply to raw sockets and local connections. With `network_enabled: false`, outgoing connections are denied. Runtime protections for shell configuration and Git hooks also apply; it does not wrap PowerShell or MCP executables.
 
-Provider fields:
+### Provider fields and sampling
 
 | Field                             | Required | Description                                                                                                                |
 | --------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -574,7 +704,9 @@ sampling_params_by_thinking_level:
 
 API keys are resolved in this order: explicit api_key field, then environment variables (ANTHROPIC_API_KEY for anthropic, OPENAI_API_KEY for openai and openai-compat).
 
-Hook conditions (`condition`; omitted means the hook always fires):
+### Hook conditions
+
+Omit `condition` to run a hook on every matching event.
 
 A condition is a JavaScript expression evaluated against the hook context; a truthy result fires the hook. These variables are in scope:
 
@@ -691,6 +823,8 @@ Yukino asks for project trust before starting project servers. A trusted project
 After correcting the file, use `/reload` to rediscover project resources. Changes to executable declarations require matching trust. Invalid entries drop out of the active configuration on reload. Errors in `.yukino/config.yaml` still require correction.
 
 Use `/mcp reload` to rebuild the active project's authorized resources. The SDK and RPC can connect and disconnect individual servers. The SDK also supports reloading one named server. Registrations carry host-generated source/owner/scope and are revoked on disposal; borrowed resources are not closed by another session.
+
+## Coordinating work
 
 ### Tasks, TODOs, and background work
 
@@ -846,9 +980,19 @@ File locks retain the in-house ticket-based implementation with process-liveness
 /goal clear
 ```
 
-After a normal model turn ends, an active goal starts another turn. Pending user input takes priority; Plan mode, interruption, and provider failures do not trigger automatic continuation. Pause and clear controls take effect during streaming without cancelling the current request. A user-set goal is already `active`; the model's `Goal` tool can inspect it or report `in_progress`/`complete`/`blocked` with a reason. Reporting `in_progress` keeps an active goal active and resets its blocker audit; it cannot resume a paused or stopped goal. Only the user can set, replace, pause, resume, or clear a goal. Completion requires evidence for the whole objective. The same blocker must be recorded on three consecutive goal turns, once per turn, before continuation stops. Resuming a blocked goal starts a fresh audit.
+| State or event   | What happens next                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Active goal      | A normal turn starts another turn. Pending input goes first. Plan mode, interruptions and provider failures suspend automatic continuation. |
+| Pause or clear   | The control takes effect during streaming. The current request can still finish.                                                            |
+| Repeated blocker | The same blocker on three consecutive goal turns stops continuation. Each turn counts once. Resuming starts a fresh audit.                  |
+| 150 turns        | Use `/goal continue` to reset the turn limit.                                                                                               |
+| `budget_limited` | Replace the goal with a new budget to continue. An in-flight request can exceed the limit.                                                  |
 
-The optional token budget counts input, output, cache-read, and cache-creation tokens for the main conversation's model requests during the goal run, including its final response. Delegated agents, memory selection, and compaction summaries are outside this counter. An in-flight request can exceed the budget; once reported, substantive work stops. Yukino makes at most one final model request with no tools to summarize verified progress, unfinished work, and blockers. Its tokens are included in the counter. The request is not retried or continued if it fails or hits its output limit. Pending user input, Plan mode, and interruption take priority; an undelivered summary remains pending across session resume. The goal remains `budget_limited` and requires explicit replacement with a new budget. The 150-turn limit requires `/goal continue` to reset it. Active time excludes idle, paused, and process-restart intervals.
+Only the user can set, replace, pause, resume or clear a goal. The model can inspect it and report `in_progress`, `complete` or `blocked` with a reason. Progress resets the blocker audit for an active goal. A stopped or paused goal stays inactive. Completion requires evidence for the entire objective.
+
+**The budget covers main conversation requests.** It counts input, output, cache reads and cache creation, including the final response. Delegated agents, memory selection and compaction summaries fall outside this counter. Active time excludes idle, paused and restart intervals.
+
+At the budget limit, substantive work stops. Yukino can make one final tool-free request to summarize verified progress, remaining work and blockers. A failed or truncated summary gets no retry. Pending input, plan mode or interruption can defer delivery across session resume.
 
 TUI, Remote/A2A, and print mode share this goal loop. `yukino -p "/goal <objective>"` creates a goal for that invocation's new session. Print mode control queries finish without a model call; invalid commands return a nonzero exit code, and stream JSON retains its final `result` event.
 
@@ -947,167 +1091,102 @@ A project can configure provider and model selection, thinking, turn/context/out
 
 Trusted ESM extensions are declared under `extensions` as entries with a `name`, local `.js` or `.mjs` `path`, and optional `enabled`. An enabled module exports `activate(context)` and returns a disposer function or an object with `dispose()`. The extension context exposes `registerMcpServer(config)` and `unregisterMcpServer(name)` for resources owned by that extension. Reload, revocation or disposal tears down its registrations. Files, including local imported modules, are checked against the approved resource manifest. Extensions execute in Node with host privileges.
 
-## Usage
+## Storage
 
-Run `yukino --help` (or `-h`) for a summary of all command-line options; type `/help` inside a session for the list of slash commands.
+Yukino stores its configuration and runtime state under `~/.yukino`. The current directory (`cwd`) determines where tools execute and which project `/resume` opens. It does not determine the storage root. Directories are created when their features are used. On POSIX, Yukino state directories use `0700` and state files use `0600`, including existing files reopened for reading or appending and temporary files used for atomic replacement. This policy covers runtime state, configuration and memory; it does not chmod working-tree source files. State writes reject symbolic links. These mode bits do not establish a Windows ACL policy.
 
-### Interactive UI Mode
-
-```bash
-yukino
-yukino --resume              # open the session picker at startup
-yukino --resume <session-id> # restore a specific session at startup
-```
-
-Launches the terminal interface with the provider recorded as `default_provider` in `~/.yukino/config.yaml` (the one last selected via `/provider` or `/login`; the first provider by default). Use `/provider` to switch providers at runtime. When no provider is configured, the login form opens automatically.
-
-Use `/login` to configure and activate a provider from the UI. Name, protocol, base URL, API key, and model are required in the form. Use ↑↓ or Tab to move between fields, ←→ to select protocol or cycle the thinking level, Enter to save, and Esc to cancel. Changing the protocol keeps the thinking level; levels the new protocol cannot support display clamped to the nearest available level.
-
-The form saves to `~/.yukino/config.yaml`, retaining existing providers and other settings. `--config` selects the file used for initial loading, reload, and preference persistence through `/settings`. `base_url` is the provider identity: saving a provider whose `base_url` already exists replaces that entry in place instead of adding another one, and names may repeat freely. Context window accepts integers from 1000 to 10000000; max output accepts integers from 1 to 1000000 and must not exceed the context window. Empty optional fields use the defaults above.
-
-### Print Mode (Non-Interactive)
-
-```bash
-yukino -p "explain this codebase"
-yukino -p "fix the failing test" --output-format stream-json
-yukino -- "--flag-like prompt text"
-```
-
-The `-p` flag uses the session SDK and prints text or typed session events with a final `result` (`--output-format stream-json`). It supports `--session`/`--resume <id>`, `--continue`, invocation model/tool/system-prompt controls, stdin (`-p -`) and `--no-persist`. Print has no implicit permission bypass: requests needing permission, questions or plan approval fail without preauthorization. Use trusted user policy or an explicit `--permission-mode` rather than putting API keys in argv.
-
-JSONL output includes incremental `stream_text` and `thinking_text`, tool lifecycle events paired by `tool_id`, cache usage, retry/compaction events, completion events, and a final `result`. SIGINT and SIGTERM cancel owned background tasks and retain exit codes 130 and 143. Put options before `--`; tokens after it are prompt data. CLI options and help are defined with [Commander](https://github.com/tj/commander.js). Repeated scalar options use the last value; `--attachment` accumulates files. A single dash-prefixed prompt can also be supplied as the required value of `-p`.
-
-### Remote Mode (Browser and Mobile)
-
-[Yukino Mobile](https://github.com/hangtiancheng/yukino-code/tree/main/packages/mobile) connects to either Remote server from iOS or Android. On a trusted LAN, run `yukino --remote 192.168.1.8:18888` with the computer’s own LAN address and paste the complete invitation into the app. For public access, use an HTTPS reverse proxy with WebSocket support. ARM64 Android builds can also run the Go harness locally.
-
-Tap the folder in the mobile composer to browse the workspace, preview highlighted code, edit UTF-8 text files up to 512 KiB or mention a file in chat. A changed file must be reloaded or saved under a new name. Anyone with an invitation can read and edit workspace files directly, independently of agent permissions. Keep the invitation private. Tap **Open app** on an MCP tool result to interact with its sandboxed UI.
-
-Open the complete invitation URL printed at startup, including its `#token=...` fragment. The server generates a new token per process and validates it when a WebSocket connects, along with the browser origin. The browser moves the token into session storage and removes it from the address bar. It can reconnect to the same server and restore the current transcript. Treat the invitation link as a credential. For access beyond loopback, use a trusted connection and restrict access to the server.
-
-Review project trust in a separate dialog. Your choice stays out of the conversation. In the browser, choose, paste or drop images into the composer. Select a thumbnail to preview it or remove it before sending. Images upload to the Remote host when attached. Browser and mobile drafts resume pending uploads after a reconnect. If a reply is lost, resending the same upload reuses its saved file in that session. Retry a failed image or remove its thumbnail to exclude it from the message.
-
-In a supported browser, open Remote over HTTPS or on loopback and choose **Install** or **Add to Home Screen**. If Yukino Remote asks for an invitation, paste the full URL for the same origin and select **Connect**. The token stays in session storage. The app can reopen offline after the first visit, but chatting and reviewing tool requests require a live connection.
-
-```bash
-yukino --remote                  # listens on 127.0.0.1:18888
-yukino --remote 9000             # custom loopback port (":9000" also works)
-yukino --remote 0.0.0.0:9000      # listen on all IPv4 interfaces
-yukino --remote 0                # OS-assigned ephemeral port; the actual URL is printed on startup
-```
-
-Starts an Express HTTP server and WebSocket bridge. The bundled React frontend is served at the configured address for browser-based interaction. With port 0 the OS picks a free port and the server prints the reachable address (e.g. `http://127.0.0.1:61041/#token=<invite-token>`) with the invitation fragment so you know where to connect.
-
-The browser UI mirrors the terminal UI's capabilities: streaming replies and thinking, tool cards with live output, permission and ask-user dialogs, plan approval, foreground `/review` subagents, `/resume` session picker, steering messages while a turn runs (with a follow-up queue for messages that cannot steer), prompt history (`↑`/`↓`), `@file` completion, `!`/`!!` user Bash, image attachments (paste, drop, or the attach button — stored like terminal clipboard images and expanded as `@` references), todo progress, the Agents panel (subagents, background tasks, teammates), context-window usage, and dark/light themes. Model (`/model`), provider (`/login`, `/provider`), thinking level (`/thinking`), permission mode (badge click or `Shift+Tab`), rewind (`/rewind`), sandbox (`/sandbox`), worktree (`/worktree`), MCP reload (`/mcp reload`), fork-mode skills, and `/quit` (shuts the server down) all work from the browser; `Ctrl+B` backgrounds running foreground shells and `Esc` cancels the active turn. Background tasks and teammate notifications wake an idle server the same way they do in the terminal.
-
-Remote mode also hosts [MCP Apps](https://modelcontextprotocol.io/extensions/apps/build). Tools that declare `_meta.ui.resourceUri`, including yukino-mcp's `create_app`, display their UI below the tool card in a sandboxed iframe. The host forwards the tool input and full result (including `structuredContent` and UI-only `_meta`), applies the resource's CSP domains, and synchronizes theme and content height. Apps can load their declared `ui://` view and read ordinary resources on their originating MCP server through `McpReadResource`. A model-only tool can open a view without letting the App invoke that tool. Resource reads and app-visible tool calls use Yukino's permissions and pre-tool hooks. Open links and text messages back to the agent are supported. Apps are restored after browser refresh while the remote session remains active; clearing the transcript removes them. Saved-session resume does not restore App views.
-
-### A2A Mode (Agent2Agent Server)
-
-```bash
-yukino --a2a                 # A2A server, listens on 127.0.0.1:18890
-yukino --a2a 9000            # custom loopback port (host:port also works)
-```
-
-Serves Yukino as an Agent2Agent (`@a2a-js/sdk`) agent so other agents and orchestrators can call it. The agent card is at `/.well-known/agent-card.json`; JSON-RPC is served at `POST /` and HTTP+JSON/REST under `/v1/...`. Only A2A 1.0 is supported. Send `A2A-Version: 1.0` on every protocol request. JSON-RPC uses names such as `SendMessage`, `SendStreamingMessage`, `GetTask`, and `ListTasks`. The server only binds loopback addresses.
-
-Each context maps to one Yukino session. Assistant text streams as artifact updates with one stable artifact ID per assistant turn; the final update replaces its deltas with the complete text. Completed tasks expose the full final reply in `status.message` and in the corresponding artifact. History contains complete assistant messages, rather than individual tokens. Thinking and tool events appear only in streaming status-update `metadata.yukino`, using the `yukino` discriminator (`thinking`, `tool-call`, `tool-result`).
-
-`SendMessage.configuration.historyLength`, `GetTask.historyLength`, and `ListTasks.historyLength` default to 10 recent messages. REST uses the same field on send and the `historyLength` query parameter on task queries. Set it to 0 to omit history; `status.message` and artifacts still carry the answer. Request a larger value to retrieve more history. The JSON request-body limit is 100 KiB; oversized requests return a structured HTTP 413 error.
-
-#### Yukino A2A permissions v1
-
-The agent card declares the permission handshake as an extension, including the supported decisions. The server applies its local `permission_mode` configuration and project permission rules. Client metadata cannot elevate that policy. `default` asks before edits and commands; `acceptEdits` permits edits while commands remain subject to approval; `bypassPermissions` permits operations subject to explicit rules.
-
-Tool permission requests surface as `TASK_STATE_INPUT_REQUIRED` status updates. `status.message.parts` contains data parts with `{ yukino: "permission-request", permissionId, toolCallId, toolName, reason, args, source? }`. `source`, when present, contains `agentName` and `cwd`; `reason` contains only the approval reason. Send a data part `{ yukino: "permission-response", permissionId, decision: "allow" | "deny" | "allowAlways" }` on the same task and context. `allowAlways` persists matching project rules for future calls, while explicit denials still apply. Answer one pending permission per message; when several tools await approval, the server re-emits the remaining requests after each decision.
-
-### Slash Commands
-
-Inside the UI, these commands are available:
-
-| Command                            | Description                                                                                                                                                                                         |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| /login                             | Configure, save, and activate an LLM provider                                                                                                                                                       |
-| /provider                          | Switch the active provider                                                                                                                                                                          |
-| /model [model]                     | Switch the model of the current provider; without an argument, open the model picker                                                                                                                |
-| /help [command]                    | Show available commands, or details for a single command                                                                                                                                            |
-| /status                            | Show current session status (mode, model, provider, tokens, tools, sandbox, memories, skills, MCP, session, directory)                                                                              |
-| /session                           | Confirm the session is active; use /resume to list past sessions                                                                                                                                    |
-| /memory                            | List stored memories                                                                                                                                                                                |
-| /memory clear                      | Clear all memories                                                                                                                                                                                  |
-| /skills                            | List available skills                                                                                                                                                                               |
-| /reload                            | Reload configuration preferences, hooks, prompt templates, skills, workflows, project extensions/dependencies, MCP and instruction resources; preserve the current conversation and permission mode |
-| /settings                          | Search and change runtime/display preferences; ←/→ or Enter changes a value, Ctrl+S toggles saving to the selected user configuration, Esc closes                                                   |
-| /retry [status / on / off / abort] | Query/toggle automatic retry or cancel only the current retry wait                                                                                                                                  |
-| /skills reload                     | Hot-reload skills from disk                                                                                                                                                                         |
-| /skill <name> [args]               | Run a skill by name (shorthand for `/<name> [args]`; `/skill reload` routes to `/skills reload`)                                                                                                    |
-| /plan [task]                       | Run the built-in read-only plan agent synchronously with the main conversation context                                                                                                              |
-| /goal [args]                       | Set or view a persistent goal; pause, resume, replace, complete, clear, or continue after the turn limit                                                                                            |
-| /compact                           | Force conversation compaction                                                                                                                                                                       |
-| /clear                             | Reset the session and clear the terminal                                                                                                                                                            |
-| /resume [id]                       | List or restore a previous session                                                                                                                                                                  |
-| /rewind                            | Open checkpoint rewind dialog                                                                                                                                                                       |
-| /sandbox [mode]                    | Configure sandbox (auto=on+auto, manual=on+manual, off)                                                                                                                                             |
-| `/ultracode <task>`                | Ask the main agent to create and execute a multi-agent workflow for the task                                                                                                                        |
-| `/workflows`                       | Open the terminal workflow monitor; in other hosts, list workflow runs                                                                                                                              |
-| `/workflows list`                  | List workflow run IDs, names, statuses, agent counts, and task IDs                                                                                                                                  |
-| `/workflows <run_id>`              | Show a workflow run's status, result, or error                                                                                                                                                      |
-| `/workflows stop <run_id>`         | Stop a running workflow and cancel its agents                                                                                                                                                       |
-| `/workflows resume <run_id>`       | Resume a saved workflow using its script, JSON arguments, and journal                                                                                                                               |
-| /worktree                          | List git worktrees                                                                                                                                                                                  |
-| /mcp                               | Show MCP server status                                                                                                                                                                              |
-| /mcp reload                        | Re-read MCP config; disconnect every server and reconnect the freshly read list                                                                                                                     |
-| /thinking [level]                  | Without an argument, open a picker of the supported thinking levels; with one, set the level (off, minimal, low, medium, high, xhigh, max). The setting persists to `~/.yukino/config.yaml`         |
-| /review [PR or URL]                | Review a pull request in a foreground subagent; without arguments, list open PRs                                                                                                                    |
-| /quit                              | Exit the application                                                                                                                                                                                |
-
-`/ultracode` gives the main agent workflow orchestration instructions. The agent scopes the task, writes a JavaScript workflow, and invokes the `Workflow` tool. Agents run in the background with a default concurrency of 3; their final result returns through a task notification.
+SQLite uses write-ahead logging. It manages `yukino.db-wal` and the shared-memory index `yukino.db-shm` while the database is open.
 
 ```text
-/ultracode Review the current changes for correctness, security, and test coverage; verify the findings and summarize.
-/workflows
-/workflows list
-/workflows <run_id>
-/workflows stop <run_id>
-/workflows resume <run_id>
+~/.yukino/                                 # Per-user storage root for global configuration, reusable definitions, project/session state and diagnostics.
+├── config.yaml                            # Provider endpoints, credentials and models; default provider, permission mode, hooks, MCP and runtime settings.
+├── AGENTS.md                              # Global Markdown instructions and coding/workflow rules supplied to sessions in every project.
+├── permissions.yaml                       # User-wide Tool(pattern) permission rules and their effects, evaluated alongside project-specific rules.
+├── yukino.db                              # Transcripts, session and team state, activity, trust, remembered project approvals, workflows, credentials and the default MCP docs index.
+├── prompts/                               # Global reusable slash-command templates; nested directories provide command namespaces.
+│   └── <command>.md                       # Markdown prompt body and optional YAML metadata; its relative path determines the slash-command name.
+├── agents/                                # User-defined agent profiles that add agents or override built-in agent definitions by name.
+│   └── <agent>.md                         # YAML model/tool/permission/turn-limit settings plus Markdown task instructions and optional system-prompt override.
+├── skills/                                # Yukino-specific global skill catalog, including skills installed through InstallSkill.
+│   └── <skill>/                           # One reusable skill package, with its entrypoint and any accompanying scripts, references or assets.
+│       └── SKILL.md                       # Skill name, description and execution metadata in YAML frontmatter, followed by Markdown workflow instructions.
+├── memory/                                # User-scoped long-term memory shared across projects, including preferences and feedback about assistant behavior.
+│   ├── MEMORY.md                          # Global memory entrypoint containing concise topic links and summaries for inclusion in model context.
+│   └── <memory>.md                        # Individual user/feedback memory: YAML name, description and type, followed by detailed Markdown content.
+├── projects/                              # Project-scoped permission and memory state, isolated by canonical working-directory identity.
+│   └── <project-key>/                     # One project namespace; the key is the SHA-256 hash of its canonical absolute cwd.
+│       ├── permissions.yaml               # User-authored project Tool(pattern) rules.
+│       ├── workflows/<run-id>/            # Editable script.js snapshot.
+│       └── memory/                        # Long-term knowledge about this project, such as architecture, conventions, decisions and reference material.
+│           ├── MEMORY.md                  # Project memory entrypoint with concise links to project topics and shared global memories.
+│           └── <memory>.md                # Project/reference memory with YAML name, description and type plus detailed Markdown facts or guidance.
+├── sessions/                              # Session locks, leases and artifacts.
+│   ├── <project-key>/                     # Locks and run leases for sessions in this project.
+│   └── artifacts/                         # Session-owned supporting data, keyed by session ID independently of the executing agent's current directory.
+│       └── <session-id>/                  # File backups, clipboard images, MCP resources and tool/shell output.
+│           ├── file-history/              # File-rewind checkpoints and original file bytes, together with clipboard image attachments for this session.
+│           │   ├── <file-backup>          # Original file bytes for first-tracked baselines and per-checkpoint versions used to restore workspace files.
+│           │   └── <clipboard-image>.png  # Clipboard image bytes; prompt @ references load these PNGs as image attachments in user messages.
+│           └── tool-results/              # Full tool responses and shell capture files that remain accessible beyond shortened context/UI previews.
+│               ├── <tool-call-id>.txt     # Full text of a spilled tool result, addressed by the encoded tool-call ID and referenced from shortened results.
+│               └── shell-<random>.output  # Captured shell stdout/stderr, including complete command output beyond the in-memory preview.
+├── plans/                                 # Markdown plan documents shared through explicit per-session plan-file references.
+│   └── <slug>.md                          # One plan's Markdown content, used by plan-mode editing, user approval and subsequent plan execution.
+├── logs/                                  # Structured Pino logs.
+│   └── <session-id>.jsonl                 # Warnings and errors for one logger session.
+├── crash.log                              # Timestamped process starts/exits, terminal disconnections and crash stack traces for post-mortem diagnosis.
+├── teams/                                 # Persistent team coordination state, isolated by project and team identity.
+│   └── <project-key>/                     # Teams belonging to one canonical cwd; prevents unrelated projects from sharing rosters, tasks or mailboxes.
+│       └── <team>/                        # Directory identifying a team within this project.
+└── worktrees/                             # Git worktrees used to isolate agent changes from the original checkout.
+    └── <repository-key>/                  # Repository namespace keyed by the canonical Git repository root; shared across its subdirectories.
+        └── <slug>/                        # Named worktree location for an EnterWorktree invocation or a worktree-enabled agent.
+            └── <Git working tree>         # Checked-out source files on the worktree branch, the .git link file and copied project .agents resources.
 ```
 
-Replace `<run_id>` with the `run_id` returned by `Workflow` or listed by `/workflows list`. These commands use workflow run IDs; `TaskOutput` and `TaskStop` use the separate `task_id`. Resuming replays matching recorded outcomes without repeating effects. Started calls without a durable outcome are uncertain and block automatic retry; source changes invalidate only a verified divergent suffix. Completed replays do not create duplicate tasks, notifications or fees.
+Drizzle ORM defines the SQLite tables and runs synchronous queries and transactions through Node.js's built-in `node:sqlite`. Yukino reuses one connection per process and uses WAL so readers can continue while another process commits. Store initialization SQL lives alongside the table definitions in `src/storage/`. JSONL remains the session interchange format for `/export`, `/import`, and the corresponding SDK and RPC APIs.
 
-In the terminal monitor, Tab/Shift+Tab switches runs, ↑/↓ selects agents, x stops the selected agent, K stops the whole workflow, r resumes a finished run, and Esc/q closes the monitor. Stopping work requires confirmation in the monitor. See [Workflows](#workflows) for script primitives, named workflows, and persistence details.
+Yukino creates the unified database on first use and upgrades its schema transactionally.
 
-### User Bash Commands
+### Global resources
 
-Start the main terminal input with `!` or `!!` to execute Bash directly, without calling the model. `! git status` includes the command and result in the next model context; `!! pnpm test` excludes both from model context. Commands are literal shell input: `@` references, slash commands, and skills are not expanded. Plan feedback and other dialogs do not interpret these prefixes.
+`config.yaml` contains provider and application settings. `AGENTS.md` supplies global instructions. `permissions.yaml` supplies global permission rules; project rules are stored separately under `projects/`.
 
-The command runs in the current workspace with Yukino's Bash timeout and output limits. Output appears while it runs, and Ctrl+O expands the tool card. Results retain at most the last 2,000 lines / 50 KiB; larger output is saved to a file whose path appears in the result. Prompt history supports recalling commands. Both modes persist their cards for `/resume` and checkpoint rewind, while `!!` results remain excluded when rebuilding model context. Agent permission modes (including Plan) do not restrict commands explicitly entered by the user; an enabled OS sandbox still applies and fails closed if unavailable.
+`prompts/` contains user slash-command templates, `agents/` contains agent definitions that can override built-in definitions, and `skills/` contains skills installed by `InstallSkill`. Skill discovery also reads standard `~/.agents/skills/` and project `.agents/skills/`, in this order: global standard skills, global Yukino skills, then project standard skills. Later entries override earlier names. Project `AGENTS.md` and `.mcp.json` remain ordinary project resources.
 
-Commands can run while the model is streaming, with at most one user command at a time. Completed results wait until the current model turn or compaction finishes before entering session history and model context, preserving tool-call/result ordering. Esc or Ctrl+C cancels the user command first without stopping the model or background agents. New idle chat turns and slash commands wait for it to finish. User commands cannot be moved to the background with Ctrl+B and never produce model-facing task notifications.
+`yukino.db` records user input, canonical project directories, and resolved command names across CLI, WebSocket and print mode. It preserves separate events for identical submissions; input recall merges consecutive duplicate texts and retains the latest 10,000 events. Each input transaction updates cumulative command usage and the project registry while trimming recall to its limit. `memory/` stores user memories shared across projects, while `plans/` stores plan documents; each live session tracks its active plan path.
 
-### Keyboard Shortcuts
+Pino writes warnings and errors to `logs/<session-id>.jsonl`. Logger startup removes log files older than 30 days. The TUI started with `pnpm dev` also mirrors logs to stderr, and remote mode mirrors them to stdout. `crash.log` records process exits and failures.
 
-| Key       | Action                                                                              |
-| --------- | ----------------------------------------------------------------------------------- |
-| Ctrl+C    | Clear input or interrupt streaming (first press), exit app (second press within 2s) |
-| Ctrl+O    | Toggle full vs. truncated tool output                                               |
-| ↓         | On the last input line, view all teammates and background subagents                 |
-| Ctrl+B    | Move running foreground Bash/PowerShell tasks to the background                     |
-| Ctrl+V    | Paste a clipboard image (Alt+V on Windows)                                          |
-| Shift+Tab | Cycle default → acceptEdits → bypassPermissions → default                           |
+### Project namespaces and resume
 
-Run `/plan` to plan the current task, or `/plan <task>` to specify a planning request. In interactive terminal and browser sessions, both `/plan` and the main agent's `EnterPlanMode` tool run the built-in read-only `plan` agent synchronously in the foreground with a fork of the main conversation. The host saves the returned plan and presents it for user approval before implementation. Failed or cancelled planning does not open approval. `Shift+Tab` and the browser's permission-mode badge only cycle the three execution permission modes; from plan mode, they return to `default`.
+A project key is the lowercase hexadecimal SHA-256 of the canonical absolute `cwd`. Canonicalization resolves symlinks, so aliases of the same directory share a namespace. Distinct directories, including subdirectories and worktree directories, have distinct namespaces. Renaming or moving a project changes its key.
 
-Press ↓ on the last visual row of the input to view all teammates and background subagents, including while the foreground agent is streaming. Completion menus and prompt-history navigation take precedence. Enter opens an agent's details, Escape returns or closes the list, and the unsent draft and cursor are preserved. Teammate spawn cards scroll with the transcript like background subagent cards; current progress is available in the Agents list.
+The database stores conversation transcripts, compaction records and goal state by project. Session locks and run leases live under `sessions/<project-key>/`. `/resume` lists sessions only from the current directory's namespace. `projects/<project-key>/memory/` stores project memories, and `projects/<project-key>/permissions.yaml` defines manually configured project permission rules. Remembered approvals are stored in SQLite by canonical project key. Teams use the same directory-based project key under `teams/`.
 
-Terminal and browser UI share Catppuccin Mocha (dark) and Latte (light) palettes. Named foundation colors feed shared semantic tokens for both interfaces. Mauve identifies focus and progress, blue and mauve separate user and system messages, and tool cards use blue while running, green on success, and red on failure. Stopped terminal tool cards use yellow. Tinted surfaces and readable foreground shades are derived from the same palette. Automatic terminal appearance uses the reported background and foreground first, then a light/dark report, then `COLORFGBG`, and defaults to dark. Supporting terminals notify Yukino when their appearance changes; history, live output, and dialogs update together. Explicit light or dark settings remain fixed. Messages, tool cards, Markdown, and dialogs retain generous spacing, with layouts adapting to smaller terminals and screens.
+For example, starting Yukino in `/workspace/repo/app` and in `/workspace/other` produces different session lists and project memories, while both use the same input history and global prompt templates.
 
-The terminal uses native scrollback. Scroll with the mouse wheel or trackpad, drag to select, and use the terminal's copy/paste shortcuts. The input and footer scroll out of view while reading history; new-output following and scrollback retention depend on the terminal. Up/Down navigates completion menus, visual input rows, and prompt history. Home/End and Ctrl+A/E move within the input line; PageUp/PageDown use the terminal's bindings.
+### Session artifacts and teams
 
-Completed messages stay in scrollback when the terminal resizes; live text, tools, input, and status use the current dimensions. Markdown tables wrap cells and fall back to raw Markdown when a grid cannot fit. Ctrl+O rebuilds the transcript with expanded or collapsed details; clear, resume, and rewind also rebuild it, clearing the prior screen and scrollback.
+`sessions/artifacts/<session-id>/` groups data owned by one session. The database stores each session’s private task list and next-ID counter, background tasks and rewind index. `file-history/` stores original file backups and clipboard images. `tool-results/` stores complete tool output and shell capture files. Session IDs are generated independently of the current directory, so artifacts keep their path when the executing agent switches directories.
 
-Pastes longer than 10 lines or 1,000 characters collapse to `[paste #1 +124 lines]` or `[paste #1 1234 chars]`. Clipboard images appear as `[Image #1]`. Arrow keys move across each placeholder as a unit, and Backspace/Delete remove it as a unit. Placeholders survive dialog switches; submitting restores the full text and image attachments.
+Sessions and branch-referenced artifacts are not deleted automatically by an inactivity deadline. Archive and clean up sessions deliberately; reads do not refresh their user activity timestamps. Logs older than 30 days are cleaned separately. Shell output falls back to an operating-system temporary file if session storage is unavailable.
 
-Pasting an image saves it as a PNG under `~/.yukino/sessions/artifacts/<session-id>/file-history/`. Its placeholder expands to a cwd-relative `@` reference on submit and loads as an inline image block. Linux requires `wl-clipboard` (Wayland) or `xclip` (X11).
+The database scopes rosters, shared task boards and mailboxes by team. In-process teammates use `teams/<project-key>/<team>/` as the team identity.
+
+Both task boards store `{ nextId, tasks }`. `nextId` is the positive integer allocated to the next new task; task IDs are positive decimal strings such as `"1"`. Deleting tasks preserves the counter, so later tasks do not reuse deleted IDs. TodoWrite reads and edits the complete task model, including structured `metadata`. Metadata edits merge top-level keys, with `null` deleting a key and nested values replaced as a whole; omitted fields retain their values.
+
+### Git worktrees
+
+Every Yukino-created worktree is stored at `~/.yukino/worktrees/<repository-key>/<slug>/`. The repository key uses the same SHA-256 algorithm as project keys, applied to the canonical Git repository root rather than the caller's subdirectory. Calls from different subdirectories of the same repository therefore place worktrees together. Different repositories have separate directories even when they use the same slug.
+
+For example, a worktree named `fix-login` created from `/workspace/repo/app` is placed in `~/.yukino/worktrees/<SHA-256 of /workspace/repo>/fix-login/`, with branch `worktree/fix-login/work`. Yukino returns the absolute worktree path to the caller. Git's own worktree metadata remains in the repository's Git directory; `git worktree list` shows the registered paths.
+
+Global configuration, prompts, agent definitions, and installed skills are shared directly with the worktree. Standard project `.agents` resources are copied into it; direct skill links are materialized so they keep resolving inside the worktree. No project `.yukino` settings are copied. `EnterWorktree` accepts an optional `slug` (randomly generated when omitted) and switches the agent's working directory into the worktree. `ExitWorktree` operates on that agent's active session with `{ action: "keep" | "remove", discard_changes?: boolean }` and restores the original working directory. `keep` preserves the directory and branch; `remove` deletes both, using the runtime's recorded repository, branch, Git identity and initial HEAD. Removal refuses changed files, new commits, or unverifiable state unless the user confirms discarding work and `discard_changes` is true. With no active session, exit is a no-op. Existing trees from another runtime are never adopted. Project identity for resume, memory, and permissions stays anchored to the original project; starting a separate session directly in a worktree uses that directory's own project namespace.
+
+Project `.yukino/workflows/` contains named workflow scripts. Configuration and runtime state use the global storage paths above.
+
+Session lists order by the last persisted real user input on the active tree path, excluding tool results and internal reminders. Read-only transcript loads do not refresh modification time, and resume does not renew an expiry deadline: sessions are not automatically deleted for inactivity. Branch navigation changes the active path and its ordering time without deleting the departed branch. `/rewind` file restoration is a separate confirmed action, not destructive transcript truncation. `Session.listAllSessions()` returns globally ordered sessions with their canonical `cwd` and `projectKey`, using the activity log project registry. Projects without recoverable directory metadata are discovered when their known cwd is registered; older messages without user-input provenance have no last-user-message time.
 
 ## Project trust and session trees
 
@@ -1169,7 +1248,13 @@ Configure `cache.mode` as `off`, `short` or `long`. Enabling caching requires `c
 
 `yukino --rpc` is the local bidirectional JSONL interface. Stdout contains protocol messages only; logs/errors use stderr. It shares the session SDK, permissions, tree, queues and MCP/VM services. Frames, pending requests, output backlog and queue growth are bounded.
 
-```json
+1. Start reading stdout immediately. Answer any `project_trust` interaction before waiting for the `initialized` event.
+2. Wait for `initialized` before sending the requests below. An early `get_state` can return `initialized: false` while session creation is still in progress.
+3. Send one request per line. Give each a distinct `commandId` and match responses by ID. Replies may arrive out of order with session events between them.
+4. Keep stdin open until the required responses and run events arrive. Closing the pipe stops owned work, including initialization.
+
+```jsonl
+{"version":1,"type":"request","commandId":"list","command":"get_commands"}
 {"version":1,"type":"request","commandId":"hello","command":"prompt","args":{"text":"Explain this project"}}
 {"version":1,"type":"request","commandId":"state","command":"get_state","args":{}}
 ```
@@ -1178,7 +1263,18 @@ A prompt acknowledgement is not its completed run. Observe typed session events 
 
 ## Library Build
 
-Besides the `yukino` CLI, the package ships a library entry for embedding Yukino in another host process. To run this example, set `OPENAI_API_KEY` in the host environment and replace `your-model-id` with an available model.
+Install `@yukino.js/yukino` as a dependency of the host application. Use the `/sdk` entry for a managed session, `/rpc` for protocol definitions, and the package root for provider schemas and lower-level tools.
+
+To verify the session lifecycle without credentials or network requests to a model, run the [mock client example](./examples/sdk.ts) from a checkout.
+
+```sh
+pnpm --filter @yukino.js/yukino build
+node packages/yukino/examples/sdk.ts
+```
+
+### Stream a model response
+
+Set `OPENAI_API_KEY` in the host environment and replace `your-model-id` with an available model. This example persists the conversation, limits model tools to file inspection and denies requests for additional approval.
 
 ```ts
 import { ProviderConfigSchema } from "@yukino.js/yukino";
@@ -1195,6 +1291,7 @@ const { session, sessionManager } = await createAgentSession({
   cwd: process.cwd(),
   provider,
   persist: true,
+  tools: ["ReadFile", "Glob", "Grep"],
   onPermissionRequest: async () => "deny",
 });
 const unsubscribe = session.subscribe((event) => {
@@ -1212,6 +1309,8 @@ try {
 
 `provider` is an explicit `ProviderConfig` with protocol, endpoint and model. A custom `LLMClient` can replace it; [The SDK example](./examples/sdk.ts) demonstrates an offline mock through the published package entry. `persist: false` keeps conversation records in memory and cleans owned temporary artifacts. Importing the SDK neither requires a TTY nor installs process exit/crash handlers; it is a Node API, not a browser bundle.
 
+### Queues and session lifetime
+
 `steer()` accepts the same `string | PromptInput` as `followUp()`, including image-only input (`text: ""` plus `attachments`). RPC `prompt`, `steer` and `follow_up` accept `attachments` content blocks as well. Receipts, queue inspection, cancellation and persisted messages retain attachments. Steering delivers after the current tool batch and before the next model call. In the TUI, paste an image or enter an `@image` reference while a run is active; queued-message recall returns its original reference to the editor.
 
 `AgentSession` is a stable facade: `subscribe()` returns an unsubscribe function, and `newSession()`, `resume()`, `fork()`, `clone()` and `import()` publish `session_changed` without discarding subscriptions. `steer()` and `followUp()` return receipts with a completion promise; queue delivery supports `all` and `one-at-a-time`. Use `waitForIdle()` rather than treating one text delta or `turn_complete` as completion. Background tasks report their own states. `abort()` has explicit foreground/background/queue/all scopes; clearing queued input is separate. `dispose()` is idempotent and waits for owned work, but does not destroy injected clients, registries or unrelated borrowed MCP resources.
@@ -1219,6 +1318,8 @@ try {
 The session API also provides tree navigation and labels, metadata/naming, compaction, model/thinking controls, user Bash, Workflow/CodeMode state, and MCP lifecycle/resources/exposure. Missing permission, question, plan or project-trust callbacks never grant implicit permission. Model changes do not update global defaults; unknown model metadata does not inherit the previous model's prices or cache capability.
 
 The telemetry APIs `parseExporterTypes` and `createTelemetryRuntime` are also available from the root entry. Creating a telemetry runtime loads the optional provider dependencies on demand and rejects if they are unavailable. `initializeTelemetry` manages the shared runtime and falls back to a no-op runtime when initialization fails.
+
+### Package entry points and workers
 
 The [package manifest](./package.json) defines the public imports. The [build configuration](./tsup.config.ts) produces these entry points and the chunks they depend on.
 
@@ -1231,7 +1332,7 @@ The [package manifest](./package.json) defines the public imports. The [build co
 
 The package root also exports chat display helpers. Use `displayMessage(text)` for a transcript or branch preview, `withoutInternalBlocks(text)` for streaming text, and `hasMessageText(text)` to check a draft for visible characters. Keep the original message in session history and model input.
 
-The library entries include TypeScript declarations. Both `dist/` and `dist/lib/` contain `image-worker.js`, `code-mode-worker.js` and `sandbox-worker.js`. Keep the complete output tree when packaging Yukino.
+The library entries include TypeScript declarations. Both `dist/` and `dist/lib/` contain `image-worker.js`, `grep-worker.js`, `bash-worker.js`, `code-mode-worker.js` and `sandbox-worker.js`. Keep the complete output tree when packaging Yukino.
 
 Image jobs run through a serial queue. The 120-second deadline starts when a job begins and covers worker startup and every encoding attempt. Each sharp operation receives the remaining time rounded up to whole seconds. The caller receives a timeout at the deadline, even if native cleanup is still running. One worker can finish cleanup alongside the next job. Pass an `AbortSignal` to `processImage(request, signal)` or `processScreenshot(bytes, options, signal)` to cancel queued or active work. The worker receives a copy of the input, so the caller retains its buffer.
 
@@ -1265,7 +1366,7 @@ Use `get_commands` to discover the installed RPC commands, and `interaction_resp
 
 `tests/helpers/virtual-terminal.ts` connects real Ink input/output streams to `@xterm/headless`. The Unicode 11 addon matches VS Code's default terminal width policy. Output bytes go directly to the emulator, and write callbacks complete after parsing; await `waitUntilRenderFlush()` for Ink renders or the fixture's `flush()` for direct writes before inspecting the buffer.
 
-Run `pnpm exec vitest run tests/ui-cursor.test.ts tests/ui-terminal-resize.test.ts tests/terminal-output.test.ts tests/ui-rendering.test.ts` to check terminal cells, CJK and emoji widths, combining characters, cursor placement, ANSI colors, fragmented UTF-8 output, native scrollback anchors, resize redraws, and table layouts. The Apple Terminal resize fixture preserves rows below the caret when shrinking height, matching its behavior rather than xterm's deletion of those rows. These tests exercise the primary screen without mouse capture. The emulator does not validate font rendering, pixel appearance, native selection, or OS clipboard behavior; those still need testing in the target terminal. Unicode width policies, especially for complex emoji sequences, can differ between terminals.
+Run `pnpm --filter @yukino.js/yukino exec vitest run tests/ui-cursor.test.ts tests/ui-terminal-resize.test.ts tests/terminal-output.test.ts tests/ui-rendering.test.ts` to check terminal cells, CJK and emoji widths, combining characters, cursor placement, ANSI colors, fragmented UTF-8 output, native scrollback anchors, resize redraws, and table layouts. The Apple Terminal resize fixture preserves rows below the caret when shrinking height, matching its behavior rather than xterm's deletion of those rows. These tests exercise the primary screen without mouse capture. The emulator does not validate font rendering, pixel appearance, native selection, or OS clipboard behavior; those still need testing in the target terminal. Unicode width policies, especially for complex emoji sequences, can differ between terminals.
 
 Runtime text measurement stays on `string-width`, which already uses `get-east-asian-width` and handles ANSI stripping and grapheme clusters. The xterm packages are development dependencies.
 
@@ -1273,11 +1374,17 @@ Runtime text measurement stays on `string-width`, which already uses `get-east-a
 
 `/reload` updates Yukino's existing resources in place. It disposes old project extensions and MCP ownership, checks changed executable resources for project trust, reloads local extension dependencies, rebuilds resource commands, and reports MCP connection errors. Session history, model selection, permission mode and queues remain attached to the current runtime; background work must finish first. If project initialization fails, project commands, skills and hooks are removed and safe user resources remain available. Custom keybindings, resource packages and fullscreen mode are separate capabilities.
 
+### Session preferences
+
 `/settings` shows effective values and their default/user/project/override source. Changes apply immediately to the session. Ctrl+S enables saving subsequent preference changes to the user configuration selected by `--config` (otherwise `~/.yukino/config.yaml`); provider credentials and unrelated YAML keys are preserved. Model/thinking choices use the existing session state. A project value can still take precedence in a new session; the active session keeps its explicit overrides. Showing thinking controls rendering without deleting model history. Tool presentation and inline declaration budgets change model visibility; allowlists, exclusions, MCP exposure, permissions and hooks continue to apply. Control tools that cannot execute inside CodeMode remain directly callable in `only` mode. Explicit user shell commands and host resource controls remain usable.
+
+### Discovery and instruction order
 
 Skills are discovered in user directories and `.agents/skills` from the nearest Git root down to the launch directory. Local names override ancestors; a nested repository or worktree `.git` file stops traversal. Without a repository, only the launch directory is scanned. Direct skill directory links (including pnpm-installed skills) are resolved and fingerprinted at their targets within the repository. Broken links, links outside the repository, and links nested inside a skill tree are skipped. Linked target trees follow Git: tracked directories are scanned fully and untracked directories only one level deep. `.agents` trees are always scanned, even when Git ignores them. Ancestor skills are included in project trust fingerprints; changed project skill bodies become available after an approved `/reload`. Skill installation keeps this trust policy. This does not add `disable-model-invocation`.
 
 Instructions use the first readable file in each directory, in this order: `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`. An empty override also suppresses that directory's other candidates. User instructions load first, followed by Git-root-to-current-directory instructions; a child override does not erase ancestor instructions. Directory-level `SYSTEM.md` overrides are not implemented.
+
+### Shell selection and fallback
 
 The Node Bash tool and `!`/`!!` try Bash, then system `sh`, then [just-bash](https://github.com/vercel-labs/just-bash) when neither interpreter can start. Discovery uses absolute PATH entries. Use POSIX syntax under `sh`. Once an interpreter starts, the harness returns its result without replaying the command, even on exit 126 or 127. An explicit `shellPath` or the OS sandbox keeps execution on the configured native path. Command hooks still use system shells.
 
@@ -1285,6 +1392,19 @@ The JavaScript fallback announces itself in the output. It supports built-in com
 
 `shellPath` and `shellCommandPrefix` apply to the built-in Bash tool and `!`/`!!` in TUI, SDK, RPC and remote mode. A shell path is passed as one executable argument, including inside native sandboxes; on Windows use a Bash-compatible executable such as Git Bash, rather than PowerShell. The prefix and requested command form one shell process, so exported variables/functions are shared, the complete command participates in model/SDK permission checks and hooks, and cancellation terminates initialization too. PowerShell and custom shell tools retain their own configuration.
 
+### Changing preferences from a host
+
 The SDK exposes `getSettings()`, `setSettings(patch, {persist})`, `reloadResources()`, `getAvailableModels()`, `cycleModel(direction)`, `cycleThinkingLevel(direction)`, `setAutoCompaction(enabled)`, `setAutoRetry(enabled)` and `abortRetry()`. `configPath` selects a file for initial loading, reload and preference persistence. Available models are configured provider/model entries, with credentials omitted; this does not fetch a remote catalog. Retry cancellation returns whether a wait was pending and preserves queued inputs. Resource/settings mutations require an idle foreground session; automatic retry/compaction toggles and retry cancellation can operate during a run. Existing queue mode controls share these settings.
 
 RPC equivalents are `get_settings`, `set_settings {values, persist?}`, `reload`, `get_available_models`, `cycle_model {direction?:1|-1}`, `cycle_thinking {direction?:1|-1}`, `set_auto_compaction {enabled}`, `set_auto_retry {enabled}` and `abort_retry`. In remote chat, `/settings` prints safe effective preferences and `/settings <JSON patch>` applies a session override; `/reload` and `/retry` use the same runtime services.
+
+## Troubleshooting
+
+| Symptom                                    | What to check                                                                                                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| An automated run needs a login or approval | Configure the provider interactively first. Check `--config`, the selected provider and its credentials. Review the requested tool and policy before retrying.     |
+| A project command is missing               | Check the launch directory, trust decision and `--no-project-resources`. Review changed files before `/reload`.                                                    |
+| An MCP tool is missing                     | Inspect `/mcp`, server startup logs, name collisions and exposure settings. After fixing configuration, use `/mcp reload`.                                         |
+| The phone cannot connect                   | Loopback on the phone points to the phone. Use a reachable [Remote address](#remote-mode-browser-and-mobile) and the newest complete invitation.                   |
+| A previous turn needs revision             | Use `/tree` for a conversation branch. To restore tracked files too, inspect the checkpoint in `/rewind`. Check Git separately for changes outside the checkpoint. |
+| A workflow appears stuck                   | Use `/workflows list` to find the run ID. `TaskOutput` expects the background task ID. [Check the journal](#workflows) before resuming.                            |

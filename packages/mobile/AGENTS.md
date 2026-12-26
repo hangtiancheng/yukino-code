@@ -1,4 +1,8 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# Yukino Mobile
+
+Follow the [workspace instructions](../../AGENTS.md). This Expo and React Native app connects to Node and Go Remote hosts and can launch a local Go process on Android ARM64. Prioritize mobile-first interaction, performance and cross-platform compatibility.
+
+Run package commands from the repository root. Prefix the Expo commands below with `pnpm --dir packages/mobile exec` to target the mobile project.
 
 ## Yukino host boundaries
 
@@ -6,7 +10,13 @@ Keep native Node dependencies such as `sharp` out of Metro and the React Native 
 
 When editing [the Android harness build](scripts/build-harness.ts), preserve the caller’s compiler and cgo environment. Build the ARM64 executable from the repository root with `pnpm --filter @yukino.js/mobile build:harness`. Check the [device build instructions](README.md#android-development-builds) for the debug variant and NDK requirements.
 
-## Expo has changed — do not trust your training data
+## Verify client behavior
+
+- Keep invitations out of navigation parameters, logs, screenshots and fixtures. Test reconnects against both Remote hosts. Verify that expired invitations stop uploads and that disconnected file saves are never replayed.
+- Check chat state, permissions, file conflicts and MCP App confirmations using [the device guide](README.md#drive-confirmations-with-expo-agent-cli). Include the local Android process when the change touches native startup or lifecycle.
+- Run `pnpm --filter @yukino.js/yukino build` before standalone `pnpm --filter @yukino.js/mobile check`. The [mobile tests](tests/remote.test.ts) cover shared Remote behavior. Keep manual instructions outside the Expo-managed block.
+
+## Verify Expo APIs against the installed SDK
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo SDK, Expo Services, or React Native API:
 

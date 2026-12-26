@@ -890,7 +890,7 @@ func mcpServerFromJSONEntry(name string, entry mcpJSONEntry) (MCPServerConfig, b
 	if entry.URL == nil || *entry.URL == "" || entry.Command != nil {
 		return MCPServerConfig{}, false
 	}
-	server := MCPServerConfig{Exposure: entry.Exposure, ToolExposure: entry.ToolExposure, Name: name, URL: *entry.URL, Transport: transport, Headers: entry.Headers}
+	server := MCPServerConfig{Exposure: entry.Exposure, ToolExposure: entry.ToolExposure, Name: name, URL: *entry.URL, Env: entry.Env, Transport: transport, Headers: entry.Headers}
 	if len(entry.OAuth) > 0 {
 		oauth, err := parseMCPOAuthJSON(entry.OAuth)
 		if err != nil {

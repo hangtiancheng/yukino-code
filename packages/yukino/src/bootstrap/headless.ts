@@ -1,18 +1,14 @@
 import { loadInvocation } from "@/bootstrap/invocation.js";
+import { resolveSessionId } from "@/bootstrap/session.js";
 import type { InvocationOptions } from "@/cli.js";
 import type { CreateAgentSessionOptions } from "@/sdk/types.js";
-import { listSessions } from "@/session/index.js";
 import { SessionManager } from "@/session/manager.js";
 
 export async function prepareInvocationSession(options: InvocationOptions) {
   const { cwd, config, configPath, systemPrompt } =
     await loadInvocation(options);
-  const sessionId = options.continue
-    ? listSessions(cwd)[0]?.id
-    : options.sessionId;
-  if (options.continue && !sessionId) {
-    throw new Error("No session is available to continue");
-  }
+  const sessionId = resolveSessionId(cwd, options);
+
   const sessionManager = sessionId
     ? SessionManager.open(cwd, sessionId)
     : SessionManager.create(cwd, { persist: options.persist });

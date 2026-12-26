@@ -172,18 +172,19 @@ func TestFranzSASLAndVerifiedTLSFromJSON(t *testing.T) {
 			defer cluster.Close()
 			previous := config.Load()
 			t.Cleanup(func() { config.Set(previous) })
-			raw, _ := json.Marshal(map[string]any{"kafka": map[string]any{"brokers": strings.Join(cluster.ListenAddrs(), ","), "security_protocol": "SASL_SSL", "sasl_mechanism": mechanism, "username": "user", "password": "pass", "tls": map[string]any{"ca_file": ca}}})
+			raw, _ := json.Marshal(map[string]any{"kafka": map[string]any{"brokers": strings.Join(cluster.ListenAddrs(), ","), "security_protocol": "SASL_SSL", "sasl_mechanism": mechanism, "username": "user", "password": "pass"}})
 			cfg, err := config.Parse(raw)
 			if err != nil {
 				t.Fatal(err)
 			}
 			config.Set(cfg)
-			if topics := kafkaCall(t, Input{Operation: "list_topics"})["topics"].([]any); len(topics) != 1 || topics[0] != "secure" {
+			tlsOptions := map[string]any{"tls": map[string]any{"ca_file": ca}}
+			if topics := kafkaCall(t, Input{Operation: "list_topics", Config: tlsOptions})["topics"].([]any); len(topics) != 1 || topics[0] != "secure" {
 				t.Fatalf("secure metadata: %#v", topics)
 			}
 			cfg.Kafka.Password = "wrong"
 			config.Set(cfg)
-			res, _, err := handle(context.Background(), nil, Input{Operation: "list_topics", TimeoutMS: 500})
+			res, _, err := handle(context.Background(), nil, Input{Operation: "list_topics", TimeoutMS: 500, Config: tlsOptions})
 			if err != nil || !res.IsError {
 				t.Fatalf("invalid credentials accepted: %+v %v", res, err)
 			}

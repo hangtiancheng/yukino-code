@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VirtualTerminal } from "./helpers/virtual-terminal.js";
 
+import type { InvocationOptions } from "@/cli.js";
 import * as config from "@/config/index.js";
 import { RuntimePreferencesSchema } from "@/config/preferences.js";
 import type { ConversationManager } from "@/conversation/index.js";
@@ -20,6 +21,7 @@ import type { StreamEvent } from "@/llm/events.js";
 import { MCPClient } from "@/mcp/client.js";
 import type { MCPServerConfig } from "@/mcp/config.js";
 import { PermissionChecker } from "@/permissions/index.js";
+import { providerEndpointFingerprint } from "@/runtime/session-state.js";
 import * as sessionMod from "@/session/index.js";
 import { SessionManager } from "@/session/manager.js";
 import { yukinoPath } from "@/storage/index.js";
@@ -189,28 +191,29 @@ async function submit(text: string) {
   await press("\r");
 }
 
+const testProvider = {
+  name: "test",
+  protocol: "openai",
+  base_url: "http://unused.example",
+  model: "test-model",
+} as const;
+
 async function mount(
   mcpServers: MCPServerConfig[] = [],
   permissionMode?: string,
   resume?: string,
+  options: InvocationOptions = {},
 ) {
   await act(async () => {
     instance = render(
       createElement(App, {
-        providers: [
-          {
-            name: "test",
-            protocol: "openai",
-            base_url: "http://unused.example",
-            model: "test-model",
-          },
-        ],
+        providers: [testProvider],
         mcpServers,
         permissionMode,
         resume,
         hooks: [],
         memoryEnabled: false,
-        invocationOptions: { noProjectResources: true },
+        invocationOptions: { noProjectResources: true, ...options },
       }),
       {
         stdout: terminal.stdout,
@@ -435,25 +438,47 @@ describe("App steering delivery", () => {
     );
   });
 
-  it("initializes the requested startup session without opening an empty runtime first", async () => {
-    const target = SessionManager.create(process.cwd());
-    target.append({ role: "user", content: "STARTUP_RESUME_TARGET" });
-    await mount([], undefined, target.id);
-    await vi.waitFor(async () => {
-      await act(async () => {
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        await flush();
+  it.each([
+    [{}, "saved-model"],
+    [{ provider: "test" }, "test-model"],
+    [{ model: "other-model" }, "other-model"],
+  ] as const)(
+    "initializes the startup session once with overrides %j",
+    async (options, expectedModel) => {
+      const target = SessionManager.create(process.cwd());
+      target.append({ role: "user", content: "STARTUP_RESUME_TARGET" });
+      target.appendRuntimeState({
+        provider: {
+          name: testProvider.name,
+          protocol: testProvider.protocol,
+          model: "saved-model",
+          endpointFingerprint: providerEndpointFingerprint(testProvider),
+        },
+        thinking: "off",
+        tools: [],
+        discovered: [],
       });
-      expect(terminal.bufferLines().join("\n")).toContain(
-        "STARTUP_RESUME_TARGET",
+      await mount([], undefined, target.id, options);
+      await vi.waitFor(async () => {
+        await act(async () => {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          await flush();
+        });
+        expect(terminal.bufferLines().join("\n")).toContain(
+          "STARTUP_RESUME_TARGET",
+        );
+      });
+      expect(createClientMock).toHaveBeenCalledOnce();
+      expect(createClientMock).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "test", model: expectedModel }),
+        expect.any(String),
       );
-    });
-    expect(createClientMock).toHaveBeenCalledOnce();
-    await submit("AFTER_STARTUP_RESUME");
-    await waitForRequests(1);
-    expect(client.requests[0].users).toContain("STARTUP_RESUME_TARGET");
-    await finishRequest(0);
-  });
+      await submit("AFTER_STARTUP_RESUME");
+      await waitForRequests(1);
+      expect(client.requests[0].users).toContain("STARTUP_RESUME_TARGET");
+      await finishRequest(0);
+    },
+  );
 
   it("keeps the original session and queued input if resume cannot load and renew its transcript", async () => {
     await start();

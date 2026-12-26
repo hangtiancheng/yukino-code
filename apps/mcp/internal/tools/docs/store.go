@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -42,10 +44,10 @@ CREATE INDEX IF NOT EXISTS chunks_source_idx ON chunks(source);
 
 // VectorCache is the in-memory matrix used for cosine retrieval.
 type VectorCache struct {
-	DataVersion int64
-	Dim         int
-	IDs         []string
-	Matrix      []float32
+	Revision string
+	Dim      int
+	IDs      []string
+	Matrix   []float32
 }
 
 // Context is the open index plus the embedding client.
@@ -85,17 +87,64 @@ func IsBusyError(err error) bool {
 	return strings.Contains(text, "SQLITE_BUSY") || strings.Contains(text, "database is locked")
 }
 
-// OpenStore opens the SQLite index, creating parent directories when needed.
+func prepareDatabaseFile(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	unsafeFile := errors.New("SQLite storage requires a regular, unlinked file owned by the current user")
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		info, err := os.Lstat(path + suffix)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() || !privateOwner(info) {
+			return unsafeFile
+		}
+	}
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|openNoFollow, 0o600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || !privateOwner(info) {
+		return unsafeFile
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		return file.Chmod(0o600)
+	}
+	return nil
+}
+
+func databaseURI(path string) string {
+	path = filepath.ToSlash(path)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	return (&url.URL{Scheme: "file", Path: path}).String()
+}
+
+// OpenStore opens the same private SQLite file used by the harness.
 func OpenStore(index config.IndexConfig) (*sql.DB, error) {
-	dsn := index.DBPath
+	dsn := ":memory:"
 	if index.DBPath != ":memory:" {
-		if err := os.MkdirAll(filepath.Dir(index.DBPath), 0o755); err != nil {
+		path, err := filepath.Abs(index.DBPath)
+		if err != nil {
 			return nil, err
 		}
-		dsn = "file:" + index.DBPath + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
-	} else {
-		dsn = "file::memory:?cache=shared&_pragma=busy_timeout(5000)"
+		if err := prepareDatabaseFile(path); err != nil {
+			return nil, err
+		}
+		dsn = databaseURI(path)
 	}
+	dsn += "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=trusted_schema(OFF)"
+
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -126,53 +175,51 @@ func EnsureSchema(ctx context.Context, store *Context) error {
 	if len(vector) == 0 {
 		return errors.New("embedding provider returned an empty vector")
 	}
-	dim := len(vector)
-	storedVersion, _ := ReadMeta(store.DB, "schema_version")
-	storedDim, _ := ReadMeta(store.DB, "dim")
-	if storedVersion == schemaVersion && storedDim == fmt.Sprint(dim) {
-		return nil
+	dim := fmt.Sprint(len(vector))
+	current := func(db metadataReader) (bool, error) {
+		var match bool
+		err := db.QueryRowContext(ctx, `SELECT
+  EXISTS(SELECT 1 FROM meta WHERE key='schema_version' AND value=?) AND
+  EXISTS(SELECT 1 FROM meta WHERE key='dim' AND value=?)`, schemaVersion, dim).Scan(&match)
+		return match, err
 	}
-	if storedVersion == schemaVersion && storedDim != "" {
-		logger.Warn("index dimension mismatch, wiping and rebuilding the index", "storedDim", storedDim, "dim", dim)
-	}
-	if _, err := store.DB.Exec(`DELETE FROM chunks`); err != nil {
+	if ok, err := current(store.DB); err != nil || ok {
 		return err
 	}
-	if _, err := store.DB.Exec(`DELETE FROM sources`); err != nil {
+	err = transact(ctx, store.DB, "schema", func(conn *sql.Conn) error {
+		if ok, err := current(conn); err != nil || ok {
+			return err
+		}
+		storedDim, err := readMeta(ctx, conn, "dim")
+		if err != nil {
+			return err
+		}
+		if storedDim != "" && storedDim != dim {
+			logger.Warn("index dimension mismatch, wiping and rebuilding the index", "storedDim", storedDim, "dim", dim)
+		}
+		if _, err := conn.ExecContext(ctx, `DELETE FROM chunks; DELETE FROM sources`); err != nil {
+			return err
+		}
+		_, err = conn.ExecContext(ctx, `INSERT INTO meta(key,value) VALUES ('schema_version',?),('dim',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, schemaVersion, dim)
 		return err
-	}
-	if err := WriteMeta(store.DB, "schema_version", schemaVersion); err != nil {
-		return err
-	}
-	if err := WriteMeta(store.DB, "dim", fmt.Sprint(dim)); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	store.invalidateCache()
-	logger.Info("vector index created", "dim", dim, "path", store.DBPath)
+	logger.Info("vector index ready", "dim", dim, "path", store.DBPath)
 	return nil
 }
 
-// ReadMeta returns a meta value, or an empty string when the key is absent.
-func ReadMeta(db *sql.DB, key string) (string, error) {
+type metadataReader interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func readMeta(ctx context.Context, db metadataReader, key string) (string, error) {
 	var value string
-	err := db.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&value)
+	err := db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	return value, err
-}
-
-// WriteMeta upserts one meta row.
-func WriteMeta(db *sql.DB, key, value string) error {
-	_, err := db.Exec(`INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
-	return err
-}
-
-// DataVersion reads SQLite's data_version pragma.
-func DataVersion(db *sql.DB) int64 {
-	var version int64
-	if err := db.QueryRow(`PRAGMA data_version`).Scan(&version); err != nil {
-		return 0
-	}
-	return version
 }

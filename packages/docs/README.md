@@ -1,28 +1,52 @@
 # Yukino documentation site
 
-Run these commands from the repository root after [workspace setup](../../README.md#development).
+The [published site](https://hangtiancheng.github.io/yukino-code/) combines a Backbone homepage with a CLI and Node SDK reference generated from Markdown. Edit the source that owns each part. Changes to the package README also appear in the npm package.
+
+## Run and preview
+
+Use the [workspace prerequisites](../../CONTRIBUTING.md#set-up-a-checkout). Run commands from the repository root.
 
 ```sh
+pnpm install --frozen-lockfile
 pnpm --filter docs dev
-pnpm --filter docs build
+```
+
+Vite prints the development URL and serves at `/`. After editing, stop the dev server and check the production build.
+
+```sh
 pnpm --filter docs check
 pnpm --filter docs preview
 ```
 
-Vite serves development at `/`. Builds and previews default to `/yukino-code/`. Set `DOCS_BASE` for a different deployment path. [CI](../../.github/workflows/ci.yml) publishes `dist/` to GitHub Pages after checks pass on `main`.
+`check` runs tests, TypeScript and the Vite build. The build writes `packages/docs/dist/`. Preview and production default to `/yukino-code/`. Set `DOCS_BASE` consistently for build and preview if deploying elsewhere. The [Vite configuration](vite.config.ts) also reads the displayed version from the [CLI manifest](../yukino/package.json).
 
-The [contribution guide](../../CONTRIBUTING.md) covers hooks and package checks. CI checks all five pnpm packages, both Go modules and commit messages. Only a successful push to `main` deploys Pages.
+## Where to edit
 
-## Localization
+| Change                                                | Source                                                                     | Verify                                                                                      |
+| ----------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Reference text and examples                           | [CLI README](../yukino/README.md)                                          | Rendered chapters, navigation and links                                                     |
+| Homepage descriptions, labels and FAQ                 | [English catalog](src/locales/en.json)                                     | Short and long labels, interpolation and narrow screens                                     |
+| Install commands, feature ordering and quick commands | [Content definitions](src/lib/content.ts)                                  | Copy the command and compare it with the [installation guide](../../README.md#installation) |
+| Run mode destinations                                 | [Mode cards](src/components/modes.tsx)                                     | Each card opens the matching reference topic                                                |
+| Markdown processing and navigation                    | [Reference builder](reference.ts) and [view](src/components/reference.tsx) | Chapter order, unique IDs and anchor resolution                                             |
 
-The site uses i18next with a single [English catalog](./src/locales/en.json). Use `t()` for interface text and `{{variables}}` for interpolation.
+For user-facing changes, update the homepage and CLI reference together. Keep installer options, Node versions and starter YAML aligned with [Bash](../../install.sh) and [PowerShell](../../install.ps1). The [image guide](../yukino/README.md#images-and-screenshots) owns limits, optional dependency guidance and worker diagnostics. The browser displays those examples as text.
 
 ## Editing the reference
 
-Edit the [CLI README](../yukino/README.md) to update the reference. [reference.ts](./reference.ts) turns level-two headings into chapters and level-three headings into topics. It omits Overview and Terminal Rendering Tests. Keep headings unique and use local heading links so the site can map them to `#ref-…` anchors.
+1. Use `##` for a chapter and `###` for a topic in its navigation. Place introductory text that should appear on the site inside a rendered chapter. The builder skips the preamble, Overview and Terminal Rendering Tests.
+2. Give every heading from level two down a unique title after punctuation removal and case folding. For example, `### First session` becomes `#ref-first-session` on the site.
+3. Use `[First session](#first-session)` inside the CLI README. The builder adds `ref-` to local links and resolves relative file links against the README on GitHub. Raw HTML is escaped.
+4. When renaming a topic, update links from other documents and hard-coded homepage destinations. Keep examples in fenced blocks. The [installer tests](../yukino/tests/install-config-template.test.ts) parse the starter, annotated configuration and sampling YAML under Configuration before Telemetry.
 
-For homepage changes, check [commands and feature lists](./src/lib/content.ts), the English catalog and [mode links](./src/components/modes.tsx) together. The version comes from the CLI package manifest at build time. Verify that the installation commands match the [root README](../../README.md#installation).
+For configuration and installer edits, also run `pnpm --filter @yukino.js/yukino exec vitest run tests/install-config-template.test.ts`. Install Bash and PowerShell (`pwsh`) on macOS or Linux to exercise both scripts. The site check alone covers rendering and localization.
 
-Keep the runtime requirements and optional dependency guidance in the homepage installation copy consistent with the [CLI installation section](../yukino/README.md#installation). The [image guide](../yukino/README.md#images-and-screenshots) owns the size limits, worker diagnostic and platform troubleshooting. Keep the native module in the Node host. The docs browser renders the example as text.
+## Localization
 
-After `pnpm --filter docs build`, use the preview to check the installation card, `#ref-images-and-screenshots` and `#ref-verify-an-image-installation`. Check both the section navigation and links from other chapters. The reference builder rejects duplicate headings and unresolved local anchors.
+The [i18next instance](src/lib/i18n.ts) uses a single English catalog. Call `t()` for interface copy and interpolate values with `{{variable}}` placeholders. Run `pnpm --filter docs test` for a fast check of labels, interpolation, duplicate headings and internal reference links.
+
+## Publication checklist
+
+- Follow the install commands and run mode cards in the preview. Navigate directly to `#ref-first-session`, `#ref-images-and-screenshots` and `#ref-verify-an-image-installation`. Check cross-chapter links as well as the sidebar.
+- Check code blocks and long option tables at phone and desktop widths. Verify that both themes keep links and keyboard focus visible.
+- [CI](../../.github/workflows/ci.yml) checks repository metadata, commits, all five pnpm packages and both Go modules. A successful push to `main` publishes the built artifact through GitHub Pages.

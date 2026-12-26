@@ -738,7 +738,7 @@ export const kafkaModule: ToolModule = {
             .record(z.string(), z.unknown())
             .default({})
             .describe(
-              "@platformatic/kafka client options, e.g. {requestTimeout:5000,sasl:{mechanism:'SCRAM-SHA-512',username:'user',password:'pass'},tls:{}}. Legacy librdkafka keys are not accepted.",
+              "Kafka client options, e.g. {requestTimeout:5000,sasl:{mechanism:'SCRAM-SHA-512',username:'user',password:'pass'},tls:{}}. Legacy librdkafka keys are not accepted.",
             ),
           operation: z.enum([
             "produce",

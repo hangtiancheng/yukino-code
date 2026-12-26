@@ -12,6 +12,45 @@ import {
 } from "@/tools/operations/shared.js";
 import type { ToolModule } from "@/tools/types.js";
 
+function connectionOptions(raw: string) {
+  try {
+    const url = new URL(raw);
+    if (
+      url.protocol !== "mysql:" ||
+      !url.hostname ||
+      url.hash ||
+      url.port === "0"
+    ) {
+      throw new Error();
+    }
+    const seen = new Set<string>();
+    let ssl: { rejectUnauthorized: true; verifyIdentity: true } | undefined;
+    for (const [key, value] of url.searchParams) {
+      if (!value || seen.has(key)) {
+        throw new Error();
+      }
+      seen.add(key);
+      if (key === "ssl") {
+        if (value === "true") {
+          ssl = { rejectUnauthorized: true, verifyIdentity: true };
+        } else if (value !== "false") {
+          throw new Error();
+        }
+      } else if (key === "timezone") {
+        if (!/^(?:local|Z|[ +-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(value)) {
+          throw new Error();
+        }
+      } else if (key !== "socketPath") {
+        throw new Error();
+      }
+    }
+    url.searchParams.delete("ssl");
+    return { uri: url.href, ssl };
+  } catch {
+    throw new Error("Invalid MySQL connection URL");
+  }
+}
+
 export const mysqlModule: ToolModule = {
   name: "mysql",
   register(server) {
@@ -32,7 +71,7 @@ export const mysqlModule: ToolModule = {
             "MYSQL_URL",
           );
           const client = await createConnection({
-            uri: url,
+            ...connectionOptions(url),
             multipleStatements: true,
             supportBigNumbers: true,
             bigNumberStrings: true,

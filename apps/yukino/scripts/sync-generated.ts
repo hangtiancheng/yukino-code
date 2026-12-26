@@ -48,4 +48,8 @@ function run(pkg: "mcp" | "yukino", script: string): Buffer {
 for (const script of ["generate-host-failures", "sync-references"]) {
   process.stdout.write(run("yukino", `apps/yukino/scripts/${script}.ts`));
 }
+syncFile(
+  "settings",
+  await readFile(join(root, "packages/mcp/src/shared/settings.json")),
+);
 syncFile("contracts", run("mcp", "packages/mcp/scripts/go-contracts.ts"));

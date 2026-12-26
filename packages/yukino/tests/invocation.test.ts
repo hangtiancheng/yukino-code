@@ -14,6 +14,7 @@ import {
   resolveInvocationProvider,
 } from "@/bootstrap/invocation.js";
 import { persistPreferences } from "@/config/preferences.js";
+import { SessionManager } from "@/session/manager.js";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -82,6 +83,36 @@ describe("invocation boundaries", () => {
         text: '<attachment path="code.txt">\nconst result = 1;\n</attachment>',
       },
     ]);
+  });
+
+  it("continues only saved, active conversations from the selected project", async () => {
+    const cwd = await directory();
+    const config = join(cwd, "custom.yaml");
+    await writeFile(
+      config,
+      "providers:\n  - name: local\n    protocol: openai\n    model: fixture\n    base_url: https://fixture.invalid\n",
+      { mode: 0o600 },
+    );
+    const options = { cwd, config, continue: true };
+    const temporary = await prepareInvocationSession({
+      cwd,
+      config,
+      persist: false,
+    });
+    temporary.sessionManager.append({ role: "user", content: "temporary" });
+    const archived = SessionManager.create(cwd);
+    archived.append({ role: "user", content: "archived" });
+    archived.setMetadata({ archived: true });
+    SessionManager.create(cwd).setName("empty");
+    await expect(prepareInvocationSession(options)).rejects.toThrow("--cwd");
+    const saved = SessionManager.create(cwd);
+    saved.append({ role: "user", content: "saved" });
+    await expect(
+      prepareInvocationSession({ ...options, cwd: await directory() }),
+    ).rejects.toThrow("--cwd");
+    expect((await prepareInvocationSession(options)).sessionManager.id).toBe(
+      saved.id,
+    );
   });
 
   it("retains the project-relative config path for later settings writes", async () => {

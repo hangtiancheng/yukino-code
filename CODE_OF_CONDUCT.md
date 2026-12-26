@@ -9,13 +9,27 @@ Everyone participating in Yukino deserves a welcoming, respectful environment. T
 - Respect boundaries. Stop unwanted contact when asked. Acknowledge mistakes and repair harm.
 - When requesting a reproduction, respect the reporter’s privacy and access to hardware. Accept a written description or a synthetic example when a screen recording, original file or device log would expose personal information.
 
+### In a review
+
+Describe the behavior you observed, the effect on a user and a way to verify the change. For example, “I could resume the session on Linux, but the draft disappeared after reconnecting. Could we add a reconnect test?” gives the author a concrete next step.
+
+When a contributor cannot test a particular platform, help identify who can verify it. If a conversation becomes heated, pause and return to the technical question when participants are ready.
+
+## Unacceptable conduct
+
 Harassment, insults, discriminatory language, sexual attention, threats, intimidation, doxxing, repeated disruption and retaliation are unacceptable. Never share another person's private messages or identifying information without consent.
 
 ## Reporting concerns
 
 Contact an uninvolved maintainer privately through a contact method listed on [hangtiancheng](https://github.com/hangtiancheng) or [yukino-js](https://github.com/yukino-js). If no private channel is listed, request one without describing the incident publicly. You may also use GitHub's reporting tools for abuse on GitHub.
 
-Share what happened, where and when it happened, relevant links and how to contact you safely. Include only information you are comfortable sharing. For software vulnerabilities, use the [security policy](SECURITY.md).
+Include only what you are comfortable sharing. The following details can help a maintainer respond.
+
+- Describe what happened and where and when it occurred.
+- Include relevant links or excerpts if you can share them safely. Remove unrelated personal information and private workspace contents.
+- Say how to reach you safely and whether there is an immediate concern.
+
+For software vulnerabilities, use the [security policy](SECURITY.md).
 
 ## Enforcement and review
 

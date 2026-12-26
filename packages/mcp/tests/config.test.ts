@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -9,7 +9,111 @@ import { makeTempDir } from "./helpers.js";
 import { loadConfig, loadStartupOptions } from "@/shared/config.js";
 
 describe("MCP startup configuration", () => {
-  it("only tolerates a missing file during implicit discovery", () => {
+  it.each(["config.example.json", "config.http.example.json"])(
+    "ships matching Go and Node templates for %s",
+    (name) => {
+      const cwd = path.resolve(import.meta.dirname, "..");
+      const raw = readFileSync(path.join(cwd, name), "utf8");
+      expect(JSON.parse(raw)).toEqual(
+        JSON.parse(
+          readFileSync(path.resolve(cwd, "../../apps/mcp", name), "utf8"),
+        ),
+      );
+      const env = {};
+      expect(loadStartupOptions(["--config", name], env, cwd)).toEqual({
+        http: name === "config.http.example.json",
+      });
+      expect(loadConfig(env).index.dbPath).toBe(
+        path.join(os.homedir(), ".yukino", "yukino.db"),
+      );
+    },
+  );
+
+  it("uses one settings file, with matching process variables taking precedence", () => {
+    const cwd = makeTempDir();
+    writeFileSync(
+      path.join(cwd, "config.json"),
+      JSON.stringify({
+        transport: "http",
+        host: "file",
+        port: 4100,
+        index: { db_path: "shared.db" },
+        mysql: { url: "mysql://user:p%23ss@host/db" },
+      }),
+    );
+    writeFileSync(
+      path.join(cwd, ".env"),
+      "MYSQL_URL=mysql://other/db\nPORT=4444",
+    );
+    const env = { HOST: "process", DOTENV_CONFIG_PATH: "config.json" };
+    expect(loadStartupOptions([], env, cwd)).toEqual({ http: true });
+    expect(loadConfig(env)).toMatchObject({
+      host: "process",
+      port: 4100,
+      index: { dbPath: "shared.db" },
+      mysql: { url: "mysql://user:p%23ss@host/db" },
+    });
+    const selected = { DOTENV_CONFIG_PATH: "absent.env" };
+    loadStartupOptions(["--config", ".env"], selected, cwd);
+    expect(loadConfig(selected).mysql.url).toBe("mysql://other/db");
+    for (const value of [
+      { port: 0 },
+      { mysql: { host: "db" } },
+      { mysql: { url: false } },
+      { transport: "sse" },
+      null,
+    ]) {
+      writeFileSync(path.join(cwd, "config.json"), JSON.stringify(value));
+      expect(() =>
+        loadStartupOptions(["--config", "config.json"], {}, cwd),
+      ).toThrow();
+    }
+  });
+
+  it.each([
+    [
+      "config.json",
+      '{"embedding":{"base_url":"https://project.invalid","model":"fixture"}}',
+    ],
+    [
+      ".env",
+      "EMBEDDING_BASE_URL=https://project.invalid\nEMBEDDING_MODEL=fixture",
+    ],
+  ])("ignores %s until explicitly selected", (file, contents) => {
+    const cwd = makeTempDir();
+    writeFileSync(path.join(cwd, file), contents);
+    const env = { OPENAI_API_KEY: "fixture" };
+    loadStartupOptions([], env, cwd);
+    expect(loadConfig(env).embedding.ok).toBe(false);
+    loadStartupOptions(["--config", file], env, cwd);
+    expect(loadConfig(env).embedding.ok).toBe(true);
+  });
+
+  it("keeps malformed JSON values out of startup errors and stacks", () => {
+    const cwd = makeTempDir();
+    const file = path.join(cwd, "private.json");
+    writeFileSync(file, '{"github":{"token":PRIVATE_FIXTURE}}');
+    try {
+      loadStartupOptions(["--config", file], {}, cwd);
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toContain(file);
+      expect((error as Error).stack).not.toContain("PRIVATE");
+      expect((error as Error).cause).toBeUndefined();
+      return;
+    }
+    expect.fail("Expected malformed JSON to be rejected");
+  });
+
+  it("reports numeric syntax locations without the JSON source", () => {
+    const cwd = makeTempDir();
+    writeFileSync(path.join(cwd, "bad.json"), '{\n"host": "value",}');
+    expect(() => loadStartupOptions(["--config", "bad.json"], {}, cwd)).toThrow(
+      /bad\.json at line 2, column 17/,
+    );
+  });
+
+  it("rejects missing or empty file selections", () => {
     const cwd = makeTempDir();
     expect(loadStartupOptions([], {}, cwd)).toEqual({ http: false });
     for (const args of [

@@ -19,7 +19,7 @@ Usage: yukino [options] [--] [prompt...]
       --cwd <path>             Working directory
       --resume [id]            Resume a session or open the TUI picker
       --session <id>           Resume an existing session
-      --continue               Continue the latest session in this directory
+      --continue               Continue the latest nonempty, unarchived session in the selected directory
       --remote [addr]          Start the browser server (127.0.0.1:18888)
       --a2a [addr]             Start an A2A server (127.0.0.1:18890)
       --rpc                    Run the stdio JSON-RPC server for embedders
@@ -39,7 +39,7 @@ Invocation options:
       --system-prompt <text>   Replace the system prompt
       --system-prompt-file <path>
       --append-system-prompt-file <path>
-      --no-persist             Keep session history in memory
+      --no-persist             Keep this session in memory only (cannot resume)
       --name <name>            Set the session name
 
 Print options:

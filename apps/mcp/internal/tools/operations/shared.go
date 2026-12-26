@@ -26,7 +26,7 @@ var UnrestrictedAnnotations = &mcp.ToolAnnotations{
 
 // ConnectionURLDescription is the shared description for the connection_url
 // override argument.
-const ConnectionURLDescription = "Connection URL override; otherwise uses the JSON configuration."
+const ConnectionURLDescription = "Connection URL override; otherwise uses the configured environment variable."
 
 // Result builds the unified success envelope: a JSON text block plus the same
 // payload as structuredContent. It mirrors operationResult in the TypeScript
@@ -59,7 +59,7 @@ func WithError(res *mcp.CallToolResult) *mcp.CallToolResult {
 }
 
 // RequireConnection resolves a connection URL from a per-call override or the
-// JSON configuration value, erroring when neither is set. It mirrors
+// configured value, erroring when neither is set. It mirrors
 // requireConnection.
 func RequireConnection(override, configured, configField string) (string, error) {
 	url := override
@@ -79,9 +79,9 @@ func errMessage(err error) string {
 	return err.Error()
 }
 
-// SQLInput is the PostgreSQL argument schema, including a connection URL override.
+// SQLInput is the shared MySQL and PostgreSQL argument schema, including a connection URL override.
 type SQLInput struct {
-	ConnectionURL string `json:"connection_url,omitempty" jsonschema:"Connection URL override; otherwise uses the JSON configuration."`
+	ConnectionURL string `json:"connection_url,omitempty" jsonschema:"Connection URL override; otherwise uses the configured environment variable."`
 	SQL           string `json:"sql" jsonschema:"SQL to execute verbatim, including writes, DDL, administration and multiple statements."`
 	Params        []any  `json:"params,omitempty" jsonschema:"Optional positional parameters ($1, $2 for PostgreSQL; ? for MySQL)."`
 }

@@ -1,0 +1,76 @@
+{
+  "transport": "MCP_TRANSPORT",
+  "host": "HOST",
+  "port": "PORT",
+  "docs_dir": "YUKINO_DOCS_DIR",
+  "index": {
+    "db_path": "YUKINO_INDEX_DB"
+  },
+  "embedding": {
+    "protocol": "EMBEDDING_PROTOCOL",
+    "model": "EMBEDDING_MODEL",
+    "base_url": "EMBEDDING_BASE_URL",
+    "api_key": "EMBEDDING_API_KEY"
+  },
+  "mysql": {
+    "url": "MYSQL_URL"
+  },
+  "postgres": {
+    "url": "POSTGRES_URL"
+  },
+  "mongodb": {
+    "url": "MONGODB_URL",
+    "database": "MONGODB_DATABASE"
+  },
+  "redis": {
+    "url": "REDIS_URL"
+  },
+  "github": {
+    "token": "GITHUB_TOKEN",
+    "base_url": "GITHUB_BASE_URL",
+    "hostname": "GH_HOST"
+  },
+  "prometheus": {
+    "base_url": "PROMETHEUS_BASE_URL",
+    "token": "PROMETHEUS_TOKEN",
+    "username": "PROMETHEUS_USERNAME",
+    "password": "PROMETHEUS_PASSWORD"
+  },
+  "grafana": {
+    "base_url": "GRAFANA_BASE_URL",
+    "token": "GRAFANA_TOKEN",
+    "username": "GRAFANA_USERNAME",
+    "password": "GRAFANA_PASSWORD"
+  },
+  "minio": {
+    "endpoint": "MINIO_URL",
+    "access_key": "MINIO_ACCESS_KEY",
+    "secret_key": "MINIO_SECRET_KEY",
+    "region": "MINIO_REGION",
+    "session_token": "MINIO_SESSION_TOKEN"
+  },
+  "clickhouse": {
+    "url": "CLICKHOUSE_URL",
+    "username": "CLICKHOUSE_USER",
+    "password": "CLICKHOUSE_PASSWORD",
+    "database": "CLICKHOUSE_DATABASE"
+  },
+  "etcd": {
+    "url": "ETCD_URL"
+  },
+  "milvus": {
+    "url": "MILVUS_URL",
+    "token": "MILVUS_TOKEN",
+    "database": "MILVUS_DATABASE",
+    "username": "MILVUS_USERNAME",
+    "password": "MILVUS_PASSWORD"
+  },
+  "kafka": {
+    "brokers": "KAFKA_BROKERS",
+    "client_id": "KAFKA_CLIENT_ID",
+    "username": "KAFKA_USERNAME",
+    "password": "KAFKA_PASSWORD",
+    "sasl_mechanism": "KAFKA_SASL_MECHANISM",
+    "security_protocol": "KAFKA_SECURITY_PROTOCOL"
+  }
+}

@@ -51,8 +51,17 @@ func TestTerminalRuntimeRestoration(t *testing.T) {
 		}
 		cur := start(p, policy)
 		cur.Invocation.ExplicitProvider = explicit
-		next, _ := cur.doResumeSession(cur.getWorkDir(), src.sessionID)
+		cur.StartupResume = src.sessionID
+		beforeSize, _ := cur.Update(nil)
+		pending := asModel(t, beforeSize)
+		if pending.StartupResume != src.sessionID || pending.Invocation.ExplicitProvider != explicit {
+			t.Fatal("startup resume consumed before the terminal dimensions were known")
+		}
+		next, _ := pending.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 		got := asModel(t, next)
+		if got.StartupResume != nil || got.Invocation.ExplicitProvider {
+			t.Fatal("startup options were not consumed")
+		}
 		if got.sessionID != src.sessionID || (got.selectedProvider.Model == "current") != explicit || (got.registry.Get("Grep") != nil) != explicit || (got.registry.Get("ReadFile") != nil) == explicit || got.registry.Get("Bash") != nil {
 			t.Fatal(got.selectedProvider.Model, got.activityError, got.registry.ListTools())
 		}

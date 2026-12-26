@@ -2,11 +2,14 @@ package docs
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -126,5 +129,83 @@ func TestScannerFollowsConfiguredRootButSkipsSymlinkEntries(t *testing.T) {
 	docs, err := ScanDocsDir(root)
 	if err != nil || len(docs) != 1 || docs[0].Source != "file.MD" {
 		t.Fatalf("symlink root: %+v %v", docs, err)
+	}
+}
+
+func TestSharedIndexRevisionAndRollback(t *testing.T) {
+	ctx := t.Context()
+	index := config.IndexConfig{DBPath: filepath.Join(t.TempDir(), "shared #1.db")}
+	db, err := OpenStore(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer CloseStore(db)
+	if info, err := os.Stat(index.DBPath); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
+		t.Fatal("private file", err)
+	}
+	other, err := OpenStore(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer CloseStore(other)
+	reader := &Context{DB: other}
+	before, err := ensureCache(ctx, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("CREATE TABLE session_fixture(id INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	if cache, err := ensureCache(ctx, reader); err != nil || cache != before {
+		t.Fatal("unrelated write invalidated cache", err)
+	}
+	if err := DeleteBySource(ctx, &Context{DB: db}, "doc"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := ensureCache(ctx, reader)
+	if err != nil || after == before || after.Revision != "1" {
+		t.Fatal("missing committed revision", err)
+	}
+	aborted := errors.New("abort")
+	err = transact(ctx, db, "test", func(conn *sql.Conn) error {
+		if _, err := conn.ExecContext(ctx, "DELETE FROM meta"); err != nil {
+			return err
+		}
+		return aborted
+	})
+	if !errors.Is(err, aborted) {
+		t.Fatal(err)
+	}
+	if cache, err := ensureCache(ctx, reader); err != nil || cache != after {
+		t.Fatal("rollback changed revision", err)
+	}
+}
+
+func TestRejectLinkedIndex(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"", "-wal", "-journal", "-shm"} {
+		path := filepath.Join(t.TempDir(), "db")
+		if err := os.Symlink(target, path+suffix); err != nil {
+			t.Skip(err)
+		}
+		if db, err := OpenStore(config.IndexConfig{DBPath: path}); err == nil {
+			CloseStore(db)
+			t.Fatal("accepted linked file", suffix)
+		}
+	}
+}
+
+func TestDatabaseURI(t *testing.T) {
+	for path, want := range map[string]string{
+		"C:/Users/Me #1/.yukino/yukino.db": "file:///C:/Users/Me%20%231/.yukino/yukino.db",
+		"/tmp/Me #1/yukino.db":             "file:///tmp/Me%20%231/yukino.db",
+	} {
+		if got := databaseURI(path); got != want {
+			t.Errorf("databaseURI(%q) = %q, want %q", path, got, want)
+		}
 	}
 }

@@ -18,6 +18,7 @@ export const outputs = {
   action: `${computer}/action.ps1`,
   compile: `${computer}/compile.ps1`,
   screenshot: `${computer}/screenshot.ps1`,
+  settings: "apps/mcp/internal/config/settings.json",
   contracts: "apps/mcp/internal/tools/contracts.json",
 };
 

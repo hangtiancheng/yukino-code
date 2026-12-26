@@ -9,7 +9,6 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/openai/openai-go v1.12.0
 	github.com/redis/go-redis/v9 v9.24.1
-	github.com/tidwall/jsonc v0.3.4
 	github.com/twmb/franz-go v1.22.4
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
 	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261221233615-69d417b2f03a

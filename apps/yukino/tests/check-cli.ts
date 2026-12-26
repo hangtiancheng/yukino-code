@@ -47,6 +47,8 @@ const sessions = [
   ["--resume", "session"],
   ["--session", "session"],
   ["--continue"],
+  ["--continue", "--cwd", "/tmp/project"],
+  ["--continue", "--no-persist"],
   ["--resume", "a", "--session", "b"],
   ["--session", "a", "--continue"],
 ];

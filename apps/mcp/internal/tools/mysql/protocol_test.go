@@ -11,6 +11,7 @@ import (
 	wire "github.com/go-mysql-org/go-mysql/mysql"
 	"github.com/go-mysql-org/go-mysql/server"
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/config"
+	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/tools/operations"
 )
 
 type batchHandler struct {
@@ -50,7 +51,7 @@ func (h *batchHandler) HandleQuery(sql string) (*wire.Result, error) {
 	return &wire.Result{AffectedRows: 2, Warnings: 1, StatusMessage: "Rows matched: 2  Changed: 1  Warnings: 1"}, nil
 }
 
-func mysqlFixture(t *testing.T) (config.MySQLConfig, <-chan string) {
+func mysqlFixture(t *testing.T) (string, <-chan string) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -82,11 +83,7 @@ func mysqlFixture(t *testing.T) (config.MySQLConfig, <-chan string) {
 		}
 	}()
 	t.Cleanup(func() { _ = listener.Close(); <-finished })
-	cfg := config.Defaults().MySQL
-	cfg.Timezone = "UTC"
-	address := listener.Addr().(*net.TCPAddr)
-	cfg.Host, cfg.Port, cfg.Username, cfg.Password, cfg.Database = address.IP.String(), address.Port, "user", "pass", "db"
-	return cfg, queries
+	return "mysql://user:pass@" + listener.Addr().String() + "/db?timezone=Z", queries
 }
 
 func TestProtocolRetainsEveryStatementAndNativeTypes(t *testing.T) {
@@ -129,25 +126,34 @@ func TestProtocolRetainsEveryStatementAndNativeTypes(t *testing.T) {
 	}
 }
 
-func TestToolUsesStructuredJSONConfiguration(t *testing.T) {
-	cfg, queries := mysqlFixture(t)
-	raw, err := json.Marshal(map[string]any{"mysql": cfg})
-	if err != nil {
-		t.Fatal(err)
-	}
-	parsed, err := config.Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestToolConnectionPrecedence(t *testing.T) {
+	raw, queries := mysqlFixture(t)
 	previous := config.Load()
 	t.Cleanup(func() { config.Set(previous) })
-	config.Set(parsed)
-	res, _, err := handle(context.Background(), nil, Input{SQL: "INSERT INTO test VALUES (?)", Params: []any{"value"}})
-	if err != nil || res.IsError {
-		t.Fatalf("structured connection failed: %+v %v", res, err)
+	for _, tc := range []struct{ configured, override string }{{raw, ""}, {"mysql://invalid", raw}} {
+		config.Set(config.FromEnv(map[string]string{"MYSQL_URL": tc.configured}))
+		res, _, err := handle(t.Context(), nil, operations.SQLInput{ConnectionURL: tc.override, SQL: "INSERT INTO test VALUES (?)", Params: []any{"value"}})
+		if err != nil || res.IsError {
+			t.Fatalf("connection failed: %+v %v", res, err)
+		}
+		if got := <-queries; got != "INSERT INTO test VALUES ('value')" {
+			t.Fatalf("query: %q", got)
+		}
 	}
-	if got := <-queries; got != "INSERT INTO test VALUES ('value')" {
-		t.Fatalf("query: %q", got)
+}
+
+func TestParseConnection(t *testing.T) {
+	cfg, err := parseConnection("mysql://u%40ser:p%23ss@[::1]/a%20b?timezone=%2B08:00&ssl=true")
+	if err != nil || cfg.address != "[::1]:3306" || cfg.user != "u@ser" || cfg.password != "p#ss" || cfg.database != "a b" || cfg.tls.ServerName != "::1" {
+		t.Fatal("URL parsing", err)
+	}
+	if _, offset := time.Now().In(cfg.location).Zone(); offset != 28800 {
+		t.Fatal(offset)
+	}
+	for _, raw := range []string{"postgres://host", "mysql://u:secret@host:99999", "mysql://host?tls=true", "mysql://host?ssl=bad", "mysql://host?timezone=bad", "mysql://u:secret@%"} {
+		if _, err := parseConnection(raw); err != invalidURL {
+			t.Errorf("invalid URL must fail without exposing credentials: %v", err)
+		}
 	}
 }
 

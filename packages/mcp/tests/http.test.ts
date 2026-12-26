@@ -87,3 +87,12 @@ describe("streamable HTTP", () => {
     expect(names.has("prometheus_tool")).toBe(true);
   });
 });
+
+it.each(["/sse", "/messages?sessionId=test"])(
+  "does not serve %s",
+  async (path) => {
+    for (const method of ["GET", "POST"]) {
+      expect((await fetch(url(path), { method })).status).toBe(404);
+    }
+  },
+);

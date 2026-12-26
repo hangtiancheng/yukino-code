@@ -93,34 +93,38 @@ func TestModuleSchemasRegister(t *testing.T) {
 }
 
 func TestTSDefaultsTrimAndUnknownKeys(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
-	type input struct {
-		Connection string `json:"connection_url"`
-		SQL        string `json:"sql"`
-		Params     []any  `json:"params"`
-		Unknown    string `json:"unknown"`
-	}
-	var received input
-	tools.AddTool(server, &mcp.Tool{Name: tools.PostgresTool}, func(_ context.Context, _ *mcp.CallToolRequest, in input) (*mcp.CallToolResult, any, error) {
-		received = in
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "ok"}}}, nil, nil
-	})
-	ct, st := mcp.NewInMemoryTransports()
-	ss, err := server.Connect(ctx, st, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ss.Close()
-	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
-	cs, err := client.Connect(ctx, ct, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cs.Close()
-	result, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: tools.PostgresTool, Arguments: map[string]any{"connection_url": "\ufeff postgres://localhost/db \ufeff", "sql": "SELECT 1", "unknown": "strip"}})
-	if err != nil || result.IsError || received.Connection != "postgres://localhost/db" || received.Params == nil || received.Unknown != "" {
-		t.Fatalf("Zod semantics: %#v err=%v result=%+v", received, err, result)
+	for _, name := range []string{tools.PostgresTool, tools.MySQLTool} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+			type input struct {
+				Connection string `json:"connection_url"`
+				SQL        string `json:"sql"`
+				Params     []any  `json:"params"`
+				Unknown    string `json:"unknown"`
+			}
+			var received input
+			tools.AddTool(server, &mcp.Tool{Name: name}, func(_ context.Context, _ *mcp.CallToolRequest, in input) (*mcp.CallToolResult, any, error) {
+				received = in
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "ok"}}}, nil, nil
+			})
+			ct, st := mcp.NewInMemoryTransports()
+			ss, err := server.Connect(ctx, st, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ss.Close()
+			client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+			cs, err := client.Connect(ctx, ct, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cs.Close()
+			result, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: map[string]any{"connection_url": "\ufeff postgres://localhost/db \ufeff", "sql": "SELECT 1", "unknown": "strip"}})
+			if err != nil || result.IsError || received.Connection != "postgres://localhost/db" || received.Params == nil || received.Unknown != "" {
+				t.Fatalf("Zod semantics: %#v err=%v result=%+v", received, err, result)
+			}
+		})
 	}
 }

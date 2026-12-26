@@ -1,7 +1,10 @@
+import { resolve } from "node:path";
+
 import { render } from "ink";
 
 import type { InteractionSummary } from "@/bootstrap/interaction-summary.js";
 import { recover, recordError, recordExit } from "@/bootstrap/recover.js";
+import { resolveSessionId } from "@/bootstrap/session.js";
 import type { RuntimeMode } from "@/cli.js";
 import { hydrateConfigEnv, loadConfig, memoryEnabled } from "@/config/index.js";
 import { initLogger, logger } from "@/logger/index.js";
@@ -24,6 +27,7 @@ import {
   subscribeTerminalTheme,
 } from "@/ui/terminal-theme.js";
 import { asErrorString } from "@/utils/index.js";
+import { canonicalPath } from "@/utils/paths.js";
 
 async function runA2aMode(address?: string): Promise<void> {
   await initializeTelemetry();
@@ -110,8 +114,15 @@ async function runUiMode(
 ): Promise<void> {
   await initializeTelemetry();
   let cfg;
+  let resume = mode.resume;
+  const options = { ...mode.options };
   try {
-    cfg = loadConfig(mode.options?.config, { allowEmptyProviders: true });
+    const cwd = canonicalPath(options.cwd ?? process.cwd());
+    if (options.config) {
+      options.config = resolve(cwd, options.config);
+    }
+    resume ??= resolveSessionId(cwd, options);
+    cfg = loadConfig(options.config, { allowEmptyProviders: true });
   } catch (err) {
     captureTelemetryError(err, "config");
     console.error(`Error: ${asErrorString(err)}`);
@@ -153,8 +164,8 @@ async function runUiMode(
           subscribeTerminalTheme(terminalInput, listener)
         }
         {...appProps}
-        invocationOptions={mode.options}
-        resume={mode.resume}
+        invocationOptions={options}
+        resume={resume}
         onExitSummary={(summary) => {
           interactionSummary = summary;
         }}

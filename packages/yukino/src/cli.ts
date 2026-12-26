@@ -147,7 +147,7 @@ function createCliCommand(): Command {
     .addOption(
       new Option(
         "--continue",
-        "Continue the latest session in the selected cwd",
+        "Continue the latest nonempty, unarchived session in the selected directory",
       ).conflicts("session"),
     )
     .option("--cwd <path>", "Working directory", nonEmpty)
@@ -162,11 +162,10 @@ function createCliCommand(): Command {
     .option("--session <id>", "Existing session ID", nonEmpty)
     .option("--name <name>", "Session name", nonEmpty)
     .addOption(
-      new Option("--no-persist", "Keep this invocation in memory").conflicts([
-        "resume",
-        "session",
-        "continue",
-      ]),
+      new Option(
+        "--no-persist",
+        "Keep this session in memory only (cannot resume)",
+      ).conflicts(["resume", "session", "continue"]),
     )
     .option("--tools <names>", "Comma-separated tool allowlist", toolNames)
     .option(

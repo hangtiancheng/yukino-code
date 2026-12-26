@@ -1,71 +1,72 @@
-// Package config loads the MCP server's JSON/JSONC configuration at startup.
+// Package config resolves MCP settings before backend initialization.
 package config
 
 import (
-	"bytes"
-	"encoding/json"
+	"cmp"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
-
-	"github.com/tidwall/jsonc"
 )
 
-const DefaultPath = ".config.jsonc"
-
 type EmbeddingConfig struct {
-	Model   string `json:"model"`
-	BaseURL string `json:"base_url"`
-	APIKey  string `json:"api_key"`
+	Model   string
+	BaseURL string
+	APIKey  string
 }
+
 type EmbeddingConfigResult struct {
 	OK     bool
 	Config EmbeddingConfig
 	Reason string
 }
+
 type RedisConfig struct {
-	URL string `json:"url"`
+	URL string
 }
+
 type IndexConfig struct {
-	DBPath string `json:"db_path"`
+	DBPath string
 }
+
 type GitHubConfig struct {
-	Token    string `json:"token"`
-	BaseURL  string `json:"base_url"`
-	Hostname string `json:"hostname"`
+	NativeToken     string
+	EnterpriseToken string
+	Token           string
+	BaseURL         string
+	Hostname        string
 }
+
 type MinioConfig struct {
-	Endpoint     string `json:"endpoint"`
-	AccessKey    string `json:"access_key"`
-	SecretKey    string `json:"secret_key"`
-	Region       string `json:"region"`
-	SessionToken string `json:"session_token"`
+	Endpoint     string
+	AccessKey    string
+	SecretKey    string
+	Region       string
+	SessionToken string
 }
+
 type ClickhouseConfig struct {
-	URL      string `json:"url"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Database string `json:"database"`
+	URL      string
+	Username string
+	Password string
+	Database string
 }
+
 type EtcdConfig struct {
-	URL string `json:"url"`
+	URL string
 }
-type MilvusConfig struct {
-	URL      string `json:"url"`
-	Token    string `json:"token"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Database string `json:"database"`
-}
+
+type MilvusConfig struct{ URL, Token, Database string }
+
 type GrafanaConfig struct {
-	BaseURL  string `json:"base_url"`
-	Token    string `json:"token"`
-	Username string `json:"username"`
-	Password string `json:"password"`
+	BaseURL  string
+	Token    string
+	Username string
+	Password string
 }
+
 type TLSConfig struct {
 	CAFile             string `json:"ca_file"`
 	CertFile           string `json:"cert_file"`
@@ -73,180 +74,165 @@ type TLSConfig struct {
 	ServerName         string `json:"server_name"`
 	InsecureSkipVerify bool   `json:"insecure_skip_verify"`
 }
+
 type KafkaConfig struct {
-	Brokers          string     `json:"brokers"`
-	ClientID         string     `json:"client_id"`
-	Username         string     `json:"username"`
-	Password         string     `json:"password"`
-	SASLMechanism    string     `json:"sasl_mechanism"`
-	SecurityProtocol string     `json:"security_protocol"`
-	TLS              *TLSConfig `json:"tls"`
-}
-type PrometheusConfig struct {
-	BaseURL  string `json:"base_url"`
-	Token    string `json:"token"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-type PostgresConfig struct {
-	URL string `json:"url"`
+	Brokers          string
+	ClientID         string
+	Username         string
+	Password         string
+	SASLMechanism    string
+	SecurityProtocol string
 }
 
-// MySQLConfig contains protocol connection options, never a URL or DSN.
-type MySQLConfig struct {
-	Host           string            `json:"host"`
-	Port           int               `json:"port"`
-	Socket         string            `json:"socket"`
-	Username       string            `json:"username"`
-	Password       string            `json:"password"`
-	Database       string            `json:"database"`
-	TimeoutMS      int               `json:"timeout_ms"`
-	ReadTimeoutMS  int               `json:"read_timeout_ms"`
-	WriteTimeoutMS int               `json:"write_timeout_ms"`
-	Charset        string            `json:"charset"`
-	Collation      string            `json:"collation"`
-	Timezone       string            `json:"timezone"`
-	TLS            *TLSConfig        `json:"tls"`
-	Session        map[string]string `json:"session"`
+type PrometheusConfig struct {
+	BaseURL  string
+	Token    string
+	Username string
+	Password string
 }
+
+type PostgresConfig struct {
+	URL string
+}
+
+type MySQLConfig struct{ URL string }
+
 type MongoDBConfig struct {
-	URL      string `json:"url"`
-	Database string `json:"database"`
+	URL      string
+	Database string
 }
+
 type AppConfig struct {
-	Embedding  EmbeddingConfigResult `json:"-"`
-	Index      IndexConfig           `json:"index"`
-	Redis      RedisConfig           `json:"redis"`
-	GitHub     GitHubConfig          `json:"github"`
-	Postgres   PostgresConfig        `json:"postgres"`
-	MySQL      MySQLConfig           `json:"mysql"`
-	MongoDB    MongoDBConfig         `json:"mongodb"`
-	Prometheus PrometheusConfig      `json:"prometheus"`
-	Grafana    GrafanaConfig         `json:"grafana"`
-	Minio      MinioConfig           `json:"minio"`
-	Clickhouse ClickhouseConfig      `json:"clickhouse"`
-	Etcd       EtcdConfig            `json:"etcd"`
-	Milvus     MilvusConfig          `json:"milvus"`
-	Kafka      KafkaConfig           `json:"kafka"`
-	DocsDir    string                `json:"docs_dir"`
-	Host       string                `json:"host"`
-	Port       int                   `json:"port"`
-	Transport  string                `json:"transport"`
+	Embedding  EmbeddingConfigResult
+	Index      IndexConfig
+	Redis      RedisConfig
+	GitHub     GitHubConfig
+	Postgres   PostgresConfig
+	MySQL      MySQLConfig
+	MongoDB    MongoDBConfig
+	Prometheus PrometheusConfig
+	Grafana    GrafanaConfig
+	Minio      MinioConfig
+	Clickhouse ClickhouseConfig
+	Etcd       EtcdConfig
+	Milvus     MilvusConfig
+	Kafka      KafkaConfig
+	DocsDir    string
+	Host       string
+	Port       int
+	Transport  string
 }
 
 var current atomic.Pointer[AppConfig]
 
-func init() { Set(Defaults()) }
-func Defaults() AppConfig {
-	home, _ := os.UserHomeDir()
-	return AppConfig{
-		Embedding: resolveEmbedding(EmbeddingConfig{}, "openai"),
-		Index:     IndexConfig{DBPath: filepath.Join(home, ".yukino", "index.sqlite")},
-		DocsDir:   filepath.Join(home, ".yukino", "docs"),
-		Redis:     RedisConfig{URL: "redis://localhost:6379"},
-		Minio:     MinioConfig{Region: "us-east-1"},
-		Kafka:     KafkaConfig{ClientID: "yukino-mcp"},
-		MySQL:     MySQLConfig{Host: "localhost", Port: 3306, TimeoutMS: 10000, Collation: "utf8mb4_unicode_ci"},
-		Host:      "127.0.0.1", Port: 3300, Transport: "stdio",
-	}
-}
+func init()               { Set(Defaults()) }
+func Defaults() AppConfig { return FromEnv(nil) }
+func Set(cfg AppConfig)   { current.Store(&cfg) }
+func Load() AppConfig     { return *current.Load() }
 
-// Set installs an immutable snapshot before modules are initialized.
-func Set(cfg AppConfig) { current.Store(&cfg) }
-func Load() AppConfig   { return *current.Load() }
-func LoadFile(path string) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("read configuration %q: %w", path, err)
-	}
-	cfg, err := Parse(data)
-	if err != nil {
-		return fmt.Errorf("configuration %q: %w", path, err)
-	}
-	Set(cfg)
-	return nil
-}
-
-// Parse accepts JSON and JSONC and rejects unknown fields, including legacy DSNs.
-func Parse(data []byte) (AppConfig, error) {
-	data = jsonc.ToJSON(data)
-	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
-		return AppConfig{}, fmt.Errorf("configuration must be a JSON object")
-	}
-	file := struct {
-		AppConfig
-		Embedding struct {
-			EmbeddingConfig
-			Protocol string `json:"protocol"`
-		} `json:"embedding"`
-	}{AppConfig: Defaults()}
-	file.Embedding.Protocol = "openai"
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&file); err != nil {
-		return AppConfig{}, err
-	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		return AppConfig{}, fmt.Errorf("configuration must contain exactly one JSON object")
-	}
-	cfg := file.AppConfig
-	if cfg.Port < 1 || cfg.Port > 65535 {
-		return AppConfig{}, fmt.Errorf("port must be between 1 and 65535")
-	}
-	if cfg.Transport != "stdio" && cfg.Transport != "http" {
-		return AppConfig{}, fmt.Errorf("transport must be stdio or http")
-	}
-	var sections map[string]json.RawMessage
-	_ = json.Unmarshal(data, &sections)
-	if raw, ok := sections["mysql"]; ok {
-		var credentials map[string]json.RawMessage
-		_ = json.Unmarshal(raw, &credentials)
-		password, hasPassword := credentials["password"]
-		if strings.TrimSpace(cfg.MySQL.Username) == "" || !hasPassword || bytes.Equal(bytes.TrimSpace(password), []byte("null")) {
-			return AppConfig{}, fmt.Errorf("mysql requires username and password (use an empty password string if needed)")
+func FromEnv(env map[string]string) AppConfig {
+	get := func(keys ...string) string {
+		for _, key := range keys {
+			if v := env[key]; strings.TrimSpace(v) != "" {
+				return v
+			}
 		}
+		return ""
 	}
-	if cfg.MySQL.Port < 1 || cfg.MySQL.Port > 65535 {
-		return AppConfig{}, fmt.Errorf("mysql.port must be between 1 and 65535")
+	endpoint := func(keys ...string) string { return strings.TrimRight(get(keys...), "/") }
+	home, _ := os.UserHomeDir()
+	port, err := strconv.Atoi(strings.TrimSpace(get("PORT")))
+	if err != nil || port < 1 || port > 65535 {
+		port = 3300
 	}
-	if cfg.MySQL.TimeoutMS <= 0 || cfg.MySQL.ReadTimeoutMS < 0 || cfg.MySQL.WriteTimeoutMS < 0 {
-		return AppConfig{}, fmt.Errorf("mysql timeout_ms must be positive; read_timeout_ms and write_timeout_ms must be nonnegative")
+	transport := "stdio"
+	if env["MCP_TRANSPORT"] == "http" {
+		transport = "http"
 	}
-	if cfg.MySQL.Socket == "" && strings.TrimSpace(cfg.MySQL.Host) == "" {
-		return AppConfig{}, fmt.Errorf("mysql.host or mysql.socket is required")
+	token := get("MILVUS_TOKEN")
+	if token == "" && (get("MILVUS_USERNAME") != "" || get("MILVUS_PASSWORD") != "") {
+		token = get("MILVUS_USERNAME") + ":" + get("MILVUS_PASSWORD")
 	}
-	cfg.Embedding = resolveEmbedding(file.Embedding.EmbeddingConfig, file.Embedding.Protocol)
-	cfg.GitHub.BaseURL = strings.TrimRight(cfg.GitHub.BaseURL, "/")
-	cfg.Grafana.BaseURL = strings.TrimRight(cfg.Grafana.BaseURL, "/")
-	cfg.Prometheus.BaseURL = strings.TrimRight(cfg.Prometheus.BaseURL, "/")
-	cfg.Minio.Endpoint = strings.TrimRight(cfg.Minio.Endpoint, "/")
-	cfg.Clickhouse.URL = strings.TrimRight(cfg.Clickhouse.URL, "/")
-	cfg.Etcd.URL = normalizeEtcdURL(cfg.Etcd.URL)
-	cfg.Milvus.URL = strings.TrimRight(cfg.Milvus.URL, "/")
-	if cfg.Milvus.Token == "" && (cfg.Milvus.Username != "" || cfg.Milvus.Password != "") {
-		cfg.Milvus.Token = cfg.Milvus.Username + ":" + cfg.Milvus.Password
+	return AppConfig{
+		Host:      cmp.Or(get("HOST"), "127.0.0.1"),
+		Port:      port,
+		Transport: transport,
+		Index:     IndexConfig{DBPath: cmp.Or(get("YUKINO_INDEX_DB"), filepath.Join(home, ".yukino", "yukino.db"))},
+		DocsDir:   cmp.Or(get("YUKINO_DOCS_DIR"), filepath.Join(home, ".yukino", "docs")),
+		Embedding: resolveEmbedding(EmbeddingConfig{
+			Model:   get("EMBEDDING_MODEL"),
+			BaseURL: get("EMBEDDING_BASE_URL"),
+			APIKey:  get("EMBEDDING_API_KEY", "OPENAI_API_KEY"),
+		}, cmp.Or(get("EMBEDDING_PROTOCOL"), "openai")),
+		GitHub: GitHubConfig{
+			NativeToken:     get("GH_TOKEN"),
+			EnterpriseToken: get("GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"),
+			Token:           strings.TrimSpace(get("GITHUB_TOKEN", "GH_TOKEN")),
+			BaseURL:         endpoint("GITHUB_BASE_URL"),
+			Hostname:        get("GH_HOST"),
+		},
+		Redis:    RedisConfig{URL: cmp.Or(get("REDIS_URL"), "redis://localhost:6379")},
+		Postgres: PostgresConfig{URL: get("POSTGRES_URL", "POSTGRESQL_URL", "DATABASE_URL")},
+		MySQL:    MySQLConfig{URL: get("MYSQL_URL")},
+		MongoDB:  MongoDBConfig{URL: get("MONGODB_URL"), Database: get("MONGODB_DATABASE")},
+		Prometheus: PrometheusConfig{
+			BaseURL:  endpoint("PROMETHEUS_BASE_URL", "PROMETHEUS_URL"),
+			Token:    get("PROMETHEUS_TOKEN"),
+			Username: get("PROMETHEUS_USERNAME"),
+			Password: get("PROMETHEUS_PASSWORD"),
+		},
+		Grafana: GrafanaConfig{
+			BaseURL:  endpoint("GRAFANA_BASE_URL", "GRAFANA_URL"),
+			Token:    get("GRAFANA_TOKEN", "GRAFANA_API_KEY"),
+			Username: get("GRAFANA_USERNAME"),
+			Password: get("GRAFANA_PASSWORD"),
+		},
+		Minio: MinioConfig{
+			Endpoint:     endpoint("MINIO_URL", "S3_ENDPOINT"),
+			AccessKey:    get("MINIO_ACCESS_KEY", "AWS_ACCESS_KEY_ID"),
+			SecretKey:    get("MINIO_SECRET_KEY", "AWS_SECRET_ACCESS_KEY"),
+			SessionToken: get("MINIO_SESSION_TOKEN", "AWS_SESSION_TOKEN"),
+			Region:       cmp.Or(get("MINIO_REGION", "AWS_REGION", "AWS_DEFAULT_REGION"), "us-east-1"),
+		},
+		Clickhouse: ClickhouseConfig{
+			URL:      endpoint("CLICKHOUSE_URL", "CLICKHOUSE_HTTP_URL"),
+			Username: get("CLICKHOUSE_USER"),
+			Password: get("CLICKHOUSE_PASSWORD"),
+			Database: get("CLICKHOUSE_DATABASE"),
+		},
+		Etcd:   EtcdConfig{URL: normalizeEtcdURL(get("ETCD_URL", "ETCD_ENDPOINTS"))},
+		Milvus: MilvusConfig{URL: endpoint("MILVUS_URL", "MILVUS_ADDRESS"), Token: token, Database: get("MILVUS_DATABASE")},
+		Kafka: KafkaConfig{
+			Brokers:          get("KAFKA_BROKERS"),
+			ClientID:         cmp.Or(get("KAFKA_CLIENT_ID"), "yukino-mcp"),
+			Username:         get("KAFKA_USERNAME"),
+			Password:         get("KAFKA_PASSWORD"),
+			SASLMechanism:    get("KAFKA_SASL_MECHANISM"),
+			SecurityProtocol: get("KAFKA_SECURITY_PROTOCOL"),
+		},
 	}
-	return cfg, nil
 }
+
 func resolveEmbedding(cfg EmbeddingConfig, protocol string) EmbeddingConfigResult {
 	if protocol != "openai" {
-		return EmbeddingConfigResult{Reason: fmt.Sprintf("unsupported embedding.protocol %q (only openai is supported)", protocol)}
+		return EmbeddingConfigResult{Reason: fmt.Sprintf("unsupported EMBEDDING_PROTOCOL %q (only openai is supported)", protocol)}
 	}
 	var missing []string
 	if strings.TrimSpace(cfg.Model) == "" {
-		missing = append(missing, "embedding.model")
+		missing = append(missing, "EMBEDDING_MODEL")
 	}
 	if strings.TrimSpace(cfg.BaseURL) == "" {
-		missing = append(missing, "embedding.base_url")
+		missing = append(missing, "EMBEDDING_BASE_URL")
 	}
 	if strings.TrimSpace(cfg.APIKey) == "" {
-		missing = append(missing, "embedding.api_key")
+		missing = append(missing, "EMBEDDING_API_KEY (or OPENAI_API_KEY)")
 	}
 	if len(missing) > 0 {
-		return EmbeddingConfigResult{Reason: "missing configuration fields: " + strings.Join(missing, ", ")}
+		return EmbeddingConfigResult{Reason: "missing environment variables: " + strings.Join(missing, ", ")}
 	}
 	return EmbeddingConfigResult{OK: true, Config: cfg}
 }
+
 func normalizeEtcdURL(raw string) string {
 	first, _, _ := strings.Cut(raw, ",")
 	first = strings.TrimSpace(first)

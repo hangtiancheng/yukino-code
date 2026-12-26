@@ -19,7 +19,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
-const description = "Operate Kafka through franz-go: produce, consume, list_topics, describe_topics, describe_cluster, create_topic, delete_topic, create_partitions, watermark_offsets and committed_offsets (-1001 means uncommitted). Uses the kafka object in JSON configuration or per-call brokers/client_id/config. Config accepts documented Kafka client options, including nested tls and sasl objects. Consume returns at most max_messages within timeout_ms and only commits returned records when auto_commit is enabled."
+const description = "Operate Kafka through franz-go: produce, consume, list_topics, describe_topics, describe_cluster, create_topic, delete_topic, create_partitions, watermark_offsets and committed_offsets (-1001 means uncommitted). Uses KAFKA_BROKERS and other Kafka server settings or per-call brokers/client_id/config. Config accepts documented Kafka client options, including nested tls and sasl objects. Consume returns at most max_messages within timeout_ms and only commits returned records when auto_commit is enabled."
 
 // Message is one record to produce. A null value writes a tombstone.
 type Message struct {

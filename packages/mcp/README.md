@@ -1,10 +1,8 @@
 # @yukino.js/mcp
 
-The **Yukino MCP server** — an official collection of MCP tools for the
-[Yukino CLI](../../README.md). It includes a semantic
-`docs_tool` RAG tool over your local Yukino knowledge base, a `create_app`
-tool that lets agents deliver interactive MCP Apps with a sandboxed UI,
-and a `github_tool` that runs GitHub CLI commands, plus PostgreSQL, MySQL, Redis, MongoDB, Prometheus, Grafana, MinIO/S3, ClickHouse, etcd, Milvus and Kafka tools.
+Connect an MCP client to 15 tools for knowledge search, interactive views, GitHub, databases and infrastructure. Run the server as a stdio child process or a local Streamable HTTP service. The [Go implementation](../../apps/mcp/README.md) shares the tool schemas, JSON settings, environment variables and default document index.
+
+[Connect](#getting-started) · [Choose a tool](#tools) · [Configure backends](#configuration) · [Troubleshoot](#troubleshooting) · [Develop](#development)
 
 [![npm](https://img.shields.io/npm/v/@yukino.js/mcp?label=npm&color=F05138)](https://www.npmjs.com/package/@yukino.js/mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f5a623.svg)](../../LICENSE)
@@ -17,22 +15,140 @@ Use **Node.js 24.6 or newer**. To connect from Yukino, install the server and ad
 npm install -g @yukino.js/mcp
 ```
 
+Start with a private `config.json`. The [stdio example](config.example.json) includes all supported fields. The [Streamable HTTP example](config.http.example.json) enables a loopback listener. Both files are also included in the npm package. Use only the sections you need. To create a local copy from the repository root, run `cp -n packages/mcp/config.example.json packages/mcp/config.json`.
+
+```json
+{
+  "transport": "stdio",
+  "redis": { "url": "redis://127.0.0.1:6379" },
+  "mysql": { "url": "mysql://reader@127.0.0.1:3306/demo" }
+}
+```
+
+Pass a trusted absolute path in the **client** launch arguments. The server can use inherited credentials to contact the configured embedding endpoint during startup, before the first tool call.
+
 ```yaml
 mcp_servers:
   - name: yukino
     command: yukino-mcp
+    args: ["--config", "/private/yukino-mcp/config.json"]
     enabled: true
 ```
 
-Run `/mcp reload` in Yukino after saving. The client starts the server over stdio. For a checkout, build the package and use `command: node` with `args: ["/absolute/path/to/packages/mcp/dist/main.js"]` to launch the built entry directly.
+Run `/mcp reload` and then `/mcp status yukino`. Check that the server connects and publishes its tools. A successful connection verifies discovery. Each backend still needs its own working configuration.
 
-The server reads environment variables and an optional `.env` in its working directory. Use `yukino-mcp --config /path/to/server.env` to select a dotenv file. A file selected by `--config` or `DOTENV_CONFIG_PATH` is required, even when the path is `.env`. Existing environment variables take precedence. Use a trusted directory and grant only the credentials needed for your tools. GitHub and database tools can make changes with those credentials. For document search, configure [the embedding provider](#configuration) before starting the server.
+**Review the account and endpoint before approving calls.** SQL, CLI commands and administrative requests run with the server's privileges. Prefer a read-only account for inspections. Some tools accept per-call targets, headers or local paths. Check those arguments as carefully as the operation itself.
 
-For project-specific setup, see [project MCP configuration](../yukino/README.md#project-level-mcp-servers-mcpjson). A broken project file does not prevent Yukino from starting. Check the agent logs for skipped declarations. The [Go server](../../apps/mcp/README.md) exposes the same catalog. Follow the [contribution guide](../../CONTRIBUTING.md) when changing tools.
+### Choose a transport
 
-The harness handles local file searches with `Grep`. The MCP server and its semantic `docs_tool` search run independently of ripgrep. The Node harness shell fallback applies to Bash commands only. Configured MCP executables must still be installed.
+| Transport       | Server process                                                                | Client configuration                                                           |
+| --------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| stdio           | Yukino starts `yukino-mcp` from its PATH                                      | Use `command` and optional `args` as above. Keep stdout for protocol messages. |
+| Streamable HTTP | Start `yukino-mcp --http --config /private/yukino-mcp/config.json` separately | Use the URL below in place of the command entry.                               |
 
-Both Yukino hosts accept `yukino --yolo` to use `bypassPermissions` for one invocation, including calls to MCP tools. Explicit restrictions, project trust, tool exposure and server-side authorization still apply. This flag belongs to the host CLI and leaves the MCP server configuration unchanged.
+```yaml
+mcp_servers:
+  - name: yukino
+    url: http://127.0.0.1:3300/mcp
+    enabled: true
+```
+
+The HTTP endpoint accepts MCP POST requests without authentication. Keep it on a trusted loopback interface. A browser GET returns 405. Set `HOST` and `PORT` to change the bind address, or `MCP_TRANSPORT=http` to select HTTP without the flag.
+
+### Select a configuration file
+
+The Go and TypeScript executables use the same settings. They read **at most one file** at startup.
+
+1. `--config PATH` selects an explicit file. Otherwise `DOTENV_CONFIG_PATH` selects one. Explicit files must exist and be readable.
+2. Without either option, the server uses only process variables and defaults. It never searches the working directory for `config.json` or `.env`. Relative paths resolve from the server working directory, including paths inside the selected file.
+3. A `.json` suffix selects strict JSON with nested objects. Unknown fields, invalid types, comments and trailing commas fail validation. Other names select [dotenv syntax](.env.example). Explicit dotenv files need at least one assignment. Neither format expands shell expressions.
+4. JSON keys map to [environment names](src/shared/settings.json). Existing environment entries win over file entries of the same name, including empty strings. Blank values then use the normal fallback. `--http` takes priority over `MCP_TRANSPORT`. Restart the server to pick up changes.
+
+For example, `{"docs_dir":"/srv/docs","index":{"db_path":"/srv/index.db"},"embedding":{"model":"example","base_url":"https://embeddings.example.com/v1"}}` sets the collection, storage and embedding endpoint. Provide `EMBEDDING_API_KEY` separately. The [configuration table](#configuration) covers credentials and aliases. To use a private dotenv file, pass `--config /private/yukino-mcp.env` instead.
+
+### Client environment and headers
+
+Choose the file by who reads it.
+
+| File                            | Reader                           | What goes there                                                                 |
+| ------------------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
+| `config.json` or a dotenv file  | MCP server                       | Listener, backend URLs, credentials and document index                          |
+| `~/.yukino/config.yaml`         | Yukino host                      | Named entries under `mcp_servers`. Use `transport` for the connection type.     |
+| `.mcp.json` in the project root | Yukino host after trust approval | A `mcpServers` object keyed by server name. Use `type` for the connection type. |
+
+**Stdio.** The host launches a child. Use an executable and an argument array. Add `env` to the client entry for child variables. This example uses the locally built Node entry. For [Go](../../apps/mcp/README.md#connect-a-client), use the absolute binary path as `command` and remove the first argument.
+
+```yaml
+mcp_servers:
+  - name: local-docs
+    transport: stdio
+    command: node
+    args:
+      [
+        "/absolute/path/to/packages/mcp/dist/main.js",
+        "--config",
+        "/private/yukino-mcp/config.json",
+      ]
+    env:
+      MCP_TRANSPORT: stdio
+      YUKINO_DOCS_DIR: "/absolute/path/to/docs"
+      EMBEDDING_MODEL: "your-embedding-model"
+      EMBEDDING_BASE_URL: "https://embeddings.example.com/v1"
+      EMBEDDING_API_KEY: "$DOCS_PROVIDER_KEY"
+```
+
+**Streamable HTTP.** Start the service separately with the [HTTP settings](config.http.example.json) or `--http`. Set backend environment variables in the service process. For a trusted gateway that requires a bearer token and tenant header, set `MCP_GATEWAY_TOKEN` and `MCP_TENANT` in the client's environment. Replace the gateway URL with your own.
+
+```yaml
+mcp_servers:
+  - name: private-gateway
+    transport: http
+    url: "https://mcp.example.com/mcp"
+    headers:
+      Authorization: "Bearer $MCP_GATEWAY_TOKEN"
+      X-Tenant: "$MCP_TENANT"
+```
+
+For API-key authentication, replace `Authorization` with `X-API-Key: "$MCP_GATEWAY_KEY"` if the gateway expects that header. For [OAuth](../yukino/README.md#mcp-commands-and-resources), use the user configuration and omit credential headers. The bundled listener does not enforce these headers. Tool-level `headers` such as those on `grafana_tool` target the backend API. They are separate from the headers Yukino sends to the MCP endpoint.
+
+**Project file.** Copy one entry into the project's `.mcp.json`. Replace paths and remove the unused entry when connecting to one instance. This example keeps secrets out of version control. Project permissions and server exposure still apply.
+
+```json
+{
+  "mcpServers": {
+    "local": {
+      "type": "stdio",
+      "command": "yukino-mcp",
+      "args": ["--config", "/private/yukino-mcp/config.json"],
+      "env": { "MCP_TRANSPORT": "stdio" }
+    },
+    "service": {
+      "type": "http",
+      "url": "http://127.0.0.1:3300/mcp",
+      "headers": { "X-Client": "yukino" }
+    }
+  }
+}
+```
+
+**Expansion rules.** Yukino expands `$VAR`, `${VAR}` and `${VAR:-default}` when connecting. An unset required variable fails the connection. A default applies when the variable is absent. Entries in `env` are resolved first against the parent environment. Their values are then available to `command`, `args`, `url` and `headers`. HTTP entries can use `env` for this substitution. They cannot change a running server's environment.
+
+- User configuration supports `inherit_env: false` to limit environment inheritance and `expand_env: false` to pass literal dollar signs. Supply absolute executable paths and explicit values when isolating a child.
+- [Project files](../yukino/README.md#project-level-mcp-servers-mcpjson) have a restricted environment. Use explicit project values or permitted host path and locale variables. Put credentials and OAuth clients in user configuration.
+- Each enabled entry selects one of `command` or `url`. Use `stdio` for commands and `http` for URLs. Both implementations reject `sse`. The only server network route is `POST /mcp`.
+
+### Verify a connection
+
+Run `/mcp reload` and `/mcp status <name>` in Yukino. For a local HTTP listener, test tool discovery directly from another terminal.
+
+```sh
+curl -fsS http://127.0.0.1:3300/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+Expect a JSON response with `result.tools`. The Accept header is part of Streamable HTTP negotiation. A successful discovery does not verify backend credentials. Follow it with a narrow read such as `SELECT 1` on a read-only connection.
 
 ## Image results and host responsibilities
 
@@ -46,7 +162,28 @@ When diagnosing a missing image, check the response MIME type, decode the base64
 
 ## Tools
 
-[Public tool names](./src/tools/names.ts) and [registered modules](./src/tools/index.ts) define the server catalog.
+| Use case                        | Tools                                                                                                                                  | First check                                                        |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Search a local collection       | [`docs_sync`](#docs_sync), [`docs_tool`](#docs_tool)                                                                                   | Index one non-sensitive document and search for a phrase from it   |
+| Show an interactive result      | [`create_app`](#create_app)                                                                                                            | Open a small HTML document in a client that supports MCP Apps      |
+| Work with GitHub                | [`github_tool`](#github_tool)                                                                                                          | Confirm `gh` is installed and authenticated for the server account |
+| Query databases                 | [`postgres_tool` and `mysql_tool`](#postgres_tool--mysql_tool), [`mongodb_tool`](#mongodb_tool), [`clickhouse_tool`](#clickhouse_tool) | Confirm the database and connection account                        |
+| Inspect running services        | [`prometheus_tool`](#prometheus_tool), [`grafana_tool`](#grafana_tool)                                                                 | Query `up` or request `/api/health`                                |
+| Access keys, vectors or objects | [`redis_tool`](#redis_tool), [`etcd_tool`](#etcd_tool), [`milvus_tool`](#milvus_tool), [`minio_tool`](#minio_tool)                     | Start with a bounded read                                          |
+| Inspect a stream                | [`kafka_tool`](#kafka_tool)                                                                                                            | List topics before consuming or producing records                  |
+
+The JSON and JSONL examples below show individual `params` objects for MCP `tools/call`. Send one through your MCP client at a time. The client supplies the JSON-RPC envelope. Examples that write, merge, publish or delete data belong in disposable environments.
+
+### `docs_sync`
+
+Set `YUKINO_DOCS_DIR` to a directory of Markdown or text files. Configure an OpenAI-compatible embeddings base URL, model and key. Indexing sends document chunks to the embedding endpoint. Check that every file in the directory may be shared with that provider.
+
+```jsonl
+{"name":"docs_sync","arguments":{}}
+{"name":"docs_tool","arguments":{"query":"How do I run the release checks?","top_k":3}}
+```
+
+`docs_sync` takes no arguments and waits for indexing to finish. Run it after editing the collection. Changes replace chunks and content hashes atomically. Embedding or file-read failures preserve the last indexed version. An initial search against an empty index may report that indexing is still in progress.
 
 ### `docs_tool`
 
@@ -61,20 +198,21 @@ and `EMBEDDING_API_KEY` or `OPENAI_API_KEY`. Other tools can run without these s
 - **Input** — `query` (natural language), `top_k` (1–10, default 3).
 - **Output** — the most relevant document chunks with source file, section title,
   and similarity score, also returned as structured documents.
-- **Degraded mode** — if the index or the embedding provider is unavailable, the
-  tool returns an honest error rather than failing silently.
-
-`docs_sync` takes no arguments and waits for indexing to finish. Use it after
-editing the knowledge base. Changes replace chunks and content hashes atomically;
-embedding or file-read failures preserve the last indexed version. An initial
-search against an empty index reports when indexing is still in progress.
+- **Errors** identify an unavailable index or embedding provider. A text search of the project uses the host's `Grep` tool separately.
 
 ### `create_app`
 
-Delivers an interactive MCP App: the agent provides an HTML
-string and a title, and the tool renders it in a sandboxed iframe (no storage or
-cookies; external assets restricted to popular CDNs). Hosts without MCP Apps
-support fall back to a text note.
+Supply a self-contained HTML document of 1–200,000 characters and an optional title of 1–120 characters (default `MCP App`). The [resource definition](./src/tools/create-app/tool.ts) lists permitted external asset domains. A compatible host loads `ui://create-app/create-app.html` in a sandboxed frame without storage or cookies. Other hosts receive a text note.
+
+```json
+{
+  "name": "create_app",
+  "arguments": {
+    "title": "Build report",
+    "html": "<!doctype html><title>Build</title><details><summary>3 checks passed</summary>Types, lint, tests</details>"
+  }
+}
+```
 
 ### `github_tool`
 
@@ -101,13 +239,13 @@ reviews/merges, Actions, releases/assets, projects, REST and GraphQL.
 Use `--help` to discover subcommands, `--json`/`--jq` to focus results, and
 `gh api --paginate --slurp` or GraphQL cursors to control pagination.
 
-```json
-{"tool":"github_tool","arguments":{"args":["pr","list","--repo","owner/repo","--json","number,title,state"]}}
-{"tool":"github_tool","arguments":{"args":["pr","merge","3","--repo","owner/repo","--squash"]}}
-{"tool":"github_tool","arguments":{"args":["api","repos/owner/repo/issues/7","--method","PATCH","--input","-"],"stdin":"{\"state\":\"closed\",\"labels\":[]}"}}
-{"tool":"github_tool","arguments":{"args":["api","graphql","-f","query=query { viewer { login } }"]}}
-{"tool":"github_tool","arguments":{"args":["api","repos/owner/repo/issues","--paginate","--slurp"]}}
-{"tool":"github_tool","arguments":{"args":["api","repos/owner/repo/actions/artifacts/123/zip"],"response_format":"base64"}}
+```jsonl
+{"name":"github_tool","arguments":{"args":["pr","list","--repo","owner/repo","--json","number,title,state"]}}
+{"name":"github_tool","arguments":{"args":["pr","merge","3","--repo","owner/repo","--squash"]}}
+{"name":"github_tool","arguments":{"args":["api","repos/owner/repo/issues/7","--method","PATCH","--input","-"],"stdin":"{\"state\":\"closed\",\"labels\":[]}"}}
+{"name":"github_tool","arguments":{"args":["api","graphql","-f","query=query { viewer { login } }"]}}
+{"name":"github_tool","arguments":{"args":["api","repos/owner/repo/issues","--paginate","--slurp"]}}
+{"name":"github_tool","arguments":{"args":["api","repos/owner/repo/actions/artifacts/123/zip"],"response_format":"base64"}}
 ```
 
 ### `postgres_tool` / `mysql_tool`
@@ -118,8 +256,9 @@ There is no SQL allowlist, read-only mode or confirmation step.
 
 - **Input** — `sql`, optional `params` (default `[]`), optional `connection_url`.
 - **Connections** — PostgreSQL uses `POSTGRES_URL`, falling back to
-  `POSTGRESQL_URL` then `DATABASE_URL`; MySQL uses `MYSQL_URL`.
+  `POSTGRESQL_URL` then `DATABASE_URL`. MySQL uses `MYSQL_URL` or `mysql.url` in JSON.
   `connection_url` overrides the configured target for that call.
+- **MySQL URLs** — Use `mysql://user:password@host:3306/database` and percent-encode credentials and database names. The default port is 3306. Both implementations accept `ssl=true` for verified TLS, `ssl=false`, `socketPath` and `timezone` (`local`, `Z` or a signed offset such as `%2B08:00`). Unknown or repeated options fail the call.
 - **Parameters** — PostgreSQL uses `$1`, `$2`, etc.; MySQL uses `?`.
   PostgreSQL multi-statement calls require an empty `params` array.
 - **Output** — PostgreSQL returns `results` with each statement's `command`,
@@ -132,9 +271,11 @@ Put a complete transaction or session-dependent statement sequence in one call;
 session state does not persist between calls. Unconfigured backends report the
 missing environment variable when called and do not prevent server startup.
 
-```json
-{"tool":"postgres_tool","arguments":{"sql":"UPDATE jobs SET state = $1 WHERE id = $2 RETURNING *","params":["done",7]}}
-{"tool":"mysql_tool","arguments":{"connection_url":"mysql://user:password@localhost:3306/demo","sql":"START TRANSACTION; CREATE TABLE example(id INT); INSERT INTO example VALUES (1); SELECT * FROM example; COMMIT;"}}
+```jsonl
+{"name":"postgres_tool","arguments":{"sql":"SELECT $1::integer AS sample","params":[42]}}
+{"name":"mysql_tool","arguments":{"sql":"SELECT ? AS sample","params":[42]}}
+{"name":"postgres_tool","arguments":{"sql":"UPDATE jobs SET state = $1 WHERE id = $2 RETURNING *","params":["done",7]}}
+{"name":"mysql_tool","arguments":{"connection_url":"mysql://user:password@localhost:3306/demo","sql":"START TRANSACTION; CREATE TABLE example(id INT); INSERT INTO example VALUES (1); SELECT * FROM example; COMMIT;"}}
 ```
 
 ### `redis_tool`
@@ -153,9 +294,9 @@ same order. A command failure stops the batch and returns `isError: true`,
 completed replies and the zero-based `failed_command_index`; earlier commands
 may already have executed.
 
-```json
-{"tool":"redis_tool","arguments":{"commands":[["SET","example","hello world"],["GET","example"],["DEL","example"]]}}
-{"tool":"redis_tool","arguments":{"commands":[["SELECT","2"],["MULTI"],["INCR","counter"],["EXPIRE","counter","60"],["EXEC"]]}}
+```jsonl
+{"name":"redis_tool","arguments":{"commands":[["SET","example","hello world"],["GET","example"],["DEL","example"]]}}
+{"name":"redis_tool","arguments":{"commands":[["SELECT","2"],["MULTI"],["INCR","counter"],["EXPIRE","counter","60"],["EXEC"]]}}
 ```
 
 ### `mongodb_tool`
@@ -173,9 +314,9 @@ under `data` as canonical Extended JSON, preserving ObjectIds, timestamps,
 64-bit integers and cursor batches. Control find results with MongoDB command
 fields such as `filter`, `projection`, `sort`, `skip`, `limit` and `batchSize`.
 
-```json
-{"tool":"mongodb_tool","arguments":{"database":"demo","command":{"find":"users","filter":{"active":true},"limit":10,"batchSize":10}}}
-{"tool":"mongodb_tool","arguments":{"database":"demo","command":{"update":"users","updates":[{"q":{"_id":{"$oid":"507f1f77bcf86cd799439011"}},"u":{"$set":{"active":false}},"multi":false}]}}}
+```jsonl
+{"name":"mongodb_tool","arguments":{"database":"demo","command":{"find":"users","filter":{"active":true},"limit":10,"batchSize":10}}}
+{"name":"mongodb_tool","arguments":{"database":"demo","command":{"update":"users","updates":[{"q":{"_id":{"$oid":"507f1f77bcf86cd799439011"}},"u":{"$set":{"active":false}},"multi":false}]}}}
 ```
 
 ### `prometheus_tool`
@@ -199,11 +340,11 @@ flags and account privileges still determine available operations.
   non-JSON endpoints. HTTP errors and Prometheus `status: "error"` responses
   retain their response data and set `isError: true`.
 
-```json
-{"tool":"prometheus_tool","arguments":{"path":"/api/v1/query","params":{"query":"up"}}}
-{"tool":"prometheus_tool","arguments":{"path":"/api/v1/query_range","params":{"query":"rate(http_requests_total[5m])","start":1700000000,"end":1700000600,"step":"15s"}}}
-{"tool":"prometheus_tool","arguments":{"path":"/api/v1/series","params":{"match[]":["up","process_cpu_seconds_total"]}}}
-{"tool":"prometheus_tool","arguments":{"path":"/-/reload","method":"POST"}}
+```jsonl
+{"name":"prometheus_tool","arguments":{"path":"/api/v1/query","params":{"query":"up"}}}
+{"name":"prometheus_tool","arguments":{"path":"/api/v1/query_range","params":{"query":"rate(http_requests_total[5m])","start":1700000000,"end":1700000600,"step":"15s"}}}
+{"name":"prometheus_tool","arguments":{"path":"/api/v1/series","params":{"match[]":["up","process_cpu_seconds_total"]}}}
+{"name":"prometheus_tool","arguments":{"path":"/-/reload","method":"POST"}}
 ```
 
 ### `grafana_tool`
@@ -231,12 +372,12 @@ This tool shares the same authenticated HTTP-passthrough plumbing as
 - **Output** — `{status_code, data}` with the complete JSON response or text for
   non-JSON endpoints. Non-2xx responses retain their body and set `isError: true`.
 
-```json
-{"tool":"grafana_tool","arguments":{}}
-{"tool":"grafana_tool","arguments":{"path":"/api/search","params":{"query":"my-dashboard"}}}
-{"tool":"grafana_tool","arguments":{"path":"/api/dashboards/uid/abc123"}}
-{"tool":"grafana_tool","arguments":{"path":"/api/ds/query","method":"POST","body":{"queries":[{"refId":"A","datasource":{"uid":"prometheus"},"expr":"up"}]}}}
-{"tool":"grafana_tool","arguments":{"path":"/api/dashboards/db","method":"POST","body":{"dashboard":{"title":"Demo","panels":[]},"overwrite":true}}}
+```jsonl
+{"name":"grafana_tool","arguments":{}}
+{"name":"grafana_tool","arguments":{"path":"/api/search","params":{"query":"my-dashboard"}}}
+{"name":"grafana_tool","arguments":{"path":"/api/dashboards/uid/abc123"}}
+{"name":"grafana_tool","arguments":{"path":"/api/ds/query","method":"POST","body":{"queries":[{"refId":"A","datasource":{"uid":"prometheus"},"expr":"up"}]}}}
+{"name":"grafana_tool","arguments":{"path":"/api/dashboards/db","method":"POST","body":{"dashboard":{"title":"Demo","panels":[]},"overwrite":true}}}
 ```
 
 ### `minio_tool`
@@ -263,12 +404,12 @@ is required.
 - **Output** — `{status_code, headers, size, body?|body_base64?, truncated?,
 saved_to?}`. Non-2xx responses keep their body and set `isError: true`.
 
-```json
-{"tool":"minio_tool","arguments":{}}
-{"tool":"minio_tool","arguments":{"bucket":"data","query":{"list-type":2,"prefix":"logs/"}}}
-{"tool":"minio_tool","arguments":{"method":"PUT","bucket":"data","key":"hello.txt","body":"hello world","headers":{"content-type":"text/plain"}}}
-{"tool":"minio_tool","arguments":{"bucket":"data","key":"hello.txt","save_path":"/tmp/hello.txt"}}
-{"tool":"minio_tool","arguments":{"method":"DELETE","bucket":"data","key":"hello.txt"}}
+```jsonl
+{"name":"minio_tool","arguments":{}}
+{"name":"minio_tool","arguments":{"bucket":"data","query":{"list-type":2,"prefix":"logs/"}}}
+{"name":"minio_tool","arguments":{"method":"PUT","bucket":"data","key":"hello.txt","body":"hello world","headers":{"content-type":"text/plain"}}}
+{"name":"minio_tool","arguments":{"bucket":"data","key":"hello.txt","save_path":"/tmp/hello.txt"}}
+{"name":"minio_tool","arguments":{"method":"DELETE","bucket":"data","key":"hello.txt"}}
 ```
 
 ### `clickhouse_tool`
@@ -289,10 +430,10 @@ statements. There is no SQL allowlist or read-only mode.
 - **Output** — `{status_code, format, data}`. JSON-family formats are parsed into
   `data`; other formats return text. Non-2xx responses set `isError: true`.
 
-```json
-{"tool":"clickhouse_tool","arguments":{"sql":"SELECT number FROM system.numbers LIMIT 5"}}
-{"tool":"clickhouse_tool","arguments":{"sql":"SELECT {id:UInt64} AS id","params":{"id":42}}}
-{"tool":"clickhouse_tool","arguments":{"sql":"INSERT INTO t FORMAT JSONEachRow","data":"{\"a\":1}\n","format":"JSONEachRow"}}
+```jsonl
+{"name":"clickhouse_tool","arguments":{"sql":"SELECT number FROM system.numbers LIMIT 5"}}
+{"name":"clickhouse_tool","arguments":{"sql":"SELECT {id:UInt64} AS id","params":{"id":42}}}
+{"name":"clickhouse_tool","arguments":{"sql":"INSERT INTO t FORMAT JSONEachRow","data":"{\"a\":1}\n","format":"JSONEachRow"}}
 ```
 
 ### `etcd_tool`
@@ -319,11 +460,11 @@ response keys/values back to strings (binary values stay base64). Set
 - **Output** — `{status_code, data}` with decoded keys/values. Non-2xx responses
   set `isError: true`.
 
-```json
-{"tool":"etcd_tool","arguments":{"path":"/v3/kv/put","body":{"key":"app/name","value":"yukino"}}}
-{"tool":"etcd_tool","arguments":{"path":"/v3/kv/range","body":{"key":"app/"}}}
-{"tool":"etcd_tool","arguments":{"path":"/v3/lease/grant","body":{"TTL":"60","ID":"0"}}}
-{"tool":"etcd_tool","arguments":{"path":"/v3/maintenance/status","body":{}}}
+```jsonl
+{"name":"etcd_tool","arguments":{"path":"/v3/kv/put","body":{"key":"app/name","value":"yukino"}}}
+{"name":"etcd_tool","arguments":{"path":"/v3/kv/range","body":{"key":"app/name"}}}
+{"name":"etcd_tool","arguments":{"path":"/v3/lease/grant","body":{"TTL":"60","ID":"0"}}}
+{"name":"etcd_tool","arguments":{"path":"/v3/maintenance/status","body":{}}}
 ```
 
 ### `milvus_tool`
@@ -345,10 +486,10 @@ allowlist.
 - **Output** — `{status_code, data}`. A non-zero Milvus `code` or non-2xx status
   sets `isError: true`.
 
-```json
-{"tool":"milvus_tool","arguments":{}}
-{"tool":"milvus_tool","arguments":{"path":"/v2/vectordb/collections/describe","body":{"collectionName":"docs"}}}
-{"tool":"milvus_tool","arguments":{"path":"/v2/vectordb/entities/query","body":{"collectionName":"docs","filter":"id > 0","outputFields":["id","vector"],"limit":10}}}
+```jsonl
+{"name":"milvus_tool","arguments":{}}
+{"name":"milvus_tool","arguments":{"path":"/v2/vectordb/collections/describe","body":{"collectionName":"docs"}}}
+{"name":"milvus_tool","arguments":{"path":"/v2/vectordb/entities/query","body":{"collectionName":"docs","filter":"id > 0","outputFields":["id","vector"],"limit":10}}}
 ```
 
 ### `kafka_tool`
@@ -383,20 +524,24 @@ Legacy librdkafka configuration keys are rejected.
   are returned as decimal strings. `describe_cluster` returns `brokers`,
   `controller_id` and `cluster_id`.
 
-```json
-{"tool":"kafka_tool","arguments":{"operation":"list_topics"}}
-{"tool":"kafka_tool","arguments":{"operation":"list_topics","config":{"tls":{},"sasl":{"mechanism":"SCRAM-SHA-512","username":"user","password":"replace-me"}}}}
-{"tool":"kafka_tool","arguments":{"operation":"produce","topic":"events","messages":[{"key":"k1","value":"v1"}]}}
-{"tool":"kafka_tool","arguments":{"operation":"consume","topics":["events"],"group_id":"demo","from_beginning":true,"max_messages":10,"timeout_ms":5000}}
-{"tool":"kafka_tool","arguments":{"operation":"consume","assignments":[{"topic":"events","partition":0,"offset":0}],"max_messages":10}}
-{"tool":"kafka_tool","arguments":{"operation":"create_topic","topic":"new-topic","num_partitions":3,"replication_factor":1}}
-{"tool":"kafka_tool","arguments":{"operation":"watermark_offsets","topic":"events"}}
+```jsonl
+{"name":"kafka_tool","arguments":{"operation":"list_topics"}}
+{"name":"kafka_tool","arguments":{"operation":"list_topics","config":{"tls":{},"sasl":{"mechanism":"SCRAM-SHA-512","username":"user","password":"replace-me"}}}}
+{"name":"kafka_tool","arguments":{"operation":"produce","topic":"events","messages":[{"key":"k1","value":"v1"}]}}
+{"name":"kafka_tool","arguments":{"operation":"consume","topics":["events"],"group_id":"demo","from_beginning":true,"max_messages":10,"timeout_ms":5000}}
+{"name":"kafka_tool","arguments":{"operation":"consume","assignments":[{"topic":"events","partition":0,"offset":0}],"max_messages":10}}
+{"name":"kafka_tool","arguments":{"operation":"create_topic","topic":"new-topic","num_partitions":3,"replication_factor":1}}
+{"name":"kafka_tool","arguments":{"operation":"watermark_offsets","topic":"events"}}
 ```
 
 ## Configuration
 
+See the [full JSON template](config.example.json) and [field mapping](src/shared/settings.json). Use the same document collection and embedding model when sharing the default SQLite database between servers. For different collections, use separate index paths. A dimension change rebuilds the document index. To keep using an existing database at a different location, specify `index.db_path` or `YUKINO_INDEX_DB`.
+
 | Environment variable      | Description                                                        | Default                  |
 | ------------------------- | ------------------------------------------------------------------ | ------------------------ |
+| `MCP_TRANSPORT`           | `stdio` or `http`                                                  | `stdio`                  |
+| `DOTENV_CONFIG_PATH`      | Explicit JSON or dotenv file when `--config` is absent             | —                        |
 | `EMBEDDING_PROTOCOL`      | Embedding provider protocol (`openai` is the only supported value) | `openai`                 |
 | `EMBEDDING_MODEL`         | Embedding model id (e.g. `text-embedding-v4`)                      | —                        |
 | `EMBEDDING_BASE_URL`      | OpenAI-compatible `embeddings` endpoint base URL                   | —                        |
@@ -447,18 +592,25 @@ Legacy librdkafka configuration keys are rejected.
 | `HOST`                    | HTTP transport bind address                                        | `127.0.0.1`              |
 | `PORT`                    | HTTP transport port                                                | `3300`                   |
 
-Run `yukino-mcp --http` or set `MCP_TRANSPORT=http` to switch from stdio to Streamable HTTP. Clients send `POST` requests to `http://127.0.0.1:3300/mcp` by default. A browser GET returns HTTP 405.
-The HTTP endpoints are **unauthenticated**; keep `HOST` bound to localhost (the
-default) and only enable HTTP on a trusted machine.
+## Troubleshooting
+
+| Symptom                                | Next step                                                                                                                                 |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Server never connects                  | Check the executable on the host's PATH, absolute paths in `args` and the selected configuration file. Look for startup errors on stderr. |
+| A tool is absent after connecting      | Inspect `/mcp status yukino` and [exposure rules](../yukino/README.md#mcp-commands-and-resources). Deferred tools require discovery.      |
+| Search returns no relevant chunks      | Confirm the directory and database path, run `docs_sync`, then check the embedding model and endpoint.                                    |
+| HTTP returns 405                       | Connect an MCP client to `/mcp` using Streamable HTTP. A browser address bar sends GET.                                                   |
+| A view displays only text              | Verify client support for MCP Apps and that `dist/create-app.html` is installed alongside the server.                                     |
+| A write failed halfway through a batch | Read the returned partial results and inspect backend state before retrying.                                                              |
 
 ## Development
 
-Run from the repository root:
+Run from the repository root with the [workspace prerequisites](../../CONTRIBUTING.md#set-up-a-checkout).
 
 ```sh
 pnpm install --frozen-lockfile
 cp -n packages/mcp/.env.example packages/mcp/.env  # edit before using document search
-pnpm --filter @yukino.js/mcp dev         # build UI + run over stdio
+pnpm --filter @yukino.js/mcp dev --config .env  # the dev script runs in packages/mcp
 ```
 
 | Command                                  | Description                              |
@@ -473,32 +625,20 @@ The Kafka integration test runs only when `KAFKA_TEST_BROKERS` is set. Use a dis
 
 ## Layout
 
-```
+```text
 mcp/
 ├── src/
-│   ├── main.ts         # stdio/HTTP entrypoint + shutdown
-│   ├── server.ts       # MCP server + tool registration
-│   ├── http.ts         # h3 app: streamable HTTP transport
-│   ├── version.ts      # package version (build-time define, package.json fallback)
-│   ├── shared/         # config (zod) + logger
+│   ├── main.ts         # startup, transport and shutdown
+│   ├── server.ts       # tool registration
+│   ├── http.ts         # stateless POST /mcp
+│   ├── shared/         # validated configuration and logging
 │   └── tools/
-│       ├── index.ts    # the tool modules hosted by this server
-│       ├── names.ts    # explicit catalog of every public MCP tool name
-│       ├── types.ts    # ToolModule interface
-│       ├── docs/       # RAG pipeline (chunk/embed/index/retrieve)
-│       ├── create-app/ # MCP App create tool + UI shell
-│       ├── github/     # arbitrary gh CLI commands + subprocess lifecycle
-│       ├── operations/ # shared database schemas, results and errors
-│       ├── postgres/   # unrestricted PostgreSQL SQL
-│       ├── mysql/      # unrestricted MySQL SQL
-│       ├── redis/      # arbitrary Redis command batches
-│       ├── mongodb/    # arbitrary MongoDB commands + Extended JSON
-│       ├── prometheus/ # general Prometheus HTTP operations
-│       ├── grafana/    # general Grafana HTTP operations
-│       ├── minio/      # S3 REST passthrough + hand-rolled SigV4 signer
-│       ├── clickhouse/ # arbitrary ClickHouse SQL over HTTP
-│       ├── etcd/       # etcd v3 gateway passthrough + base64 key/value codec
-│       ├── milvus/     # Milvus RESTful API v2 passthrough
-│       └── kafka/      # Kafka produce/consume/admin via @platformatic/kafka
+│       ├── index.ts    # module registry
+│       ├── names.ts    # public names
+│       ├── docs/       # chunking, embeddings, indexing and search
+│       ├── create-app/ # tool and HTML shell
+│       └── operations/ # shared backend request and result helpers
 └── tests/
 ```
+
+Each backend has a directory under [src/tools](src/tools). Follow the [server instructions](AGENTS.md) and refresh the [Go contracts](../../apps/mcp/README.md#tool-contracts) when changing schemas or annotations.

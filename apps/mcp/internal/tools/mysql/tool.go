@@ -9,6 +9,7 @@ import (
 	"errors"
 	"math"
 	"net"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -22,12 +23,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const description = "Execute arbitrary MySQL SQL with full connection privileges: queries, writes, DDL, transactions, administration and multiple statements. Put a complete transaction in one call. Optional ? parameters are supported. Returns query rows or mutation result headers and field metadata for all statements. Connection credentials come from the mysql object in the JSON configuration; URLs and DSNs are not accepted."
-
-type Input struct {
-	SQL    string `json:"sql"`
-	Params []any  `json:"params,omitempty"`
-}
+const description = "Execute arbitrary MySQL SQL with full connection privileges: queries, writes, DDL, transactions, administration and multiple statements. Put a complete transaction in one call. Optional ? parameters are supported. Returns query rows or mutation result headers and field metadata for all statements. Uses MYSQL_URL or connection_url."
 
 func Module() tools.ToolModule {
 	return tools.ToolModule{Name: "mysql", Register: func(server *mcp.Server) {
@@ -35,34 +31,100 @@ func Module() tools.ToolModule {
 	}}
 }
 
-func handle(ctx context.Context, _ *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
-	cfg := config.Load().MySQL
-	if cfg.Username == "" {
-		return operations.ResultErr(tools.MySQLTool, errors.New("Connection is not configured. Set mysql.username and mysql.password in the JSON configuration.")), nil, nil
+func handle(ctx context.Context, _ *mcp.CallToolRequest, in operations.SQLInput) (*mcp.CallToolResult, any, error) {
+	raw, err := operations.RequireConnection(in.ConnectionURL, config.Load().MySQL.URL, "MYSQL_URL")
+	if err != nil {
+		return operations.ResultErr(tools.MySQLTool, err), nil, nil
 	}
-	data, err := query(ctx, cfg, in.SQL, in.Params)
+	data, err := query(ctx, raw, in.SQL, in.Params)
 	if err != nil {
 		return operations.ResultErr(tools.MySQLTool, err), nil, nil
 	}
 	return operations.Result(data), nil, nil
 }
 
-func query(ctx context.Context, cfg config.MySQLConfig, sql string, params []any) (map[string]any, error) {
-	tlsConfig, err := config.TLS(cfg.TLS, cfg.Host)
+type connection struct {
+	network, address, user, password, database string
+	location                                   *time.Location
+	tls                                        *config.TLSConfig
+}
+
+var invalidURL = errors.New("Invalid MySQL connection URL")
+var zoneOffset = regexp.MustCompile(`^[ +\-](?:[01]\d|2[0-3]):[0-5]\d$`)
+
+func parseConnection(raw string) (connection, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "mysql" || u.Hostname() == "" || u.Fragment != "" {
+		return connection{}, invalidURL
+	}
+	port := u.Port()
+	if port == "" {
+		port = "3306"
+	}
+	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+		return connection{}, invalidURL
+	}
+	password, _ := u.User.Password()
+	cfg := connection{
+		network:  "tcp",
+		address:  net.JoinHostPort(u.Hostname(), port),
+		user:     u.User.Username(),
+		password: password,
+		database: strings.TrimPrefix(u.Path, "/"),
+		location: time.Local,
+	}
+	options, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return connection{}, invalidURL
+	}
+	for key, values := range options {
+		if len(values) != 1 || values[0] == "" {
+			return connection{}, invalidURL
+		}
+		value := values[0]
+		switch key {
+		case "ssl":
+			if value == "true" {
+				cfg.tls = &config.TLSConfig{ServerName: u.Hostname()}
+			} else if value != "false" {
+				return connection{}, invalidURL
+			}
+		case "socketPath":
+			cfg.network, cfg.address = "unix", value
+		case "timezone":
+			switch {
+			case value == "Z":
+				cfg.location = time.UTC
+			case value == "local":
+			case zoneOffset.MatchString(value):
+				h, _ := strconv.Atoi(value[1:3])
+				m, _ := strconv.Atoi(value[4:])
+				seconds := (h*60 + m) * 60
+				if value[0] == '-' {
+					seconds = -seconds
+				}
+				cfg.location = time.FixedZone("", seconds)
+			default:
+				return connection{}, invalidURL
+			}
+		default:
+			return connection{}, invalidURL
+		}
+	}
+	return cfg, nil
+}
+
+func query(ctx context.Context, raw, sql string, params []any) (map[string]any, error) {
+	cfg, err := parseConnection(raw)
 	if err != nil {
 		return nil, err
 	}
-	location := time.Local
-	if cfg.Timezone != "" {
-		location, err = time.LoadLocation(cfg.Timezone)
-		if err != nil {
-			return nil, err
-		}
+	tlsConfig, err := config.TLS(cfg.tls, "")
+	if err != nil {
+		return nil, err
 	}
-	timeout := time.Duration(cfg.TimeoutMS) * time.Millisecond
-	if timeout == 0 {
-		timeout = 10 * time.Second
-	}
+	const timeout = 10 * time.Second
+
 	connectCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var socket net.Conn
@@ -77,13 +139,7 @@ func query(ctx context.Context, cfg config.MySQLConfig, sql string, params []any
 		}
 		return socket, err
 	}
-	network, address := "tcp", net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
-	if cfg.Socket != "" {
-		network, address = "unix", cfg.Socket
-	}
-	conn, err := client.ConnectWithDialer(connectCtx, network, address, cfg.Username, cfg.Password, cfg.Database, dial, func(conn *client.Conn) error {
-		conn.ReadTimeout = time.Duration(cfg.ReadTimeoutMS) * time.Millisecond
-		conn.WriteTimeout = time.Duration(cfg.WriteTimeoutMS) * time.Millisecond
+	conn, err := client.ConnectWithDialer(connectCtx, cfg.network, cfg.address, cfg.user, cfg.password, cfg.database, dial, func(conn *client.Conn) error {
 		if tlsConfig != nil {
 			conn.SetTLSConfig(tlsConfig)
 		}
@@ -92,11 +148,7 @@ func query(ctx context.Context, cfg config.MySQLConfig, sql string, params []any
 				return err
 			}
 		}
-		collation := cfg.Collation
-		if collation == "" {
-			collation = "utf8mb4_unicode_ci"
-		}
-		return conn.SetCollation(collation)
+		return conn.SetCollation("utf8mb4_unicode_ci")
 	})
 	if err != nil {
 		return nil, err
@@ -105,18 +157,7 @@ func query(ctx context.Context, cfg config.MySQLConfig, sql string, params []any
 	_ = socket.SetDeadline(time.Time{})
 	stop := context.AfterFunc(ctx, func() { _ = socket.Close() })
 	defer stop()
-	if cfg.Charset != "" {
-		if err := conn.SetCharset(cfg.Charset); err != nil {
-			return nil, err
-		}
-	}
-	for _, key := range operations.SortedKeys(cfg.Session) {
-		result, err := conn.Execute("SET " + escapeID(key) + "=" + cfg.Session[key])
-		if err != nil {
-			return nil, err
-		}
-		result.Close()
-	}
+
 	var results, fields []any
 	var resultErr error
 	final, err := conn.ExecuteMultiple(formatSQL(sql, params), func(result *wire.Result, err error) {
@@ -125,7 +166,7 @@ func query(ctx context.Context, cfg config.MySQLConfig, sql string, params []any
 			return
 		}
 		defer result.Close()
-		rows, columns, err := normalizeResult(result, location)
+		rows, columns, err := normalizeResult(result, cfg.location)
 		if err != nil {
 			resultErr = err
 			return

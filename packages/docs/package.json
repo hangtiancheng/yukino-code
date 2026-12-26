@@ -35,7 +35,7 @@
     "check:fix": "pnpm format && pnpm check"
   },
   "dependencies": {
-    "@yukino.js/backbone": "latest",
+    "@yukino.js/backbone": "0.0.4",
     "cn": "^0.5.2",
     "i18next": "^27.2.16",
     "lucide-static": "^1.91.0",

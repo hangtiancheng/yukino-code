@@ -7,7 +7,7 @@ import (
 	"github.com/hangtiancheng/yukino-code/apps/mcp/internal/config"
 )
 
-func TestConfiguredTokenOverridesNativeEnvironment(t *testing.T) {
+func TestNativeTokenTakesPrecedence(t *testing.T) {
 	previous := config.Load()
 	t.Cleanup(func() { config.Set(previous) })
 	t.Setenv("GH_TOKEN", "old-token")
@@ -19,7 +19,7 @@ func TestConfiguredTokenOverridesNativeEnvironment(t *testing.T) {
 		key, value, _ := strings.Cut(pair, "=")
 		env[key] = value
 	}
-	if env["GH_TOKEN"] != "configured" || env["GH_HOST"] != "github.com" {
-		t.Fatalf("JSON credentials were ignored: token=%q host=%q", env["GH_TOKEN"], env["GH_HOST"])
+	if env["GH_TOKEN"] != "old-token" || env["GH_HOST"] != "github.com" {
+		t.Fatalf("unexpected credentials: token=%q host=%q", env["GH_TOKEN"], env["GH_HOST"])
 	}
 }

@@ -1,0 +1,76 @@
+{
+  "transport": "stdio",
+  "host": "127.0.0.1",
+  "port": 3300,
+  "docs_dir": "",
+  "index": {
+    "db_path": ""
+  },
+  "embedding": {
+    "protocol": "openai",
+    "model": "",
+    "base_url": "",
+    "api_key": ""
+  },
+  "mysql": {
+    "url": ""
+  },
+  "postgres": {
+    "url": ""
+  },
+  "mongodb": {
+    "url": "",
+    "database": ""
+  },
+  "redis": {
+    "url": "redis://localhost:6379"
+  },
+  "github": {
+    "token": "",
+    "base_url": "",
+    "hostname": ""
+  },
+  "prometheus": {
+    "base_url": "",
+    "token": "",
+    "username": "",
+    "password": ""
+  },
+  "grafana": {
+    "base_url": "",
+    "token": "",
+    "username": "",
+    "password": ""
+  },
+  "minio": {
+    "endpoint": "",
+    "access_key": "",
+    "secret_key": "",
+    "region": "",
+    "session_token": ""
+  },
+  "clickhouse": {
+    "url": "",
+    "username": "",
+    "password": "",
+    "database": ""
+  },
+  "etcd": {
+    "url": ""
+  },
+  "milvus": {
+    "url": "",
+    "token": "",
+    "database": "",
+    "username": "",
+    "password": ""
+  },
+  "kafka": {
+    "brokers": "localhost:9092",
+    "client_id": "yukino-mcp",
+    "username": "",
+    "password": "",
+    "sasl_mechanism": "",
+    "security_protocol": "PLAINTEXT"
+  }
+}

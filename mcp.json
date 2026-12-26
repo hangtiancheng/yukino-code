@@ -2,19 +2,14 @@
   "mcpServers": {
     "codegraph": {
       "command": "codegraph",
-      "args": [
-        "serve",
-        "--mcp"
-      ]
+      "args": ["serve", "--mcp"]
     },
     "yukino-mcp": {
       "type": "stdio",
       "command": "npx",
-      "args": [
-        "-y",
-        "@yukino.js/mcp@latest"
-      ],
+      "args": ["-y", "@yukino.js/mcp@latest"],
       "env": {
+        "MCP_TRANSPORT": "stdio",
         "EMBEDDING_PROTOCOL": "${EMBEDDING_PROTOCOL:-openai}",
         "EMBEDDING_MODEL": "${EMBEDDING_MODEL:-text-embedding-v4}",
         "EMBEDDING_API_KEY": "${EMBEDDING_API_KEY:-}",
@@ -44,16 +39,17 @@
     },
     "yukino-mcp-http": {
       "type": "http",
-      "url": "http://localhost:3300/mcp",
+      "url": "http://127.0.0.1:3300/mcp",
       "headers": {
-        "Authorization": "Bearer ${YUKINO_MCP_AUTH_TOKEN:-}"
+        "X-Client": "yukino"
       }
     },
-    "yukino-mcp-sse": {
-      "type": "sse",
-      "url": "http://localhost:3300/sse",
+    "yukino-gateway": {
+      "enabled": false,
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
       "headers": {
-        "Authorization": "Bearer ${YUKINO_MCP_AUTH_TOKEN:-}"
+        "Authorization": "Bearer ${YUKINO_MCP_AUTH_TOKEN}"
       }
     }
   }
