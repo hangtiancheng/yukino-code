@@ -140,6 +140,11 @@ describe("source entry organization", () => {
 });
 
 describe("worker builds", () => {
+  it("ships the WASM binding at the exact sharp version", () => {
+    expect(pkg.dependencies.sharp).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(pkg.dependencies["@img/sharp-wasm32"]).toBe(pkg.dependencies.sharp);
+  });
+
   it("leaves sharp and quickjs-wasi external in the CLI and library", async () => {
     expect(cliConfig.entry).toHaveProperty(
       "code-mode-worker",
@@ -176,7 +181,7 @@ describe("worker builds", () => {
           "src/images/image-worker.ts",
         );
         expect(readFileSync(join(outDir, "image-worker.js"), "utf8")).toMatch(
-          /from ["']sharp["']/,
+          /import\(["']sharp["']\)/,
         );
       } finally {
         rmSync(outDir, { recursive: true, force: true });

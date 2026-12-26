@@ -8,7 +8,7 @@ On a machine with Nix and flakes enabled, use `nix build .#yukino-go` or `nix ru
 
 ## Native runtime checks
 
-The Node derivation installs the locked production graph offline, including the target-specific sharp and libvips packages. Its installation check imports the packaged SDK, starts the image worker, converts a one-pixel GIF to PNG and checks the output dimensions. This tests the native loader after Nix has finished fixing up the installed files.
+The Node derivation installs the locked production graph offline, including the target-specific sharp and libvips packages and the matching WebAssembly fallback. Its installation check imports the packaged SDK, starts the image worker, converts a one-pixel GIF to PNG and checks the output dimensions. This tests the selected backend after Nix has finished fixing up the installed files.
 
 The Go derivation copies the shared browser assets and uses Go image codecs at runtime. To add a cgo dependency, declare its headers and libraries in the Go recipe and verify the resulting runtime references. A shell’s compiler variables do not configure the isolated Nix build.
 

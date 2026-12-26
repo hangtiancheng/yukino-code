@@ -488,7 +488,7 @@
     "eyebrow": "Install",
     "titleA": "Up and running in",
     "titleHighlight": "one command",
-    "description": "Install with npm or pnpm, or use a one-line installer with a pinned version or dist-tag. Requires Node.js 22.19+ on the 22.x line, or 24+. Keep optional dependencies enabled for native image processing with sharp.",
+    "description": "Install with npm or pnpm, or use a one-line installer with a pinned version or dist-tag. Requires Node.js 22.19+ on the 22.x line, or 24+. Keep optional dependencies enabled for native image processing. If the native sharp binding cannot load, Yukino automatically uses WebAssembly.",
     "installCta": "Install Yukino",
     "methods": {
       "curl": {

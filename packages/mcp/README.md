@@ -36,7 +36,7 @@ Both hosts pass through images up to 3.75 MiB. Larger animated WebP results beco
 
 A tool can return a content list containing text and images. For each image, supply `type: "image"`, an accurate `mimeType` and base64 `data` without a data URL prefix. Yukino hosts accept PNG, JPEG, GIF and WebP. An MCP App view is delivered separately through its registered `ui://` resource.
 
-The [Node host](../yukino/README.md#images-and-screenshots) uses sharp for image transforms. The [Go host](../../apps/yukino/README.md#images-and-screenshots) uses Go codecs. The standalone MCP server does not need a separate sharp installation. The host keeps content order, reports the converted MIME type and substitutes a text note when a large image cannot be processed. If a result contains only text after conversion, the host uses its text output.
+The [Node host](../yukino/README.md#images-and-screenshots) uses sharp for image transforms and automatically falls back to WebAssembly if the native binding cannot load. The [Go host](../../apps/yukino/README.md#images-and-screenshots) uses Go codecs. The standalone MCP server does not need a separate sharp installation. The host keeps content order, reports the converted MIME type and substitutes a text note when a large image cannot be processed. If a result contains only text after conversion, the host uses its text output.
 
 When diagnosing a missing image, check the response MIME type, decode the base64 locally with synthetic data and compare its byte length with the 3.75 MiB passthrough threshold. If only larger images fail on Node, run the [worker diagnostic](../yukino/README.md#verify-an-image-installation) in the host installation.
 

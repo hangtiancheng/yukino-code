@@ -37,7 +37,7 @@ Start in the directory you want to work on. On first launch, enter your provider
 
 ### Image support
 
-Attach a PNG, JPEG, GIF or WebP file with `@path/to/image.png`. The Node CLI and SDK use [sharp](https://sharp.pixelplumbing.com/install/) and libvips for large attachments and ComputerUse screenshots. Keep optional dependencies enabled so the package manager can install the binary for your operating system, CPU and Linux libc. Reinstall dependencies inside the destination container or machine when those differ from the build host.
+Attach a PNG, JPEG, GIF or WebP file with `@path/to/image.png`. The Node CLI and SDK use [sharp](https://sharp.pixelplumbing.com/install/) and libvips for large attachments and ComputerUse screenshots. Keep optional dependencies enabled for native performance. If the native binding fails to load, the image worker automatically uses the included WebAssembly build.
 
 The [image guide](./packages/yukino/README.md#images-and-screenshots) covers file limits, re-encoding, metadata and troubleshooting. The [Go agent](./apps/yukino/README.md#images-and-screenshots) uses Go codecs, including when it runs locally on Android.
 

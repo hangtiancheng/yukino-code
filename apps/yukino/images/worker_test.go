@@ -231,6 +231,24 @@ func TestProcessImageScreenshotRegionWithCoordinateScale(t *testing.T) {
 	}
 }
 
+func TestScreenshotCropWithDifferentCaptureAndScreenSizes(t *testing.T) {
+	processed, err := ProcessScreenshot(t.Context(), makeJPEG(t, 1280, 800), ScreenshotOptions{
+		ScreenWidth: 800, ScreenHeight: 600,
+		MaxWidth: 400, MaxHeight: 300,
+		Region:           []int{50, 60, 250, 210},
+		CoordinateScaleX: 2, CoordinateScaleY: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if processed.MediaType != MediaTypePNG || processed.ScreenWidth != 800 || processed.ScreenHeight != 600 {
+		t.Fatalf("got %s for screen %dx%d", processed.MediaType, processed.ScreenWidth, processed.ScreenHeight)
+	}
+	if bounds := decodeProcessed(t, processed).Bounds(); bounds != image.Rect(0, 0, 640, 400) {
+		t.Fatalf("crop bounds = %v", bounds)
+	}
+}
+
 func TestProcessImageScreenshotDefaultsToImageSize(t *testing.T) {
 	data := makePNG(t, 640, 480, false)
 	processed, err := ProcessScreenshot(context.Background(), data, ScreenshotOptions{

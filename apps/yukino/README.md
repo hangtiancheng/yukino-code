@@ -101,7 +101,7 @@ Command templates support quoted positional arguments (`$1`, `$2`, ...), `$@`, d
 
 ## Images and screenshots
 
-The Go host uses Go image decoders and encoders. This also applies to the Android ARM64 executable. Browser and mobile clients send their uploads to the active host. The Go binary does not load Node.js, sharp or libvips for image processing.
+The Go host uses Go image decoders and encoders. This also applies to the Android ARM64 executable. Browser and mobile clients send their uploads to the active host. The Go binary handles image processing independently of Node.js, including on Linux systems where the Node host falls back from native sharp to WebAssembly.
 
 - File attachments accept PNG, JPEG, GIF and WebP signatures and a maximum file size of 50 MiB. Clipboard PNG storage has a 32 MiB limit.
 - Attachments up to 3.75 MiB retain the original bytes, including metadata. This keeps base64 within 5 MiB. Larger attachments enter the serialized image queue, where decoding checks the 100-million-pixel limit before allocating the full bitmap.

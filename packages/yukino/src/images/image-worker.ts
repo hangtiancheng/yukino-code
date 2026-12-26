@@ -1,7 +1,8 @@
+import { registerHooks } from "node:module";
 import { parentPort, workerData } from "node:worker_threads";
 
 import { fileTypeFromBuffer } from "file-type";
-import sharp, { type Sharp } from "sharp";
+import type { Sharp } from "sharp";
 
 import { IMAGE_WORKER_TIMEOUT_ERROR } from "./constants.ts";
 import type {
@@ -22,6 +23,27 @@ const {
 interface Size {
   width: number;
   height: number;
+}
+
+async function loadSharp() {
+  // sharp tries native bindings first. Isolated installs expose the WASM
+  // fallback to Yukino but not necessarily to sharp's own require().
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (
+        specifier.startsWith("@img/sharp-wasm32/") &&
+        context.parentURL !== import.meta.url
+      ) {
+        return { url: import.meta.resolve(specifier), shortCircuit: true };
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  try {
+    return (await import("sharp")).default;
+  } finally {
+    hooks.deregister();
+  }
 }
 
 function fit(size: Size, maxWidth: number, maxHeight: number) {
@@ -109,6 +131,7 @@ async function processImage() {
   ) {
     throw new Error("Image exceeds the pixel limit.");
   }
+  const sharp = await loadSharp();
   remainingSeconds();
   const image = sharp(bytes, { limitInputPixels: maxPixels, pages: 1 });
   const metadata = await image.metadata();

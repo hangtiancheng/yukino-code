@@ -90,7 +90,7 @@ yukino --version
 yukino
 ```
 
-Keep optional dependencies enabled. The installed `sharp` package loads native code for the current platform when Yukino processes an image. The [image guide](#images-and-screenshots) includes a diagnostic for SDK installations.
+Keep optional dependencies enabled for native image processing. If the native `sharp` binding cannot load, the worker automatically uses the included `@img/sharp-wasm32` package. The [image guide](#images-and-screenshots) includes a diagnostic for SDK installations.
 
 Or use the one-line installers ([macOS / Linux](../../install.sh), [Windows](../../install.ps1)):
 
@@ -179,6 +179,8 @@ Use `@path/to/file` for an image in the workspace, paste from the clipboard, or 
 | Large attachments    | The longest edge fits within 2,000 pixels. The other edge scales proportionally and stays at least one pixel wide.                                                                           |
 | ComputerUse          | A full screenshot fits the requested display bounds. A zoom request crops the original pixels using the displayed coordinates. The result retains the logical screen size for later actions. |
 
+The worker tries native sharp first. If the binding is missing or fails to load, for example on Linux with an incompatible libc, sharp loads WebAssembly locally. No additional installation or configuration is needed. WebAssembly can be slower. Both backends use the same pixel and byte limits, cropping rules and 120-second deadline. A decoding error or timeout does not trigger a second attempt with another backend.
+
 Small attachments skip decoding. Their original metadata and animation may reach the provider. Remove private metadata before attaching a file. The byte threshold alone says nothing about the validity of the image or its pixel dimensions.
 
 For larger inputs, the worker uses the first frame and produces a still image. An animated WebP frame keeps its position on the full canvas, including transparent margins. PNG and GIF inputs get a lossless PNG attempt first. JPEG and WebP go directly to JPEG. If necessary, the worker tries JPEG qualities 80, 60, 40 and 20, then halves both dimensions and retries, for up to three sizes. JPEG flattens transparency against black. Screenshots get a PNG attempt at the requested crop or display size before the usual compression limits apply.
@@ -187,7 +189,7 @@ The worker returns the actual MIME type, byte count and base64 payload. A failed
 
 ### Verify an image installation
 
-Run the following from an application with `@yukino.js/yukino` installed, or from the repository root after building the CLI. This exercises the installed SDK worker, the native decoder and the PNG encoder without contacting a provider.
+Run the following from an application with `@yukino.js/yukino` installed, or from the repository root after building the CLI. This exercises the installed SDK worker, the selected decoder and the PNG encoder without contacting a provider.
 
 ```sh
 node --input-type=module <<'JS'
@@ -198,7 +200,7 @@ console.log(mediaType, width, height) // image/png 1 1
 JS
 ```
 
-If the worker cannot load `sharp`, check the runtime with `node -p "process.platform + '-' + process.arch"`. On Linux, check the target's libc as well. Reinstall on the target with optional dependencies enabled. For a global npm installation, run `npm install -g --include=optional @yukino.js/yukino`. For a workspace checkout, run `pnpm install --frozen-lockfile` and rebuild the package. See the [sharp installation guide](https://sharp.pixelplumbing.com/install/) for supported binaries, cross-platform installs and source builds.
+If neither binding loads, verify that the deployed package includes matching versions of `sharp` and `@img/sharp-wasm32`, including the latter’s `.wasm` file. Check the runtime with `node -p "process.platform + '-' + process.arch"`. On Linux, check the target's libc as well. Reinstall on the target with optional dependencies enabled. For a global npm installation, run `npm install -g --include=optional @yukino.js/yukino`. For a workspace checkout, run `pnpm install --frozen-lockfile` and rebuild the package. See the [sharp installation guide](https://sharp.pixelplumbing.com/install/) for supported binaries, cross-platform installs and source builds.
 
 ## Storage
 
@@ -1230,7 +1232,7 @@ The library entries include TypeScript declarations. Both `dist/` and `dist/lib/
 
 Image jobs run through a serial queue. The 120-second deadline starts when a job begins and covers worker startup and every encoding attempt. Each sharp operation receives the remaining time rounded up to whole seconds. The caller receives a timeout at the deadline, even if native cleanup is still running. One worker can finish cleanup alongside the next job. Pass an `AbortSignal` to `processImage(request, signal)` or `processScreenshot(bytes, options, signal)` to cancel queued or active work. The worker receives a copy of the input, so the caller retains its buffer.
 
-Both builds leave `sharp` external. Deploy the package with its production dependencies, including the platform-specific `@img` packages and their shared libraries. Keep the worker beside its entry chunks when repackaging. Run the [image installation check](#verify-an-image-installation) against the deployed tree. A version check alone does not load the image worker.
+Both builds leave `sharp` external. Deploy the package with its production dependencies, including `@img/sharp-wasm32`, its dependencies and the platform-specific `@img` packages with their shared libraries. Keep the worker beside its entry chunks when repackaging. Run the [image installation check](#verify-an-image-installation) against the deployed tree. A version check alone does not load the image worker.
 
 The library entry is terminal-independent by contract: it must never reach `src/ui/**` or a ui-only dependency, so a host without a TTY (a server, an editor extension, a test harness) can import it. `pnpm build` enforces that contract:
 
