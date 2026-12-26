@@ -176,7 +176,8 @@ packages/app/test-results/
 packages/yukino/coverage
 packages/yukino/yukino.js-yukino-*.tgz
 
-**/codex-session-*.md
 **/.expo
+**/codex-session-*.md
+**/dist-e2e
 
 apps/mcp/.config.jsonc

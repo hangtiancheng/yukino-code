@@ -9,6 +9,7 @@ import { monitorArgument } from "@shared/monitor";
 import {
   app,
   type Rectangle,
+  screen,
   shell,
   BrowserWindow,
   nativeTheme,
@@ -91,10 +92,25 @@ app.on("child-process-gone", (_event, details) => {
 
 function registerWindowControls(window: BrowserWindow): void {
   const { webContents } = window;
+  let normalBounds: Rectangle | undefined;
+  // macOS frameless windows ignore maximize()/unmaximize(); track zoom by bounds.
+  const matchesWorkArea = (): boolean => {
+    const bounds = window.getBounds();
+    const area = screen.getDisplayMatching(bounds).workArea;
+    return (
+      Math.abs(bounds.x - area.x) <= 1 &&
+      Math.abs(bounds.y - area.y) <= 1 &&
+      Math.abs(bounds.width - area.width) <= 1 &&
+      Math.abs(bounds.height - area.height) <= 1
+    );
+  };
+  const isMaximized = (): boolean =>
+    window.isMaximized() ||
+    (process.platform === "darwin" && matchesWorkArea());
   const sendMode = (): void => {
     const mode: WindowMode = window.isFullScreen()
       ? "fullscreen"
-      : window.isMaximized()
+      : isMaximized()
         ? "maximized"
         : "normal";
     webContents.send("window:mode", mode);
@@ -103,6 +119,8 @@ function registerWindowControls(window: BrowserWindow): void {
   window.on("unmaximize", sendMode);
   window.on("enter-full-screen", sendMode);
   window.on("leave-full-screen", sendMode);
+  window.on("resize", sendMode);
+  window.on("move", sendMode);
 
   webContents.ipc.on("window:control", (event, action: unknown) => {
     if (event.senderFrame !== webContents.mainFrame) {
@@ -118,10 +136,19 @@ function registerWindowControls(window: BrowserWindow): void {
       case "toggle-maximize":
         if (window.isFullScreen()) {
           window.setFullScreen(false);
-        } else if (window.isMaximized()) {
-          window.unmaximize();
+        } else if (isMaximized()) {
+          if (normalBounds) {
+            window.setBounds(normalBounds);
+          } else {
+            window.unmaximize();
+          }
         } else {
-          window.maximize();
+          normalBounds = window.getBounds();
+          if (process.platform === "darwin") {
+            window.setBounds(screen.getDisplayMatching(normalBounds).workArea);
+          } else {
+            window.maximize();
+          }
         }
         break;
       case "close":

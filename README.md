@@ -163,7 +163,7 @@ The CLI Vitest suite also checks extension reloading under Bun when the executab
 
 ## Contributing
 
-Read the [contribution guide](CONTRIBUTING.md) for setup, staged checks, commit messages and CI. Follow the [code of conduct](CODE_OF_CONDUCT.md). The [maintainers](MAINTAINERS) coordinate reviews and releases. Please [report vulnerabilities privately](SECURITY.md).
+Read the [contribution guide](CONTRIBUTING.md) for setup, staged checks, commit messages and CI. Follow the [code of conduct](CODE_OF_CONDUCT.md). Maintainers coordinate reviews and releases. Please [report vulnerabilities privately](SECURITY.md).
 
 ## License
 

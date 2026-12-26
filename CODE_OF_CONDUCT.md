@@ -13,7 +13,7 @@ Harassment, insults, discriminatory language, sexual attention, threats, intimid
 
 ## Reporting concerns
 
-Contact an uninvolved [maintainer](MAINTAINERS) privately through a contact method listed on [hangtiancheng](https://github.com/hangtiancheng) or [yukino-js](https://github.com/yukino-js). If no private channel is listed, request one without describing the incident publicly. You may also use GitHub's reporting tools for abuse on GitHub.
+Contact an uninvolved maintainer privately through a contact method listed on [hangtiancheng](https://github.com/hangtiancheng) or [yukino-js](https://github.com/yukino-js). If no private channel is listed, request one without describing the incident publicly. You may also use GitHub's reporting tools for abuse on GitHub.
 
 Share what happened, where and when it happened, relevant links and how to contact you safely. Include only information you are comfortable sharing. For software vulnerabilities, use the [security policy](SECURITY.md).
 

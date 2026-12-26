@@ -4,7 +4,7 @@ Report suspected vulnerabilities privately. This policy covers the TypeScript an
 
 ## Contact
 
-Use [GitHub private vulnerability reporting](https://github.com/hangtiancheng/yukino-code/security/advisories/new) when available. If the form is unavailable, contact a [maintainer](MAINTAINERS) through a private contact method on their GitHub profile. If needed, ask publicly for a private channel without sharing the issue details.
+Use [GitHub private vulnerability reporting](https://github.com/hangtiancheng/yukino-code/security/advisories/new) when available. If the form is unavailable, contact a maintainer through a private contact method on their GitHub profile. If needed, ask publicly for a private channel without sharing the issue details.
 
 Keep technical details out of public issues, discussions, pull requests and CI logs until disclosure is coordinated. For a non-sensitive bug, use the [issue tracker](https://github.com/hangtiancheng/yukino-code/issues).
 

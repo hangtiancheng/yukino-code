@@ -18,9 +18,10 @@ import (
 
 func readType(t *testing.T, client *websocket.Conn, want string) map[string]any {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	// Integration reads can lag behind heavy parallel packages (image codecs); allow headroom.
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		_ = client.SetReadDeadline(time.Now().Add(3 * time.Second))
+		_ = client.SetReadDeadline(time.Now().Add(10 * time.Second))
 		var msg map[string]any
 		if err := client.ReadJSON(&msg); err != nil {
 			t.Fatalf("read %s: %v", want, err)

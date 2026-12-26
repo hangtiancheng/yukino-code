@@ -55,6 +55,7 @@
     "test": "vitest run",
     "test:ui": "playwright test",
     "test:electron": "tsx tests/electron-smoke.ts && tsx tests/electron-agent-smoke.ts",
+    "test:e2e": "tsx tests/e2e-tour.ts",
     "release": "node scripts/release.ts"
   },
   "dependencies": {

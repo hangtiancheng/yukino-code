@@ -82,4 +82,4 @@ git diff --check
 4. Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with a short imperative subject. For example, `fix(mcp): skip malformed project server entries`. Use a blank line before the body. Explain incompatible changes and migration steps in a `BREAKING CHANGE:` footer. The commit-msg hook uses [commitlint](commitlint.config.mjs). Preview a message with `echo "docs: clarify project trust" | pnpm exec commitlint`.
 5. Open a pull request against `main`. Explain the user impact, link related issues, list checks and include redacted screenshots for UI changes. Flag any untested platforms or release steps. Address review feedback and keep CI green.
 
-The [maintainers](MAINTAINERS) review contributions and coordinate releases. Contributions are distributed under the repository's [MIT license](LICENSE).
+The maintainers review contributions and coordinate releases. Contributions are distributed under the repository's [MIT license](LICENSE).
