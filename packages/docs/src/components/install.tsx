@@ -174,7 +174,11 @@ export function Install() {
           <ul className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-zinc-400 dark:text-zinc-500">
             <li className="inline-flex items-center gap-1.5">
               {icon(icons.check, "h-3.5 w-3.5 text-accent-600")}
-              {t("install.checks.node")}
+              {t(
+                method.id === "go"
+                  ? "install.checks.go"
+                  : "install.checks.node",
+              )}
             </li>
             <li className="inline-flex items-center gap-1.5">
               {icon(icons.check, "h-3.5 w-3.5 text-accent-600")}

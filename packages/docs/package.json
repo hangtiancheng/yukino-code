@@ -1,12 +1,17 @@
 {
+  "$schema": "https://json.schemastore.org/package.json",
   "name": "docs",
   "version": "0.0.0",
   "private": true,
   "description": "Yukino documentation site and searchable CLI and SDK reference.",
   "keywords": [
     "backbone",
+    "cli",
+    "coding-agent",
     "documentation",
+    "go",
     "sdk",
+    "typescript",
     "vite",
     "yukino"
   ],
@@ -27,9 +32,11 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "format": "prettier -w ./ --experimental-cli",
+    "build": "pnpm typecheck && vite build",
     "preview": "vite preview",
+    "format": "prettier --write . --experimental-cli",
+    "format:check": "prettier --check . --experimental-cli",
+    "typecheck": "tsc -b",
     "test": "node --test tests/*.test.ts",
     "check": "pnpm test && pnpm build",
     "check:fix": "pnpm format && pnpm check"

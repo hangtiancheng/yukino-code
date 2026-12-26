@@ -5,3 +5,4 @@ apps/mcp/internal/tools/contracts.json
 apps/yukino/internal/js_vm/prelude.js
 apps/yukino/internal/js_vm/workflow.js
 apps/yukino/internal/ui/palettes.json
+apps/yukino/remote/browser/dist/

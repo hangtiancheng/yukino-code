@@ -8,7 +8,7 @@ Use the [contribution guide](CONTRIBUTING.md) for environment setup, focused che
 
 Every harness change MUST update all four components, including the [TypeScript harness](packages/yukino/AGENTS.md), [TypeScript MCP](packages/mcp/README.md), [Go harness](apps/yukino/AGENTS.md) and [Go MCP](apps/mcp/README.md) in the same change. Keep behavior, defaults, configuration, tool schemas, permission decisions, Remote protocols and stored data in sync. Add or update regression coverage and validate both implementations before marking a harness change complete.
 
-For shared contracts, change the source and regenerate the tracked outputs with `pnpm sync:go`. Check freshness with `pnpm check:generated`. The embedded browser has a separate [build and copy step](apps/yukino/AGENTS.md#scripts-and-generated-assets).
+For shared contracts, change the source and regenerate the tracked outputs with `pnpm sync:go`. Check freshness with `pnpm check:generated`. Run `pnpm sync:browser` for the separate [embedded browser build](apps/yukino/AGENTS.md#scripts-and-generated-assets).
 
 ## Package boundaries
 

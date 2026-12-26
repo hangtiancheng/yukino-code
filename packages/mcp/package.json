@@ -1,14 +1,20 @@
 {
+  "$schema": "https://json.schemastore.org/package.json",
   "name": "@yukino.js/mcp",
   "version": "0.0.1",
+  "private": false,
   "description": "MCP server for document search, interactive apps, GitHub, databases and infrastructure tools.",
   "keywords": [
+    "ai",
+    "database",
     "embeddings",
     "mcp",
     "mcp-apps",
     "model-context-protocol",
     "rag",
     "semantic-search",
+    "stdio",
+    "streamable-http",
     "yukino"
   ],
   "homepage": "https://hangtiancheng.github.io/yukino-code/",
@@ -35,21 +41,27 @@
     "config.http.example.json"
   ],
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
+    "dev": "pnpm build:browser 1>&2 && tsx ./src/main.ts",
     "dev:bun": "bun run --bun build:browser 1>&2 && bun ./src/main.ts",
-    "dev": "pnpm build:browser && tsx ./src/main.ts",
-    "build": "tsup && vite build",
+    "build": "tsup && pnpm build:browser",
     "build:browser": "vite build",
+    "format": "prettier --write . --experimental-cli",
+    "format:check": "prettier --check . --experimental-cli",
     "lint": "eslint --cache --quiet ./src ./tests ./scripts",
-    "lint:fix": "eslint --cache --fix --quiet ./src ./tests ./scripts",
-    "test": "pnpm build:browser && vitest run",
-    "test:watch": "pnpm build:browser && vitest",
-    "format": "prettier -w ./ --experimental-cli",
+    "lint:fix": "pnpm lint --fix",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "check": "pnpm typecheck && pnpm lint && pnpm build && pnpm test",
-    "check:fix": "pnpm typecheck && pnpm lint:fix && pnpm format && pnpm build && pnpm test"
+    "test": "pnpm build:browser && pnpm test:unit",
+    "test:unit": "vitest run",
+    "test:watch": "pnpm build:browser && vitest",
+    "check": "pnpm typecheck && pnpm lint && pnpm build && pnpm test:unit",
+    "check:fix": "pnpm format && pnpm lint:fix && pnpm typecheck && pnpm build && pnpm test:unit",
+    "prepublishOnly": "pnpm build",
+    "publish:latest": "pnpm publish --tag latest",
+    "publish:canary": "pnpm publish --tag canary"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.105",

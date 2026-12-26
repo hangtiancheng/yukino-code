@@ -2,34 +2,53 @@
 
 Run Yukino as a native executable or embed a managed session in Go. The CLI supports terminal and print sessions, Remote for browsers and phones, JSONL RPC and a loopback A2A server. The [Android ARM64 client](../../packages/mobile/README.md#work-locally-on-android) also runs this host on the device.
 
-[Build](#build-the-go-cli) · [First run](#first-run) · [Node differences](#differences-from-the-node-harness) · [Commands](#slash-commands) · [Configuration](#configuration) · [Go SDK](#go-sdk) · [Tests](#testing)
+[Install](#install-the-go-cli) · [Build](#build-the-go-cli) · [First run](#first-run) · [Node differences](#differences-from-the-node-harness) · [Commands](#slash-commands) · [Configuration](#configuration) · [Go SDK](#go-sdk) · [Go library](#go-library) · [Tests](#testing)
+
+## Install the Go CLI
+
+Use Go 1.27.3 or newer. The released module includes the browser assets.
+
+```sh
+go install github.com/hangtiancheng/yukino-code/apps/yukino/cmd/yukino@latest
+yukino --version
+```
+
+If your shell cannot find `yukino`, run `go env GOBIN` and add that directory to `PATH`. When it is empty, use the `bin` directory under `go env GOPATH`. Both the Node and Go CLIs use the executable name `yukino`. Run the same `go install` command to update, or replace `@latest` with a release version such as `@v0.0.31`.
+
+Maintainers can follow the [Go release procedure](../../CONTRIBUTING.md#publish-the-go-module).
 
 ## Build the Go CLI
 
-From the repository root, use Go 1.27.3+, Node.js 24.6+ and the pnpm version pinned in [package.json](../../package.json).
+The repository includes the browser bundle and [release version](LATEST). With Go 1.27.3+ and Make, build from the repository root.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm --filter @yukino.js/yukino build:browser
-make -C apps/yukino sync-browser-dist build
+make -C apps/yukino build
 ./apps/yukino/dist/yukino --version
 ./apps/yukino/dist/yukino --help
 ```
 
-The build embeds the browser client and [release version](LATEST). Once the browser bundle is present, rebuild the CLI with `make -C apps/yukino build`. Run `make -C apps/yukino cross-compile` for Linux, macOS and Windows on amd64 and arm64. The npm package and one-line installers distribute the TypeScript CLI.
+After changing the browser, [install workspace dependencies](../../CONTRIBUTING.md#set-up-a-checkout) and run `pnpm sync:browser` before rebuilding. Make runs this step automatically if the browser entry is missing. Use `pnpm sync:go` for version and contract changes.
 
-The Makefile passes through `CGO_ENABLED`, `CC`, `CXX` and the Go build environment. Check `go env GOOS GOARCH CGO_ENABLED CC CXX` before building. For cgo on a foreign target, supply a compiler, headers and libraries for that target. Use individual Make targets such as `linux-arm64` or `darwin-x64` to select a different toolchain per build. If you exported host-specific settings globally, clear them before running the full cross-compilation matrix. [Cross-compilation examples](../../CONTRIBUTING.md#native-dependencies-and-cross-compilation)
+| Command from the repository root        | Result                                                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `make -C apps/yukino help`              | List all targets and platform names                                                                 |
+| `pnpm build:go`                         | Same native CLI as `make -C apps/yukino build`                                                      |
+| `pnpm dev:go`                           | Rebuild and restart the [Remote server](../../CONTRIBUTING.md#reload-the-go-remote-server) on edits |
+| `make -C apps/yukino build-linux-arm64` | Write `apps/yukino/dist/linux-arm64/yukino`                                                         |
+| `make -C apps/yukino build-all`         | Build for Darwin, Linux and Windows on amd64 and arm64                                              |
+
+Individual targets use `build-<GOOS>-<GOARCH>`, for example `build-windows-amd64` writes `dist/windows-amd64/yukino.exe`. Override `BUILD_DIR` to change the output directory. The Makefile inherits `CGO_ENABLED`, `CC` and `CXX`. Check `go env GOOS GOARCH CGO_ENABLED CC CXX` and follow the [cross-compilation guide](../../CONTRIBUTING.md#native-dependencies-and-cross-compilation) for target-specific compilers.
 
 With Nix flakes enabled, run `nix build .#yukino-go` or `nix run .#yukino-go -- --help` from the repository root. The [Nix build](../../nix/README.md) embeds the shared browser client automatically.
 
 ### First run
 
-The commands above verify the executable without a model account. Start a session in a project from the repository root with `./apps/yukino/dist/yukino --cwd /absolute/path/to/project`. The examples below use `yukino` for this executable.
+The commands above verify the executable without a model account. Start a session with `yukino --cwd /absolute/path/to/project`. For a source build, use `./apps/yukino/dist/yukino` from the repository root.
 
 1. Review project resources and grant trust once, persist it for the current declarations, or skip those resources. You can also start with `--no-project-resources`.
 2. Configure an Anthropic Messages, OpenAI Responses or OpenAI-compatible Chat Completions endpoint. The login form opens when no provider is available.
 3. Try `/plan Find where the application reads environment variables and propose a focused test`. Review the plan and the requested changes. Use `/settings` to inspect session preferences.
-4. From the repository root, use `./apps/yukino/dist/yukino --cwd /absolute/path/to/project --continue` to resume the same project. Use `/tree` to explore alternative branches and `/rewind` to review checkpoint restoration.
+4. Use `yukino --cwd /absolute/path/to/project --continue` to resume the same project. Use `/tree` to explore alternative branches and `/rewind` to review checkpoint restoration.
 
 ## Usage
 
@@ -1038,13 +1057,21 @@ Session lists order by the last persisted real user input, excluding tool result
 
 ## Go SDK
 
+Choose the SDK when Yukino should manage tools, permissions and session state. To supply your own conversation loop, see [Go library](#go-library).
+
+From your Go module, add the SDK and import `github.com/hangtiancheng/yukino-code/apps/yukino/sdk` in your application.
+
+```sh
+go get github.com/hangtiancheng/yukino-code/apps/yukino/sdk@latest
+```
+
 Use `utils.DisplayMessage` for transcript previews, `utils.WithoutInternalBlocks` for streaming text, and `utils.HasMessageText` to check drafts. These helpers leave the original message available for session history and model input.
 
 `Session.Subscribe` supplies a separate event snapshot to each observer. Run events include `runId` on the envelope. `run_started` carries `payload.input.text` and optional `payload.input.attachments`. `usage` carries `payload.usage` including cache counters. `task_changed` reports the current list under `payload.tasks`. The queue budget includes active and pending inputs, up to 128 entries and 8 MiB of encoded input. Clearing pending inputs releases their budget.
 
 For lower-level integrations, `conversation.Manager.Snapshot` detaches mutable data. `LastMessage(role)` and `PendingToolUses(name)` support an empty filter. Treat their nested data as read-only. `session.RebuildFromSession` returns messages and an error. Handle invalid recovery records before replacing a live conversation. Pass the full `session.CompactBoundary` to `SaveCompactBoundary` or `SaveTranscriptCompactBoundary` so the saved summary retains file metadata.
 
-Go applications can import the packages under `github.com/hangtiancheng/yukino-code/apps/yukino`. To use a local checkout, run these commands in the consuming Go module after adding an import. Replace the example path with the absolute path to the checkout.
+To use a local checkout of the module, run these commands in the consuming Go module after adding an import. Replace the example path with the absolute path to the checkout.
 
 ```sh
 go mod edit -require=github.com/hangtiancheng/yukino-code/apps/yukino@v0.0.0
@@ -1080,6 +1107,45 @@ With `Persist: true`, the SDK stores the provider name, protocol, model, thinkin
 - Send a turn with `Session.Prompt(ctx, text)`. Cancel the context or call `Session.Abort` to interrupt it. Call `Session.Dispose` when finished.
 - Use `Session.Handlers()` to drive the same commands as the [stdio server](#stdio-rpc). If you supply both `Config` and `ConfigPath`, the session starts from `Config`. Persisted settings and reloads use `ConfigPath`. Reload preserves session overrides. Reload, model changes and branch restoration check the project fingerprint again. Changes to executable resources require fresh approval.
 - Close the shared database with `storage.CloseDatabase()` after all sessions stop. The host owns process signals, telemetry and shutdown.
+
+## Go library
+
+Go applications can import Yukino's public packages directly. Add the module with `go get github.com/hangtiancheng/yukino-code/apps/yukino@latest`, then import the packages you use under that path. All packages in the module share the selected version. Pin a release in `go.mod` and review API changes before upgrading.
+
+| Package                                          | API                                                                                                                        |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Module root (`yukino`)                           | `Version()` returns the embedded release version.                                                                          |
+| [`agent`](agent), [`conversation`](conversation) | `agent.New` and `Agent.Run` execute a turn and stream events. `conversation.NewManager` creates conversation state.        |
+| [`llm`](llm), [`config`](config)                 | `llm.NewClient` uses a `config.ProviderConfig`. Implement `llm.Client` to supply a custom provider.                        |
+| [`tools`](tools), [`permissions`](permissions)   | `tools.NewRegistry` creates a registry for built-in or custom tools. `permissions.NewChecker` builds a permission checker. |
+| [`session`](session), [`storage`](storage)       | Compose transcript persistence and access the host's storage APIs.                                                         |
+
+Go restricts packages under `internal/` to Yukino's import tree. `cmd/yukino` is the CLI entry point.
+
+### Read a conversation without a provider
+
+Save this as `main.go` in the consuming module. Run `go mod tidy` and `go run .` to print the module version and message text. The example creates an in-memory conversation without starting a session or contacting a model.
+
+```go
+package main
+
+import (
+    "fmt"
+
+    "github.com/hangtiancheng/yukino-code/apps/yukino"
+    "github.com/hangtiancheng/yukino-code/apps/yukino/conversation"
+)
+
+func main() {
+    conv := conversation.NewManager()
+    conv.AddUserMessage("Hello")
+    messages, err := conv.Snapshot()
+    if err != nil {
+        panic(err)
+    }
+    fmt.Println(yukino.Version(), messages[0].ContentText())
+}
+```
 
 ### Streaming with a custom tool registry
 
@@ -1117,7 +1183,7 @@ make -C apps/yukino check-storage check-rpc check-tools
 go -C apps/yukino test -run '^$' -bench 'SessionNavigation|DraftLayout|Dependencies|SnapshotWarmingRequest' -benchmem ./session ./internal/ui ./todo ./llm
 ```
 
-The first command runs Go formatting checks, vet, race tests and TypeScript contract checks. The terminal suite drives the binary in a real pseudo-terminal on Linux or macOS. The last command repeats the storage, RPC and tool comparisons against the TypeScript runtime. See [AGENTS.md](AGENTS.md) for fixture generation, coverage and platform checks.
+The first command runs Go formatting checks, vet, race tests and TypeScript contract checks. The terminal suite drives the binary in a real pseudo-terminal on Linux or macOS. The third command repeats the storage, RPC and tool comparisons against the TypeScript runtime. The final command measures selected benchmarks and allocations. See [AGENTS.md](AGENTS.md) for fixture generation, coverage and platform checks.
 
 ## Troubleshooting
 

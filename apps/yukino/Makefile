@@ -1,115 +1,102 @@
 .DEFAULT_GOAL := build
 
-BROWSER_DIST_SOURCE ?= $(abspath ../../packages/yukino/src/remote/browser/dist)
-BROWSER_DIST_TARGET := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))remote/browser/dist
-
-.PHONY: sync-browser-dist
-sync-browser-dist:
-	@test -s "$(BROWSER_DIST_SOURCE)/index.html" || { echo "Browser build missing: $(BROWSER_DIST_SOURCE)/index.html" >&2; exit 1; }
-	@set -e; \
-		task_browser_stage="$$(mktemp -d)"; \
-		trap 'rm -rf "$$task_browser_stage"' EXIT HUP INT TERM; \
-		cp -R "$(BROWSER_DIST_SOURCE)/." "$$task_browser_stage/"; \
-		rm -rf "$(BROWSER_DIST_TARGET)"; \
-		mkdir -p "$(BROWSER_DIST_TARGET)"; \
-		cp -R "$$task_browser_stage/." "$(BROWSER_DIST_TARGET)/"
-
 GO ?= go
 NODE ?= node
+PNPM ?= pnpm
 BUILD_DIR ?= dist
 BUILD_FLAGS ?= -trimpath
 LDFLAGS ?= -s -w
 TEST_FLAGS ?=
-BUILD_GOOS := $(shell $(GO) env GOOS)
-BINARY_SUFFIX := $(if $(filter windows,$(BUILD_GOOS)),.exe,)
-CROSS_TARGETS := win32-arm64 linux-arm64 darwin-arm64 win32-x64 linux-x64 darwin-x64
-
+BINARY = $(BUILD_DIR)/yukino$(if $(filter windows,$(shell $(GO) env GOOS)),.exe)
+PLATFORMS := $(foreach os,darwin linux windows,$(os)-amd64 $(os)-arm64)
+CROSS_TARGETS := $(addprefix build-,$(PLATFORMS))
+BROWSER_SOURCE := ../../packages/yukino/src/remote/browser/dist
+BROWSER_TARGET := remote/browser/dist
 AIR := $(GO) run github.com/air-verse/air@v1.68.0 -c .air.toml
 
-remote/browser/dist/index.html:
-	pnpm --filter @yukino.js/yukino build:browser
-	$(MAKE) sync-browser-dist
+.PHONY: help sync-browser dev dev-android build build-all $(CROSS_TARGETS)
+.PHONY: test test-race test-scripts vet format check-format check check-scripts
+.PHONY: check-terminal check-tools check-storage check-rpc generate-host-failures
 
-.PHONY: dev dev-android
-dev dev-android: remote/browser/dist/index.html
-dev:
+help: ## List available targets
+	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-25s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@printf '\nIndividual builds: %s\n' "$(CROSS_TARGETS)"
+
+sync-browser: ## Rebuild the shared browser and replace the embedded bundle
+	$(PNPM) --dir ../.. build:browser
+	@test -s "$(BROWSER_SOURCE)/index.html" || { echo "Missing browser build" >&2; exit 1; }
+	@mkdir -p remote/browser
+	@set -e; \
+		stage="$$(mktemp -d remote/browser/.dist.XXXXXX)"; \
+		trap 'rm -rf "$$stage"' EXIT HUP INT TERM; \
+		cp -R "$(BROWSER_SOURCE)" "$$stage/dist"; \
+		rm -rf "$(BROWSER_TARGET)"; \
+		mv "$$stage/dist" "$(BROWSER_TARGET)"
+
+BROWSER_DEP := $(filter sync-browser,$(MAKECMDGOALS))
+ifeq ($(wildcard $(BROWSER_TARGET)/index.html),)
+BROWSER_DEP := sync-browser
+endif
+dev dev-android build $(CROSS_TARGETS) test test-race vet: | $(BROWSER_DEP)
+
+dev: ## Watch Go changes and restart the Remote server
 	$(AIR)
 
-dev-android:
+dev-android: ## Watch Go changes and reinstall the Android debug app
 	$(AIR) --tmp_dir=tmp/air-android \
-		--build.cmd="pnpm --dir ../../packages/mobile android --variant debug --no-bundler" \
+		--build.cmd="$(PNPM) --dir ../../packages/mobile android --variant debug --no-bundler" \
 		--build.full_bin="echo Android build installed. Select Start on this device."
 
-.PHONY: build cross-compile $(CROSS_TARGETS)
-build:
+build: ## Build the CLI for the current Go target
 	@mkdir -p "$(BUILD_DIR)"
-	$(GO) build $(BUILD_FLAGS) -ldflags "$(LDFLAGS)" -o "$(BUILD_DIR)/yukino$(BINARY_SUFFIX)" ./cmd/yukino
+	$(GO) build $(BUILD_FLAGS) -ldflags "$(LDFLAGS)" -o "$(BINARY)" ./cmd/yukino
 
-win32-arm64: CROSS_GOOS := windows
-win32-arm64: CROSS_GOARCH := arm64
-linux-arm64: CROSS_GOOS := linux
-linux-arm64: CROSS_GOARCH := arm64
-darwin-arm64: CROSS_GOOS := darwin
-darwin-arm64: CROSS_GOARCH := arm64
-win32-x64: CROSS_GOOS := windows
-win32-x64: CROSS_GOARCH := amd64
-linux-x64: CROSS_GOOS := linux
-linux-x64: CROSS_GOARCH := amd64
-darwin-x64: CROSS_GOOS := darwin
-darwin-x64: CROSS_GOARCH := amd64
+build-all: $(CROSS_TARGETS) ## Build all six OS and architecture combinations
 
-$(CROSS_TARGETS):
-	@mkdir -p "$(BUILD_DIR)/$@"
-	GOOS=$(CROSS_GOOS) GOARCH=$(CROSS_GOARCH) $(GO) build $(BUILD_FLAGS) -ldflags "$(LDFLAGS)" -o "$(BUILD_DIR)/$@/yukino$(if $(filter windows,$(CROSS_GOOS)),.exe,)" ./cmd/yukino
+$(CROSS_TARGETS): build-%:
+	@mkdir -p "$(BUILD_DIR)/$*"
+	GOOS=$(word 1,$(subst -, ,$*)) GOARCH=$(word 2,$(subst -, ,$*)) \
+		$(GO) build $(BUILD_FLAGS) -ldflags "$(LDFLAGS)" -o "$(BUILD_DIR)/$*/yukino$(if $(filter windows-%,$*),.exe)" ./cmd/yukino
 
-cross-compile: $(CROSS_TARGETS)
-
-.PHONY: test test-race vet fmt fmt-check check
-test:
+test: ## Run Go unit tests
 	$(GO) test $(TEST_FLAGS) ./...
 
-test-race:
+test-race: ## Run Go tests with the race detector
 	$(GO) test -race $(TEST_FLAGS) ./...
 
-vet:
+vet: ## Run go vet
 	$(GO) vet ./...
 
-fmt:
+format: ## Format Go sources
 	$(GO) fmt ./...
 
-fmt-check:
-	@task_unformatted="$$(gofmt -l .)" || exit 1; \
-	if [ -n "$$task_unformatted" ]; then \
-		printf '%s\n' "$$task_unformatted"; \
-		exit 1; \
-	fi
+check-format: ## List unformatted Go files and fail if any are found
+	@unformatted="$$(gofmt -l .)" || exit 1; \
+	if [ -n "$$unformatted" ]; then printf '%s\n' "$$unformatted"; exit 1; fi
 
 check: export YUKINO_TS_INTEROP := 1
-check: fmt-check vet test-race check-scripts
+check: check-format vet test-race check-scripts ## Run formatting, vet, race, interop and script checks
 
-HOST_FIXTURE = TSX_TSCONFIG_PATH=../../packages/yukino/tsconfig.json $(NODE) --import tsx scripts/generate-host-failures.ts
+generate-host-failures: ## Refresh Remote failure fixtures
+	TSX_TSCONFIG_PATH=../../packages/yukino/tsconfig.json $(NODE) --import tsx scripts/generate-host-failures.ts
 
-.PHONY: check-terminal check-scripts generate-host-failures
-generate-host-failures:
-	$(HOST_FIXTURE)
+test-scripts: ## Run TypeScript script tests in temporary repositories
+	$(NODE) --test tests/*.test.ts
 
-check-terminal: build
-	YUKINO_TS_INTEROP=1 $(GO) test -count=1 -v -run '^(TestTerminalContracts|TestDialogContracts)$$' ./internal/ui
-	$(NODE) scripts/check-terminal.ts "$(BUILD_DIR)/yukino$(BINARY_SUFFIX)"
-
-check-scripts:
+check-scripts: test-scripts ## Verify generated files, types and lint rules
 	$(NODE) scripts/sync-generated.ts --check
 	$(NODE) ../../node_modules/typescript/bin/tsc --project tsconfig.json
 	$(NODE) ../../node_modules/eslint/bin/eslint.js --quiet scripts/*.ts tests/*.ts
 
-.PHONY: check-tools
-check-tools:
+check-terminal: build ## Exercise terminal contracts and the compiled CLI
+	YUKINO_TS_INTEROP=1 $(GO) test -count=1 -v -run '^(TestTerminalContracts|TestDialogContracts)$$' ./internal/ui
+	$(NODE) scripts/check-terminal.ts "$(BINARY)"
+
+check-tools: ## Compare the tool contracts
 	YUKINO_TS_INTEROP=1 $(GO) test -count=1 -v -run '^TestToolContracts$$' ./bootstrap ./internal/ui ./sdk
 
-.PHONY: check-storage
-check-storage:
+check-storage: ## Verify storage interoperability
 	YUKINO_TS_INTEROP=1 $(GO) test -count=1 -run '^TestStorageInterop$$' ./tests
 
-.PHONY: check-rpc
-check-rpc:
+check-rpc: ## Verify RPC interoperability
 	YUKINO_TS_INTEROP=1 $(GO) test -count=1 -v -run '^TestRPCInterop$$' ./tests

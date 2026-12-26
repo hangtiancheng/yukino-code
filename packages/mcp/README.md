@@ -610,16 +610,16 @@ Run from the repository root with the [workspace prerequisites](../../CONTRIBUTI
 ```sh
 pnpm install --frozen-lockfile
 cp -n packages/mcp/.env.example packages/mcp/.env  # edit before using document search
-pnpm --filter @yukino.js/mcp dev --config .env  # the dev script runs in packages/mcp
+pnpm dev:mcp --config .env  # the dev script runs in packages/mcp
 ```
 
-| Command                                  | Description                              |
-| ---------------------------------------- | ---------------------------------------- |
-| `pnpm --filter @yukino.js/mcp dev`       | Build UI + run over stdio                |
-| `pnpm --filter @yukino.js/mcp build`     | Bundle (tsup) + build UI                 |
-| `pnpm --filter @yukino.js/mcp test`      | Build UI + vitest                        |
-| `pnpm --filter @yukino.js/mcp check:fix` | Typecheck, lint, format, build and tests |
-| `pnpm build` (root)                      | Build packages with a build script       |
+| Command                                  | Description                                                |
+| ---------------------------------------- | ---------------------------------------------------------- |
+| `pnpm dev:mcp`                           | Build the app UI and start stdio with build logs on stderr |
+| `pnpm build:mcp`                         | Bundle the server and build the app UI                     |
+| `pnpm --filter @yukino.js/mcp test`      | Build the app UI and run Vitest                            |
+| `pnpm --filter @yukino.js/mcp check:fix` | Typecheck, lint, format, build and tests                   |
+| `pnpm --filter @yukino.js/mcp check`     | Type-check, lint, build once and test the built UI         |
 
 The Kafka integration test runs only when `KAFKA_TEST_BROKERS` is set. Use a disposable cluster because the test creates and deletes a topic.
 

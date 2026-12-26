@@ -21,6 +21,7 @@ buildGoModule {
 
   postConfigure = ''
     mkdir -p remote/browser
+    rm -rf remote/browser/dist
     cp -R ${browser} remote/browser/dist
   '';
 

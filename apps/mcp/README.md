@@ -14,6 +14,8 @@ go build -o apps/mcp/dist/yukino-mcp ./apps/mcp/cmd/yukino-mcp
 apps/mcp/dist/yukino-mcp --help
 ```
 
+With the pnpm workspace installed, `pnpm build:go:mcp` builds the same executable. Use `pnpm build:mcp` for the [Node server](../../packages/mcp/README.md#development).
+
 Choose the [stdio template](config.example.json) for a child process or the [HTTP template](config.http.example.json) for a separately managed service. Both work with the [TypeScript server](../../packages/mcp/README.md). Keep the file private and omit unused backends. From the repository root, create a local copy without overwriting an existing configuration.
 
 ```sh

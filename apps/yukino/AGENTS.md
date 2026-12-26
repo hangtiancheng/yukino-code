@@ -34,22 +34,19 @@ Keep Go tests beside the package they exercise. Put shared cross-runtime tests a
 
 Use strict TypeScript for project scripts in `scripts/` and cross-runtime fixtures in `tests/`. Validate external input and keep each script connected to a build, generator or test. The JavaScript in `internal/js_vm/` runs inside QuickJS. Go embeds the handwritten bridge, both generated preludes and the WASM engine from the SDK's pinned `quickjs-wasi` package.
 
-For a fresh checkout, prepare the browser before compiling the CLI. Repeat both steps when the browser changes. An existing embedded bundle can be stale.
-
-```sh
-pnpm --filter @yukino.js/yukino build:browser
-make -C apps/yukino sync-browser-dist
-```
+The embedded browser is tracked so a Go-only checkout can build the CLI. Run `pnpm sync:browser` after browser edits and review new and removed hashed files under `remote/browser/dist/`. Make rebuilds a missing browser entry, but an existing bundle can be stale.
 
 Run `pnpm sync:go` to rebuild tracked outputs or `pnpm check:generated` to verify them without writing. The pre-commit hook uses a temporary checkout of the Git index. Review the resulting diff, especially changes to tool schemas and expected behavior. Edit the inputs in `scripts/reference-inputs.ts` to add OpenAI and ComputerUse cases. The generator runs ComputerUse with a mock Linux command runner.
 
-| When the source changes                           | Run from the repository root                                                                        |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Browser client                                    | `pnpm --filter @yukino.js/yukino build:browser` followed by `make -C apps/yukino sync-browser-dist` |
-| Terminal palettes                                 | `go generate ./apps/yukino/internal/ui`                                                             |
-| CodeMode, Workflow or QuickJS                     | `go generate ./apps/yukino/internal/js_vm`                                                          |
-| OpenAI, ComputerUse or MCP contracts and settings | `pnpm sync:go`                                                                                      |
-| Remote server failure behavior                    | `make -C apps/yukino generate-host-failures` and review the fixture diff                            |
+Use `pnpm release:go` to tag and push a prepared Go module release. Follow the [release procedure](../../CONTRIBUTING.md#publish-the-go-module), including staging changed embedded browser assets.
+
+| When the source changes                           | Run from the repository root                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------ |
+| Browser client                                    | `pnpm sync:browser`                                                      |
+| Terminal palettes                                 | `go generate ./apps/yukino/internal/ui`                                  |
+| CodeMode, Workflow or QuickJS                     | `go generate ./apps/yukino/internal/js_vm`                               |
+| OpenAI, ComputerUse or MCP contracts and settings | `pnpm sync:go`                                                           |
+| Remote server failure behavior                    | `make -C apps/yukino generate-host-failures` and review the fixture diff |
 
 ## Validation
 
@@ -57,6 +54,6 @@ Run `pnpm sync:go` to rebuild tracked outputs or `pnpm check:generated` to verif
 - Run `make -C apps/yukino check-terminal` for terminal changes on Linux or macOS. Check startup trust, settings, paste, resize, cancellation and restoration of terminal state. Use a native terminal to check fonts, clipboard and selection.
 - Run `make -C apps/yukino check-storage check-rpc check-tools` to repeat the SQLite, protocol and tool comparisons without cached test results.
 - For coverage, run `YUKINO_TS_INTEROP=1 go -C apps/yukino test -coverpkg=./... -coverprofile=/tmp/yukino-go.out ./...` and `go -C apps/yukino tool cover -func=/tmp/yukino-go.out`. Compare the affected cases with `pnpm --filter @yukino.js/yukino test:coverage`. Keep local reports outside the source tree.
-- Run `make -C apps/yukino cross-compile` for platform and build changes. Cross-compilation checks linking. OS-specific behavior needs native tests.
+- Run `make -C apps/yukino build-all` for platform and build changes. Cross-compilation checks linking. OS-specific behavior needs native tests.
 - Keep the [Go flake package](../../nix/yukino-go.nix) aligned with the CLI and update its vendor hash when the vendored dependency tree changes. See the [Nix validation guide](../../nix/README.md) for the two package outputs, checks and hash refresh commands.
 - Run `pnpm check:go` to include the second module and its race tests. Follow the [root lint instructions](../../AGENTS.md#validation) and finish with `pnpm check:fix`.

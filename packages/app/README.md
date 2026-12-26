@@ -10,7 +10,7 @@ Use the [workspace prerequisites](../../CONTRIBUTING.md#set-up-a-checkout). Run 
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter @yukino.js/app dev
+pnpm dev:app
 ```
 
 The dev script builds the workspace SDK and starts Electron Forge. Vite reloads renderer and preload changes. Forge restarts Electron after main-process changes. Restart the dev script after editing the SDK to pick up a fresh build.
@@ -60,20 +60,19 @@ On macOS the terminal uses `expect` and `stty`. On Linux it uses util-linux `scr
 
 ## Build and package
 
-For a standalone build, prepare the SDK first. The app build compiles the main process, preload and renderer into `packages/app/.vite/`.
+The root build command prepares the SDK first. The app build compiles the main process, preload and renderer into `packages/app/.vite/`.
 
 ```sh
-pnpm --filter @yukino.js/app build:workspace
-pnpm --filter @yukino.js/app build
+pnpm build:app
 pnpm --filter @yukino.js/app start
 ```
 
-| Command from the root                       | Output                                                               |
-| ------------------------------------------- | -------------------------------------------------------------------- |
-| `pnpm --filter @yukino.js/app build:unpack` | Unpacked application for the current platform in `packages/app/out/` |
-| `pnpm --filter @yukino.js/app build:mac`    | macOS ZIP in `packages/app/out/make/`                                |
-| `pnpm --filter @yukino.js/app build:win`    | Windows ZIP                                                          |
-| `pnpm --filter @yukino.js/app build:linux`  | Linux ZIP and, on Linux with `rpmbuild`, an RPM                      |
+| Command from the root                        | Output                                                               |
+| -------------------------------------------- | -------------------------------------------------------------------- |
+| `pnpm --filter @yukino.js/app package`       | Unpacked application for the current platform in `packages/app/out/` |
+| `pnpm --filter @yukino.js/app package:mac`   | macOS ZIP in `packages/app/out/make/`                                |
+| `pnpm --filter @yukino.js/app package:win`   | Windows ZIP                                                          |
+| `pnpm --filter @yukino.js/app package:linux` | Linux ZIP and, on Linux with `rpmbuild`, an RPM                      |
 
 `pnpm --filter @yukino.js/app release` without a target packages locally. **Supplying a target publishes to GitHub Releases.** The [release script](scripts/release.ts) accepts `mac`, `win`, `linux` or `all` and requires `GITHUB_TOKEN` or `GH_TOKEN` for publishing.
 
@@ -108,4 +107,4 @@ The optional `pnpm --filter @yukino.js/app test:e2e` screenshot tour sends live 
 
 App diagnostics use Pino. Each launch writes a private JSONL file to `logs/` inside Electron's `userData` directory; **Settings → Open logs** opens this folder. App log files older than 30 days are removed on startup. Development also mirrors logs to stderr.
 
-Logs cover app and window lifecycle, renderer warnings/errors, preload failures, Agent runs, and IPC failures. Set `YUKINO_LOG_LEVEL=debug pnpm --filter @yukino.js/app dev` to include successful IPC requests and their duration. The default level is `info`; standard Pino levels, including `silent`, are supported. Logs omit IPC arguments/results, prompts, file contents, and complete provider settings. Credential fields and common credential patterns in error messages are redacted. Error stacks and cause chains are preserved, and shutdown flushes buffered logs before exiting.
+Logs cover app and window lifecycle, renderer warnings/errors, preload failures, Agent runs, and IPC failures. Set `YUKINO_LOG_LEVEL=debug pnpm dev:app` to include successful IPC requests and their duration. The default level is `info`; standard Pino levels, including `silent`, are supported. Logs omit IPC arguments/results, prompts, file contents, and complete provider settings. Credential fields and common credential patterns in error messages are redacted. Error stacks and cause chains are preserved, and shutdown flushes buffered logs before exiting.

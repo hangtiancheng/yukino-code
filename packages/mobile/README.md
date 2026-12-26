@@ -84,16 +84,16 @@ Use Node.js 24.6+, the repository’s pinned pnpm and a native development build
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter @yukino.js/yukino build
+pnpm build:cli
 pnpm --filter @yukino.js/mobile check
 pnpm --dir packages/mobile exec npx @expo/agent-cli status
 ```
 
-CI runs the package checks against the built SDK. See [Contributing](../../CONTRIBUTING.md) for shared checks. Expo Go cannot load the local module. With the platform SDK installed, run `pnpm --dir packages/mobile exec npx @expo/agent-cli dev --android` or substitute `--ios`. Expo generates the native projects. Keep changes in the Expo config and local module.
+With a development build already installed, run `pnpm dev:mobile` to start Metro. CI runs the package checks against the built SDK. See [Contributing](../../CONTRIBUTING.md) for shared checks. Expo Go cannot load the local module. With the platform SDK installed, run `pnpm --dir packages/mobile exec npx @expo/agent-cli dev --android` or substitute `--ios`. Expo generates the native projects. Keep changes in the Expo config and local module.
 
 ### Android development builds
 
-To build only the executable, run `pnpm --filter @yukino.js/mobile build:harness`. The [build script](scripts/build-harness.ts) prepares the embedded Remote browser when it is missing. After browser edits, refresh it explicitly with `pnpm --filter @yukino.js/yukino build:browser` and `make -C apps/yukino sync-browser-dist`.
+To build only the executable, run `pnpm --filter @yukino.js/mobile build:harness`. The [build script](scripts/build-harness.ts) prepares the embedded Remote browser when it is missing. After browser edits, refresh it explicitly with `pnpm sync:browser`.
 
 Gradle runs `scripts/build-harness.ts` for the requested build type. Debug and release use separate output directories under `modules/yukino-harness/android/build/generated/jniLibs`. Each package includes one ARM64 Go executable at `arm64-v8a/libyukino.so`. The config plugin enables extraction. iOS builds exclude this module.
 

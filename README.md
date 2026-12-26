@@ -11,7 +11,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/npm/l/@yukino.js/yukino.svg" alt="license" /></a>
 </p>
 
-[Quick start](#quick-start) · [CLI reference](packages/yukino/README.md) · [Go guide](apps/yukino/README.md) · [MCP tools](packages/mcp/README.md#tools) · [Documentation site](https://hangtiancheng.github.io/yukino-code/#reference)
+[Quick start](#quick-start) · [Installation](#installation) · [Development](#development) · [CLI reference](packages/yukino/README.md) · [Go guide](apps/yukino/README.md) · [MCP tools](packages/mcp/README.md#tools) · [Documentation site](https://hangtiancheng.github.io/yukino-code/#reference)
 
 Yukino connects your project to Anthropic Messages, OpenAI Responses or an OpenAI-compatible Chat Completions endpoint. Choose a Node.js or Go host. The host reads files, runs tools and keeps session history. The provider receives the context for each model request.
 
@@ -54,7 +54,7 @@ From a different directory, add `--cwd /absolute/path/to/project` to select the 
 
 | Interface                                                           | Start here                                                                                          | Where work runs                                                 |
 | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Terminal                                                            | `yukino` or [build the Go CLI](apps/yukino/README.md#build-the-go-cli)                              | Current project on the CLI host                                 |
+| Terminal                                                            | `yukino` or [install the Go CLI](apps/yukino/README.md#install-the-go-cli)                          | Current project on the CLI host                                 |
 | [Desktop](packages/app/README.md)                                   | Open a project in the Electron app                                                                  | Local Node SDK, alongside the editor, terminal and mini monitor |
 | [Browser](packages/yukino/README.md#remote-mode-browser-and-mobile) | `yukino --remote` and open the invitation                                                           | CLI host, listening on loopback by default                      |
 | [Mobile](packages/mobile/README.md)                                 | Paste a reachable invitation on iOS or Android                                                      | Connected host, or the on-device Go process on Android ARM64    |
@@ -66,11 +66,18 @@ From a different directory, add `--cwd /absolute/path/to/project` to select the 
 
 ## Installation
 
-The [npm command](#quick-start) installs the Node CLI. For the standalone Node MCP server or a full checkout, use **Node.js 24.6+**. The [Go build](apps/yukino/README.md#build-the-go-cli) embeds the shared browser client.
+Both CLIs install a command named `yukino`. Choose one for your shell. If you install both, check which executable comes first with `command -v yukino` or `Get-Command yukino` in PowerShell.
+
+| Host                                               | Requirement                            | Install or update                                                               |
+| -------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------- |
+| [Node CLI](packages/yukino/README.md#installation) | Node.js 22.19+ on the 22.x line or 24+ | `npm install -g @yukino.js/yukino`                                              |
+| [Go CLI](apps/yukino/README.md#install-the-go-cli) | Go 1.27.3+                             | `go install github.com/hangtiancheng/yukino-code/apps/yukino/cmd/yukino@latest` |
+
+The Go executable includes the Remote browser. For integration in a Go application, choose [managed sessions](apps/yukino/README.md#go-sdk) or [lower-level packages](apps/yukino/README.md#go-library). The standalone [Node MCP server](packages/mcp/README.md#getting-started) and workspace development require Node.js 24.6+.
 
 ### File search and shell commands
 
-The built-in Grep tool tries bundled ripgrep, then system `rg`, then an included JavaScript implementation. The CLI and SDK can start and search files without either binary.
+The Node Grep tool tries bundled ripgrep, then system `rg`, then an included JavaScript implementation. The CLI and SDK can start and search files without either binary.
 
 The Node Bash tool and `!` commands try Bash, then `sh`, then `just-bash` for built-in commands and files under the working directory. Explicit shells and OS sandboxes require native execution. The Go harness uses system shells.
 
@@ -108,7 +115,9 @@ Choose at most one option. For example, from a checkout run `bash install.sh --t
 
 ### Update and uninstall
 
-Use `yukino update` to install a newer release from `latest`, or `yukino update --tag=canary` to track that tag for one update. Remove an npm installation with `npm uninstall -g @yukino.js/yukino`. User settings, credentials and session data remain under `~/.yukino/`.
+For a Go installation, repeat the [Go install command](apps/yukino/README.md#install-the-go-cli) to update. Remove the installed executable to uninstall.
+
+For an npm installation, use `yukino update` to install a newer release from `latest`, or `yukino update --tag=canary` to track that tag for one update. Remove an npm installation with `npm uninstall -g @yukino.js/yukino`. User settings, credentials and session data remain under `~/.yukino/`.
 
 If your shell cannot find `yukino`, check `npm prefix -g`. Add that directory on Windows or its `bin` subdirectory on macOS and Linux to your PATH, then open a new terminal.
 
@@ -163,16 +172,24 @@ The [pnpm workspace](pnpm-workspace.yaml) covers `packages/*`. The [Go workspace
 
 Use Node.js 24.6+ for workspace development, Go 1.27.3+ for the Go modules and the pnpm version pinned in [package.json](./package.json). Run these commands from the repository root. The [documentation site](./packages/docs/README.md) builds its reference from [the CLI README](./packages/yukino/README.md).
 
-```bash
+```sh
 pnpm install --frozen-lockfile
-
-pnpm --filter @yukino.js/yukino dev   # launch the TUI from source
-pnpm --filter @yukino.js/mcp dev      # run the MCP server over stdio
-pnpm --filter @yukino.js/app dev      # build the SDK and launch Electron
-pnpm --filter docs dev                # run the documentation site
+pnpm dev
 ```
 
-Run `pnpm check` for repository and package checks or `pnpm lint:fix` and `pnpm check:fix` to apply fixes. For Go, [prepare the shared browser](./apps/yukino/README.md#build-the-go-cli) before `pnpm check:go`. See [desktop tests](./packages/app/README.md#testing) for the separate Playwright and Electron suites.
+Use `pnpm run` to list workspace commands and `make -C apps/yukino help` for Go targets.
+
+| Component        | Develop                                             | Build                                                                           |
+| ---------------- | --------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Node CLI and SDK | `pnpm dev`                                          | `pnpm build:cli`                                                                |
+| Go CLI           | `pnpm dev:go` starts Remote with automatic restarts | `pnpm build:go`                                                                 |
+| Remote browser   | `pnpm --filter @yukino.js/yukino dev:browser`       | `pnpm build:browser` for Node or `pnpm sync:browser` to rebuild and embed in Go |
+| MCP servers      | `pnpm dev:mcp` for Node stdio                       | `pnpm build:mcp` or `pnpm build:go:mcp`                                         |
+| Desktop          | `pnpm dev:app`                                      | `pnpm build:app` includes the SDK                                               |
+| Mobile           | `pnpm dev:mobile` starts Metro                      | [Native development builds](packages/mobile/README.md#develop-and-verify)       |
+| Documentation    | `pnpm dev:docs`                                     | `pnpm build:docs`                                                               |
+
+`pnpm build` builds the four pnpm packages with build scripts. Use `pnpm check` for workspace checks or `pnpm check:fix` to apply formatting and lint fixes as well. Run `pnpm check:go` separately for both Go modules. See the [checklist](CONTRIBUTING.md#choose-the-checks-for-your-change) for focused tests and [desktop checks](packages/app/README.md#testing) for Playwright and Electron.
 
 The build accepts native Node.js modules, C++ libraries and cgo. Go commands inherit the toolchain environment. Check `go env GOOS GOARCH CGO_ENABLED CC CXX` when switching targets. See the [native build checklist](./CONTRIBUTING.md#native-dependencies-and-cross-compilation) for cross-compilation and installation checks.
 
@@ -182,9 +199,9 @@ Run `pnpm install --frozen-lockfile` once to install the workspace dependencies 
 
 ```bash
 bun run dev:bun          # run the CLI from TypeScript, e.g. bun run dev:bun --help
-bun run dev:bun:mcp      # run the MCP server from TypeScript
-bun run dev:bun:docs     # start Vite for the documentation site
-bun run dev:bun:app      # build the SDK with Bun, then start Electron Forge
+bun run dev:mcp:bun      # run the MCP server from TypeScript
+bun run dev:docs:bun     # start Vite for the documentation site
+bun run dev:app:bun      # build the SDK with Bun, then start Electron Forge
 bun run build:bun        # build all four packages
 ```
 

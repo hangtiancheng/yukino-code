@@ -1,4 +1,5 @@
 {
+  "$schema": "https://json.schemastore.org/package.json",
   "name": "@yukino.js/mobile",
   "version": "0.0.1",
   "private": true,
@@ -7,7 +8,9 @@
     "android",
     "coding-agent",
     "expo",
+    "go",
     "ios",
+    "mobile",
     "react-native",
     "remote",
     "yukino"
@@ -33,14 +36,16 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "format": "prettier -w . --experimental-cli",
+    "build:harness": "node scripts/build-harness.ts",
+    "format": "prettier --write . --experimental-cli",
+    "format:check": "prettier --check . --experimental-cli",
     "lint": "expo lint .",
-    "lint:fix": "expo lint . --fix",
+    "lint:fix": "pnpm lint --fix",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:watch": "vitest",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
-    "check:fix": "pnpm typecheck && pnpm format && pnpm lint:fix && pnpm test",
-    "build:harness": "node scripts/build-harness.ts"
+    "check:fix": "pnpm format && pnpm lint:fix && pnpm typecheck && pnpm test"
   },
   "dependencies": {
     "@expo/ui": "~59.0.5",

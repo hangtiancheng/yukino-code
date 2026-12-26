@@ -31,12 +31,7 @@ if (import.meta.main) {
   if (
     !existsSync(resolve(root, "apps/yukino/remote/browser/dist/index.html"))
   ) {
-    execFileSync(
-      "pnpm",
-      ["--filter", "@yukino.js/yukino", "build:browser"],
-      options,
-    );
-    execFileSync("make", ["-C", "apps/yukino", "sync-browser-dist"], options);
+    execFileSync("make", ["-C", "apps/yukino", "sync-browser"], options);
   }
   execFileSync("go", args, {
     ...options,

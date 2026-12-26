@@ -13,7 +13,7 @@ const target = process.argv[2];
 const cwd = new URL("../", import.meta.url);
 
 if (!target) {
-  await runPnpm(["build:unpack"], cwd);
+  await runPnpm(["package"], cwd);
 } else {
   if (target !== "all" && !Object.hasOwn(platforms, target)) {
     throw new Error("Expected win, mac, linux, or all");

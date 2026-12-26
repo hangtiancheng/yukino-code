@@ -6,7 +6,7 @@ export const NPM_URL = "https://www.npmjs.com/package/@yukino.js/yukino";
 export const DOCS_URL = "#reference";
 export const VERSION = `v${__YUKINO_VERSION__}`;
 
-export type InstallMethodId = "curl" | "powershell" | "npm" | "pnpm";
+export type InstallMethodId = "curl" | "powershell" | "npm" | "pnpm" | "go";
 
 export interface InstallMethod {
   id: InstallMethodId;
@@ -29,6 +29,12 @@ export const INSTALL_METHODS: InstallMethod[] = [
   },
   { id: "npm", label: "npm", command: "npm i -g @yukino.js/yukino" },
   { id: "pnpm", label: "pnpm", command: "pnpm add -g @yukino.js/yukino" },
+  {
+    id: "go",
+    label: "Go",
+    command:
+      "go install github.com/hangtiancheng/yukino-code/apps/yukino/cmd/yukino@latest",
+  },
 ];
 
 export type QuickCommandId = "tui" | "print" | "remote";

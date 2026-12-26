@@ -8,7 +8,7 @@ Use the [workspace prerequisites](../../CONTRIBUTING.md#set-up-a-checkout). Run 
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter docs dev
+pnpm dev:docs
 ```
 
 Vite prints the development URL and serves at `/`. After editing, stop the dev server and check the production build.
@@ -18,7 +18,7 @@ pnpm --filter docs check
 pnpm --filter docs preview
 ```
 
-`check` runs tests, TypeScript and the Vite build. The build writes `packages/docs/dist/`. Preview and production default to `/yukino-code/`. Set `DOCS_BASE` consistently for build and preview if deploying elsewhere. The [Vite configuration](vite.config.ts) also reads the displayed version from the [CLI manifest](../yukino/package.json).
+Use `pnpm build:docs` for a production build or `pnpm --filter docs typecheck` for TypeScript alone. The package check runs tests before building. The build writes `packages/docs/dist/`. Preview and production default to `/yukino-code/`. Set `DOCS_BASE` consistently for build and preview if deploying elsewhere. The [Vite configuration](vite.config.ts) also reads the displayed version from the [CLI manifest](../yukino/package.json).
 
 ## Where to edit
 
@@ -47,6 +47,6 @@ The [i18next instance](src/lib/i18n.ts) uses a single English catalog. Call `t()
 
 ## Publication checklist
 
-- Follow the install commands and run mode cards in the preview. Navigate directly to `#ref-first-session`, `#ref-images-and-screenshots` and `#ref-verify-an-image-installation`. Check cross-chapter links as well as the sidebar.
+- Verify the Node and Go install tabs, runtime requirements and copy buttons. Follow the run mode cards in the preview. Navigate directly to `#ref-first-session`, `#ref-images-and-screenshots` and `#ref-verify-an-image-installation`. Check cross-chapter links as well as the sidebar.
 - Check code blocks and long option tables at phone and desktop widths. Verify that both themes keep links and keyboard focus visible.
 - [CI](../../.github/workflows/ci.yml) checks repository metadata, commits, all five pnpm packages and both Go modules. A successful push to `main` publishes the built artifact through GitHub Pages.

@@ -182,7 +182,7 @@
       },
       "library": {
         "title": "Node and Go SDKs",
-        "description": "Embed a managed session in Node or Go. Subscribe to events, handle approvals and dispose of the session when work ends. Use JSONL RPC for a separate process."
+        "description": "Embed a managed session in Node or Go. For a custom Go agent loop, import the provider, conversation and tool packages directly. Use JSONL RPC for a separate process."
       },
       "goals": {
         "title": "Goals that persist",
@@ -488,7 +488,7 @@
     "eyebrow": "Install",
     "titleA": "Up and running in",
     "titleHighlight": "one command",
-    "description": "Install with npm or pnpm, or use a one-line installer with a pinned version or dist-tag. Requires Node.js 22.19+ on the 22.x line, or 24+. Keep optional dependencies enabled for native image processing. If the native sharp binding cannot load, Yukino automatically uses WebAssembly.",
+    "description": "Choose the Node CLI or install the Go CLI with its built-in Remote browser. Both install the yukino command. For Node, keep optional dependencies enabled for native image processing. If sharp cannot load, Yukino uses WebAssembly.",
     "installCta": "Install Yukino",
     "methods": {
       "curl": {
@@ -502,10 +502,14 @@
       },
       "pnpm": {
         "hint": "Global install"
+      },
+      "go": {
+        "hint": "Go 1.27.3+"
       }
     },
     "checks": {
-      "node": "Node.js ^22.19.0 or ≥24.0.0",
+      "node": "Node.js 22.19+ on 22.x or 24+",
+      "go": "Go 1.27.3+",
       "platforms": "macOS, Linux & Windows",
       "license": "MIT licensed · {{version}}"
     },

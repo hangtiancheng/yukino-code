@@ -4,7 +4,7 @@ Run a coding session from the terminal, connect an editor or browser, or build a
 
 ## Overview
 
-[Install](#installation) · [First session](#first-session) · [CLI options](#command-line-options) · [Commands](#slash-commands) · [Configuration](#configuration) · [Tools](#built-in-tool-reference) · [Node SDK](#library-build) · [Documentation site](https://hangtiancheng.github.io/yukino-code/#reference)
+[Node installation](#installation) · [Go installation](#install-the-go-cli) · [First session](#first-session) · [CLI options](#command-line-options) · [Commands](#slash-commands) · [Configuration](#configuration) · [Tools](#built-in-tool-reference) · [Node SDK](#library-build) · [Documentation site](https://hangtiancheng.github.io/yukino-code/#reference)
 
 ## Installation
 
@@ -47,7 +47,15 @@ The TUI always checks npm's `latest` dist-tag for a newer release asynchronously
 After [workspace setup](../../README.md#development), run from the monorepo root.
 
 ```bash
-pnpm --filter @yukino.js/yukino dev
+pnpm dev
+```
+
+### Install the Go CLI
+
+With Go 1.27.3 or newer, run the following command. The [Go guide](../../apps/yukino/README.md#install-the-go-cli) explains `GOBIN` and version selection. Go applications can use the [SDK](../../apps/yukino/README.md#go-sdk) or [import the library packages directly](../../apps/yukino/README.md#go-library).
+
+```sh
+go install github.com/hangtiancheng/yukino-code/apps/yukino/cmd/yukino@latest
 ```
 
 ### First session
@@ -1268,7 +1276,7 @@ Install `@yukino.js/yukino` as a dependency of the host application. Use the `/s
 To verify the session lifecycle without credentials or network requests to a model, run the [mock client example](./examples/sdk.ts) from a checkout.
 
 ```sh
-pnpm --filter @yukino.js/yukino build
+pnpm build:cli
 node packages/yukino/examples/sdk.ts
 ```
 
