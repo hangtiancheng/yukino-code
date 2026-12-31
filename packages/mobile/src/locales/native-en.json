@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "Connect to Yukino workspaces on your local network.",
+    "NSPhotoLibraryUsageDescription": "Choose images to share with the connected Yukino workspace."
+  }
+}

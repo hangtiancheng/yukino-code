@@ -1,0 +1,5 @@
+const sample = [Date.now(), Math.random()];
+const a = await tools.Record({key: "a", sample});
+const b = await tools.Record({key: "b", sample});
+store("sample", sample);
+return [a.output, b.output];

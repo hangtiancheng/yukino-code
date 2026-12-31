@@ -1,0 +1,22 @@
+root = "."
+tmp_dir = "tmp/air"
+
+[build]
+cmd = "go build -o ./tmp/air/yukino ./cmd/yukino"
+entrypoint = ["./tmp/air/yukino", "--remote"]
+include_ext = ["go", "mod", "sum", "sql", "js", "wasm", "html", "css", "ps1", "swift"]
+include_file = ["LATEST", "internal/ui/palettes.json", "tools/computer_use_assets/schema.json"]
+exclude_dir = ["dist", "tmp", "vendor", "node_modules", "tests", "testdata"]
+exclude_regex = ['_test\.go$', '[/\\]testdata[/\\]']
+exclude_unchanged = true
+delay = 350
+stop_on_error = true
+send_interrupt = true
+kill_delay = "3s"
+
+[build.windows]
+cmd = "go build -o ./tmp/air/yukino.exe ./cmd/yukino"
+entrypoint = ["./tmp/air/yukino.exe", "--remote"]
+
+[misc]
+clean_on_exit = true

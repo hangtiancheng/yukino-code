@@ -1,0 +1,1218 @@
+{
+  "clickhouse_tool": {
+    "title": "ClickHouse",
+    "description": "Execute arbitrary ClickHouse SQL over the HTTP interface with the account's full privileges: queries, inserts, DDL, mutations, system and administrative statements. There is no SQL allowlist or read-only mode. SELECT results are returned parsed when the output format is JSON-family (default_format defaults to JSON; override with format, e.g. JSONEachRow, CSV, TSV, Pretty). For INSERT ... FORMAT <fmt>, pass the SQL in sql and the rows in data (or data_base64); the query is sent as a parameter and the data as the body. Parameterized queries use params, mapped to ClickHouse param_<name> settings for {name:Type} placeholders. Extra engine settings (max_execution_time, readonly, etc.) go in settings. Uses CLICKHOUSE_URL (CLICKHOUSE_HTTP_URL fallback) or connection_url; credentials from CLICKHOUSE_USER/CLICKHOUSE_PASSWORD, database from CLICKHOUSE_DATABASE.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection_url": {
+          "description": "Connection URL override; otherwise uses the configured environment variable.",
+          "type": "string",
+          "minLength": 1
+        },
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "description": "SQL statement to execute verbatim."
+        },
+        "params": {
+          "default": {},
+          "description": "Parameterized-query values, sent as param_<name> for {name:Type} placeholders.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": ["string", "number", "boolean"]
+          }
+        },
+        "settings": {
+          "default": {},
+          "description": "ClickHouse settings passed as query parameters, e.g. {max_execution_time: 10, readonly: 1}.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": ["string", "number", "boolean"]
+          }
+        },
+        "database": {
+          "description": "Database override (CLICKHOUSE_DATABASE fallback).",
+          "type": "string",
+          "minLength": 1
+        },
+        "format": {
+          "description": "default_format for results when the SQL has no FORMAT clause. Defaults to JSON.",
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "description": "Raw data body for INSERT ... FORMAT <fmt>; the SQL moves to the query parameter.",
+          "type": "string"
+        },
+        "data_base64": {
+          "description": "Base64-encoded data body for binary INSERT formats.",
+          "type": "string"
+        },
+        "user": {
+          "description": "User override.",
+          "type": "string",
+          "minLength": 1
+        },
+        "password": {
+          "description": "Password override.",
+          "type": "string"
+        },
+        "api_key": {
+          "description": "Send X-ClickHouse-Key instead of basic auth.",
+          "type": "string",
+          "minLength": 1
+        },
+        "headers": {
+          "default": {},
+          "description": "Additional HTTP headers.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "stacktrace": {
+          "default": false,
+          "description": "Request a server stack trace on errors.",
+          "type": "boolean"
+        },
+        "timeout_ms": {
+          "default": 30000,
+          "description": "HTTP request timeout in milliseconds.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "required": ["sql"],
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "create_app": {
+    "title": "MCP App",
+    "description": "Create a complete HTML document as an interactive app (MCP App) inline in the conversation. Use it whenever the user wants to see or interact with a result rather than read text: charts, dashboards, diagrams, calculators, small simulations, games or forms. The HTML must be self-contained (inline CSS/JS); it runs in a sandboxed iframe, so there is no storage, cookies or access to the host. Returns app metadata; UI-capable hosts display the app automatically.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "html": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200000,
+          "description": "Complete, self-contained HTML document to render (doctype, styles and scripts inlined). Scripts run in a sandboxed iframe without storage or cookies. External assets may only load from popular CDNs (https://unpkg.com, https://cdn.jsdelivr.net, https://cdn.tailwindcss.com, https://cdnjs.cloudflare.com, https://esm.sh, https://fonts.googleapis.com, https://fonts.gstatic.com). Keep it under 200000 characters."
+        },
+        "title": {
+          "default": "MCP App",
+          "description": "Short human-readable label shown above the app.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "required": ["html"],
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://create-app/create-app.html"
+      },
+      "ui/resourceUri": "ui://create-app/create-app.html"
+    }
+  },
+  "docs_sync": {
+    "title": "Sync Docs",
+    "description": "Refresh the RAG knowledge base from the configured local docs directory. Waits for initial/in-flight indexing, adds/updates changed files and removes deleted files. Call after editing documents or when docs_tool reports indexing in progress. Per-file failures preserve the previous version and are reported in stats.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  "docs_tool": {
+    "title": "Search Docs",
+    "description": "Semantic search (embedding-based RAG) over the local Yukino knowledge base built from Markdown/text documents in {{docs_dir}}. Use it to look up project- or team-specific knowledge, internal guides and notes. Returns the most relevant document chunks with their source file, section title and similarity score.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Natural-language question or keywords to search the knowledge base with."
+        },
+        "top_k": {
+          "default": 3,
+          "description": "Number of most relevant chunks to return (1-10, default 3).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "required": ["query"],
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "etcd_tool": {
+    "title": "etcd",
+    "description": "Call any etcd v3 JSON-gateway endpoint with full privileges: kv range/put/deleterange/txn/compaction, lease grant/revoke/keepalive/timetolive/leases, auth authenticate/enable/role/user, cluster member add/list/remove/update, and maintenance status/defragment/alarm/hash. There is no endpoint allowlist. Keys, range ends and values are passed as plain UTF-8 strings and base64-encoded for the wire automatically; response keys/values are decoded back to strings (binary values stay base64). Set raw_base64=true to send and receive verbatim base64 instead. path defaults to /v3/kv/range; body is the JSON request document (e.g. {key:'a', range_end:'b'} or {key:'a', value:'v', lease:'0'}). Streaming endpoints (/v3/watch, /v3/maintenance/snapshot) are not supported. Uses ETCD_URL (ETCD_ENDPOINTS fallback) or base_url; pass an auth token via headers.authorization after /v3/auth/authenticate.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "base_url": {
+          "description": "etcd HTTP(S) base URL override, e.g. http://localhost:2379.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "default": "/v3/kv/range",
+          "description": "Gateway endpoint path or absolute URL, e.g. /v3/kv/put.",
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "default": "POST",
+          "description": "HTTP method. The v3 gateway uses POST for nearly all calls.",
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "DELETE"]
+        },
+        "body": {
+          "default": {},
+          "description": "JSON request document. key/range_end/value strings are base64-encoded automatically unless raw_base64 is set.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/__schema0"
+          }
+        },
+        "headers": {
+          "default": {},
+          "description": "Additional HTTP headers, e.g. {authorization: '<token>'}.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "raw_base64": {
+          "default": false,
+          "description": "Disable automatic base64 encoding/decoding of key/range_end/value fields.",
+          "type": "boolean"
+        },
+        "timeout_ms": {
+          "default": 30000,
+          "description": "HTTP request timeout in milliseconds.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "__schema0": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "github_tool": {
+    "title": "GitHub CLI",
+    "description": "Run any GitHub CLI (gh) command. Supply args without the leading gh, e.g. [\"pr\",\"list\",\"--repo\",\"owner/repo\",\"--json\",\"number,title\"]. Covers repositories, issues, PRs/reviews/merges, Actions, releases/assets, projects and every REST/GraphQL endpoint via gh api. Use --help to discover commands, --json/--jq for focused results, and gh api --paginate --slurp for pagination. stdin supports --input - (JSON/binary-as-text payloads), --body-file - and other stdin-based flags. cwd selects the local repository for checkout/clone/git operations. No command allowlist or confirmation step. Requires gh on PATH; authentication uses gh auth login or GH_TOKEN/GITHUB_TOKEN (Enterprise: GH_HOST/GH_ENTERPRISE_TOKEN). Returns stdout, stderr, exit_code, signal, timed_out and cancelled; nonzero exits, timeouts or cancellation are errors. Use response_format=base64 for binary stdout.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "args": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Ordered gh arguments without the executable name. Each element is one argument, sent verbatim without shell parsing."
+        },
+        "cwd": {
+          "description": "Working directory; defaults to the MCP process directory.",
+          "type": "string",
+          "minLength": 1
+        },
+        "stdin": {
+          "description": "Text sent verbatim to stdin, e.g. a JSON body for gh api --input -.",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "default": 60000,
+          "description": "Subprocess timeout in milliseconds; increase for long-running commands.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647
+        },
+        "response_format": {
+          "default": "text",
+          "description": "Encoding of stdout; base64 preserves binary API downloads.",
+          "type": "string",
+          "enum": ["text", "base64"]
+        }
+      },
+      "required": ["args"],
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "grafana_tool": {
+    "title": "Grafana",
+    "description": "Call any Grafana HTTP API endpoint and method. Defaults to /api/health. Use /api/search to list dashboards and folders, /api/dashboards/uid/{uid} to fetch a dashboard (GET) or save one (POST with a dashboard model), /api/folders, /api/datasources and /api/datasources/{id} for provisioning, /api/ds/query to run proxied datasource queries, /api/annotations, /api/ruler/grafana/api/v1/rules and /api/v1/provisioning/* for alerting, and /api/admin, /api/org, /api/users, /api/serviceaccounts for administration. params encodes query parameters (arrays repeat the key); body accepts JSON (dashboard models, ds/query payloads) or a raw string sent verbatim. Returns full JSON responses, or text for non-JSON endpoints. No endpoint/method restrictions; Grafana RBAC and the credential's role still govern what succeeds. Uses GRAFANA_BASE_URL (GRAFANA_URL fallback) or base_url; supports bearer authentication (service-account token or API key) or basic authentication, plus custom headers such as X-Grafana-Org-Id.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "base_url": {
+          "description": "Grafana base URL override, including an optional reverse-proxy prefix.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "default": "/api/health",
+          "description": "Grafana HTTP API path or absolute URL, e.g. /api/search or /api/dashboards/uid/abc123.",
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "default": "GET",
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+        },
+        "params": {
+          "default": {},
+          "description": "Query parameters, e.g. {query: 'my-dashboard'} for /api/search or {from: 'now-6h', to: 'now'}.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": ["string", "number", "boolean"]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            ]
+          }
+        },
+        "body": {
+          "description": "JSON body for POST/PUT APIs (dashboard models, /api/ds/query requests, annotations), or a string sent verbatim. Set content-type through headers when using raw text.",
+          "$ref": "#/$defs/__schema0"
+        },
+        "headers": {
+          "default": {},
+          "description": "Additional HTTP headers; override configured authentication if needed.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "timeout_ms": {
+          "default": 30000,
+          "description": "HTTP request timeout in milliseconds.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "__schema0": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "kafka_tool": {
+    "title": "Kafka",
+    "description": "Operate an Apache Kafka cluster with full client privileges. Choose an operation: produce (send messages), consume (read messages by subscription or explicit partition assignments), list_topics, describe_topics, describe_cluster, create_topic, delete_topic, create_partitions, watermark_offsets (low/high per partition) and committed_offsets (a group's committed positions; -1001 means uncommitted). There is no operation allowlist beyond these; Kafka client options (requestTimeout, retries, acks, compression, nested tls/sasl, etc.) are supplied through config and depend on the server driver. Message keys/values are strings decoded with encoding (utf8 default, or base64 for binary); consume returns at most max_messages within timeout_ms. Uses KAFKA_BROKERS (default localhost:9092) or brokers, plus KAFKA_CLIENT_ID and optional KAFKA_USERNAME/KAFKA_PASSWORD/KAFKA_SASL_MECHANISM/KAFKA_SECURITY_PROTOCOL.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brokers": {
+          "description": "CSV broker list override, e.g. localhost:9092.",
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "description": "Client id override.",
+          "type": "string",
+          "minLength": 1
+        },
+        "config": {
+          "default": {},
+          "description": "Kafka client options, e.g. {requestTimeout:5000,sasl:{mechanism:'SCRAM-SHA-512',username:'user',password:'pass'},tls:{}}.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "operation": {
+          "type": "string",
+          "enum": [
+            "produce",
+            "consume",
+            "list_topics",
+            "describe_topics",
+            "describe_cluster",
+            "create_topic",
+            "delete_topic",
+            "create_partitions",
+            "watermark_offsets",
+            "committed_offsets"
+          ]
+        },
+        "topic": {
+          "description": "Target topic. Omit for describe_topics to list metadata for all topics.",
+          "type": "string",
+          "minLength": 1
+        },
+        "topics": {
+          "description": "Topics to subscribe for consume.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "messages": {
+          "description": "Messages to produce. A null value writes a tombstone.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": ["string", "null"]
+              },
+              "value": {
+                "type": ["string", "null"]
+              },
+              "partition": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "timestamp": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "headers": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["value"]
+          }
+        },
+        "assignments": {
+          "description": "Read assigned partitions without subscribing. Out-of-range offsets fail the read without committing.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "minLength": 1
+              },
+              "partition": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["topic", "partition"]
+          }
+        },
+        "partitions": {
+          "description": "Partition list for watermark_offsets and committed_offsets.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "minLength": 1
+              },
+              "partition": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["partition"]
+          }
+        },
+        "group_id": {
+          "description": "Consumer group id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "from_beginning": {
+          "default": false,
+          "description": "Fallback to the earliest offset when the group has no committed position.",
+          "type": "boolean"
+        },
+        "auto_commit": {
+          "default": false,
+          "description": "Commit only the records returned by this consume call.",
+          "type": "boolean"
+        },
+        "max_messages": {
+          "default": 50,
+          "description": "Maximum messages to collect for consume.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "num_partitions": {
+          "description": "Partition count for create_topic / desired total for create_partitions.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647
+        },
+        "replication_factor": {
+          "description": "Replication factor for create_topic.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 32767
+        },
+        "topic_config": {
+          "description": "Topic-level config entries for create_topic, e.g. {'retention.ms':'86400000'}.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "encoding": {
+          "default": "utf8",
+          "description": "Encoding for message keys/values.",
+          "type": "string",
+          "enum": ["utf8", "base64"]
+        },
+        "timeout_ms": {
+          "default": 15000,
+          "description": "Consume window and per-request timeout in milliseconds.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "required": ["operation"],
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "milvus_tool": {
+    "title": "Milvus",
+    "description": "Call any Milvus RESTful API v2 endpoint with full privileges: collections (list/create/describe/drop/has/load/release/rename/alter), entities (insert/upsert/delete/get/query/search/hybrid_search), indexes, partitions, databases, aliases, users/roles/grants, import and jobs. There is no endpoint allowlist. path defaults to /v2/vectordb/collections/list and method to POST; body is the JSON request document. Set database to inject dbName into the body, or include dbName yourself. Authentication uses a Bearer token from MILVUS_TOKEN or MILVUS_USERNAME:MILVUS_PASSWORD (override with token). Responses return {status_code, data}; a non-zero Milvus code or non-2xx status sets isError. Uses MILVUS_URL (MILVUS_ADDRESS fallback) or base_url. The REST API shares the gRPC port (default 19530); health/metrics live on 9091 and can be reached with an absolute base_url.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "base_url": {
+          "description": "Milvus base URL override, e.g. http://localhost:19530.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "default": "/v2/vectordb/collections/list",
+          "description": "REST endpoint path or absolute URL.",
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "default": "POST",
+          "description": "HTTP method. Milvus v2 uses POST for most operations.",
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "DELETE"]
+        },
+        "body": {
+          "default": {},
+          "description": "JSON request document, e.g. {collectionName:'demo', data:[...] }.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/__schema0"
+          }
+        },
+        "database": {
+          "description": "Database name injected as dbName in the body (MILVUS_DATABASE fallback).",
+          "type": "string",
+          "minLength": 1
+        },
+        "token": {
+          "description": "Bearer token override, formatted as username:password or an API key.",
+          "type": "string",
+          "minLength": 1
+        },
+        "headers": {
+          "default": {},
+          "description": "Additional HTTP headers.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "timeout_ms": {
+          "default": 30000,
+          "description": "HTTP request timeout in milliseconds.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "__schema0": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "minio_tool": {
+    "title": "MinIO / S3",
+    "description": "Call any S3-compatible (MinIO) REST operation with full account privileges: list buckets, list/create/delete buckets, get/put/head/delete objects, multipart upload, versioning, policies, lifecycle and other subresources. There is no operation allowlist. Requests are signed with AWS Signature V4 (path-style). Set method plus optional bucket, key, query subresource params (e.g. {location:''}, {uploads:''}, {'list-type':2, prefix:'a/'}, {partNumber:1, uploadId:'...'}, {delete:''}), headers and a body. The body may be a UTF-8 string (XML/JSON), base64 (body_base64) or a local file (body_path). Responses return status_code, headers, size and the body as text (XML/JSON) or base64; large or binary bodies can be written to save_path instead. Uses MINIO_URL (S3_ENDPOINT fallback), MINIO_ACCESS_KEY/MINIO_SECRET_KEY (AWS_* fallback) and MINIO_REGION, or per-call endpoint/region.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "description": "S3 endpoint origin override, e.g. http://localhost:9000.",
+          "type": "string",
+          "minLength": 1
+        },
+        "region": {
+          "description": "Signing region override (default us-east-1).",
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "default": "GET",
+          "type": "string",
+          "enum": ["GET", "PUT", "POST", "DELETE", "HEAD", "PATCH"]
+        },
+        "bucket": {
+          "description": "Target bucket. Omit for the service-level ListBuckets call.",
+          "type": "string"
+        },
+        "key": {
+          "description": "Object key, including any '/' path segments.",
+          "type": "string"
+        },
+        "query": {
+          "default": {},
+          "description": "Query/subresource parameters. Use an empty string for valueless subresources such as location, uploads, versioning or delete.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": ["string", "number"]
+                }
+              }
+            ]
+          }
+        },
+        "headers": {
+          "default": {},
+          "description": "Additional request headers, e.g. content-type or x-amz-* headers.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {
+          "description": "UTF-8 request body (XML/JSON/text). Ignored when body_base64 or body_path is set.",
+          "type": "string"
+        },
+        "body_base64": {
+          "description": "Base64-encoded binary request body.",
+          "type": "string"
+        },
+        "body_path": {
+          "description": "Local file whose bytes are uploaded as the request body.",
+          "type": "string",
+          "minLength": 1
+        },
+        "unsigned_payload": {
+          "default": false,
+          "description": "Sign with UNSIGNED-PAYLOAD instead of hashing the body.",
+          "type": "boolean"
+        },
+        "response_format": {
+          "default": "auto",
+          "description": "Return raw response bytes. auto treats content-encoded and other binary bodies as base64 unless saved to a file.",
+          "type": "string",
+          "enum": ["auto", "text", "base64", "none"]
+        },
+        "max_bytes": {
+          "default": 1000000,
+          "description": "Maximum inline response bytes before truncation.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "save_path": {
+          "description": "Write the full response body to this local file path without decompressing it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "timeout_ms": {
+          "default": 30000,
+          "description": "HTTP request timeout in milliseconds.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "mongodb_tool": {
+    "title": "MongoDB",
+    "description": "Execute any MongoDB database command with full connection privileges: find, insert, update, delete, aggregate, create/drop collections or databases, indexes, users and administration. Supply a raw command document (e.g. {\"find\":\"users\",\"filter\":{}}); BSON values use Extended JSON such as {\"$oid\":\"...\"}. Set database to admin for administrative commands. Returns the full command response as canonical Extended JSON, preserving BSON types and cursor batches. Uses MONGODB_URL or connection_url; database defaults to MONGODB_DATABASE or the URL's database.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection_url": {
+          "description": "Connection URL override; otherwise uses the configured environment variable.",
+          "type": "string",
+          "minLength": 1
+        },
+        "database": {
+          "description": "Database override; use admin for server-level commands.",
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/__schema0"
+          },
+          "minProperties": 1,
+          "description": "Raw MongoDB command document, accepting Extended JSON for BSON types. There is no operation allowlist."
+        }
+      },
+      "required": ["command"],
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "__schema0": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "mysql_tool": {
+    "title": "MySQL",
+    "description": "Execute arbitrary MySQL SQL with full connection privileges: queries, writes, DDL, transactions, administration and multiple statements. Put a complete transaction in one call. Optional ? parameters are supported. Returns query rows or mutation result headers and field metadata for all statements. Uses MYSQL_URL or connection_url.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection_url": {
+          "description": "Connection URL override; otherwise uses the configured environment variable.",
+          "type": "string",
+          "minLength": 1
+        },
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "description": "SQL to execute verbatim, including writes, DDL, administration and multiple statements."
+        },
+        "params": {
+          "default": [],
+          "description": "Optional positional parameters ($1, $2 for PostgreSQL; ? for MySQL).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema0"
+          }
+        }
+      },
+      "required": ["sql"],
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "__schema0": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "postgres_tool": {
+    "title": "PostgreSQL",
+    "description": "Execute arbitrary PostgreSQL SQL with full connection privileges: queries, writes, DDL, transactions and administrative statements. Multiple statements are supported when params is empty; put a complete transaction in one call. Returns every statement's rows, row count, command and field metadata. Uses POSTGRES_URL (POSTGRESQL_URL/DATABASE_URL fallback) or connection_url.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection_url": {
+          "description": "Connection URL override; otherwise uses the configured environment variable.",
+          "type": "string",
+          "minLength": 1
+        },
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "description": "SQL to execute verbatim, including writes, DDL, administration and multiple statements."
+        },
+        "params": {
+          "default": [],
+          "description": "Optional positional parameters ($1, $2 for PostgreSQL; ? for MySQL).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema0"
+          }
+        }
+      },
+      "required": ["sql"],
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "__schema0": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "prometheus_tool": {
+    "title": "Prometheus",
+    "description": "Call any Prometheus HTTP endpoint and method. Defaults to /api/v1/alerts; use /api/v1/query or query_range for PromQL, /api/v1/targets, rules, labels, label/{name}/values, series or metadata for inspection, and admin/tsdb endpoints or /-/reload for administration. params encodes query parameters (arrays repeat the key, e.g. match[]); body accepts raw form text or JSON. Returns full JSON responses including labels/annotations, or text for non-JSON endpoints. No endpoint/method restrictions. Uses PROMETHEUS_BASE_URL (PROMETHEUS_URL fallback) or base_url; supports bearer/basic authentication and custom headers.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "base_url": {
+          "description": "Prometheus server base URL override, including an optional reverse-proxy prefix.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "default": "/api/v1/alerts",
+          "description": "HTTP endpoint path or absolute URL.",
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "default": "GET",
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+        },
+        "params": {
+          "default": {},
+          "description": "Query parameters, e.g. {query: 'up', time: 1700000000} or {'match[]': ['up', 'process_cpu_seconds_total']}.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": ["string", "number", "boolean"]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            ]
+          }
+        },
+        "body": {
+          "description": "JSON body, or a string sent verbatim for form-encoded requests. Set content-type through headers when using raw text.",
+          "$ref": "#/$defs/__schema0"
+        },
+        "headers": {
+          "default": {},
+          "description": "Additional HTTP headers; override configured authentication if needed.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "timeout_ms": {
+          "default": 30000,
+          "description": "HTTP request timeout in milliseconds.",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "__schema0": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  "redis_tool": {
+    "title": "Redis",
+    "description": "Execute any Redis command with full connection privileges, including reads, writes, Lua scripts, configuration and destructive commands. Supply an ordered commands array of argument arrays, e.g. [[\"SET\",\"key\",\"value\"],[\"GET\",\"key\"]]. All commands run sequentially on one dedicated connection so SELECT, MULTI/EXEC and state changes work within a call. Stops at the first failed command and retains completed replies. Uses REDIS_URL or connection_url; independent of the docs connection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "connection_url": {
+          "description": "Connection URL override; otherwise uses the configured environment variable.",
+          "type": "string",
+          "minLength": 1
+        },
+        "commands": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "Redis commands as argument arrays. Arguments are sent verbatim, without shell parsing or command filtering."
+        }
+      },
+      "required": ["commands"],
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "docs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Yukino documentation site and searchable CLI and SDK reference.",
+  "keywords": [
+    "cli",
+    "coding-agent",
+    "documentation",
+    "go",
+    "react",
+    "sdk",
+    "ssr",
+    "typescript",
+    "vite",
+    "yukino"
+  ],
+  "homepage": "https://hangtiancheng.github.io/yukino-code/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hangtiancheng/yukino-code.git",
+    "directory": "packages/docs"
+  },
+  "bugs": {
+    "url": "https://github.com/hangtiancheng/yukino-code/issues"
+  },
+  "license": "MIT",
+  "author": "hangtiancheng (https://github.com/hangtiancheng)",
+  "type": "module",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "pnpm typecheck && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node prerender.ts",
+    "preview": "vite preview",
+    "format": "prettier --write . --experimental-cli",
+    "format:check": "prettier --check . --experimental-cli",
+    "typecheck": "tsc -b",
+    "test": "node --test tests/*.test.ts",
+    "check": "pnpm test && pnpm build && node --test tests/production.ts",
+    "check:fix": "pnpm format && pnpm check",
+    "start": "node server.ts"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "i18next": "^27.2.16",
+    "lucide-react": "^1.91.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "react-i18next": "^18.0.4",
+    "serve-static": "^2.2.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/serve-static": "^2.2.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "marked": "^18.4.1",
+    "prettier": "^3.10.3",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "shadcn": "^4.24.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.2"
+  }
+}

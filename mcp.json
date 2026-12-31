@@ -1,0 +1,59 @@
+{
+  "mcpServers": {
+    "codegraph": {
+      "command": "codegraph",
+      "args": ["serve", "--mcp"]
+    },
+    "browsermcp": {
+      "command": "npx",
+      "args": ["@browsermcp/mcp"]
+    },
+    "yukino-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@yukino.js/mcp@latest"],
+      "env": {
+        "MCP_TRANSPORT": "stdio",
+        "EMBEDDING_PROTOCOL": "${EMBEDDING_PROTOCOL:-openai}",
+        "EMBEDDING_MODEL": "${EMBEDDING_MODEL:-text-embedding-v4}",
+        "EMBEDDING_API_KEY": "${EMBEDDING_API_KEY:-}",
+        "OPENAI_API_KEY": "${OPENAI_API_KEY:-}",
+        "EMBEDDING_BASE_URL": "${EMBEDDING_BASE_URL:-}",
+        "YUKINO_DOCS_DIR": "${YUKINO_DOCS_DIR:-}",
+        "YUKINO_INDEX_DB": "${YUKINO_INDEX_DB:-}",
+        "REDIS_URL": "${REDIS_URL:-redis://localhost:6379}",
+        "GITHUB_TOKEN": "${GITHUB_TOKEN:-}",
+        "GH_TOKEN": "${GH_TOKEN:-}",
+        "GH_ENTERPRISE_TOKEN": "${GH_ENTERPRISE_TOKEN:-}",
+        "GITHUB_ENTERPRISE_TOKEN": "${GITHUB_ENTERPRISE_TOKEN:-}",
+        "GH_HOST": "${GH_HOST:-}",
+        "POSTGRES_URL": "${POSTGRES_URL:-}",
+        "POSTGRESQL_URL": "${POSTGRESQL_URL:-}",
+        "DATABASE_URL": "${DATABASE_URL:-}",
+        "MYSQL_URL": "${MYSQL_URL:-}",
+        "MONGODB_URL": "${MONGODB_URL:-}",
+        "MONGODB_DATABASE": "${MONGODB_DATABASE:-}",
+        "PROMETHEUS_BASE_URL": "${PROMETHEUS_BASE_URL:-http://localhost:9090}",
+        "PROMETHEUS_URL": "${PROMETHEUS_URL:-}",
+        "PROMETHEUS_TOKEN": "${PROMETHEUS_TOKEN:-}",
+        "PROMETHEUS_USERNAME": "${PROMETHEUS_USERNAME:-}",
+        "PROMETHEUS_PASSWORD": "${PROMETHEUS_PASSWORD:-}"
+      }
+    },
+    "yukino-mcp-http": {
+      "type": "http",
+      "url": "http://127.0.0.1:3300/mcp",
+      "headers": {
+        "X-Client": "yukino"
+      }
+    },
+    "yukino-gateway": {
+      "enabled": false,
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${YUKINO_MCP_AUTH_TOKEN}"
+      }
+    }
+  }
+}

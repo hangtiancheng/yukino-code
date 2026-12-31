@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>create_app</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        background: var(--color-background-primary, Canvas);
+        color: var(--color-text-primary, CanvasText);
+        font-family: var(--font-sans, system-ui, sans-serif);
+      }
+      nav {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        min-height: 0;
+        padding: 4px 12px;
+        border-bottom: 1px solid var(--color-border-primary, GrayText);
+        background: var(--color-background-secondary, Canvas);
+      }
+      .title {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+      }
+      .status {
+        font-size: 12px;
+        opacity: 0.7;
+      }
+      iframe {
+        height: 480px;
+        min-height: 0;
+        width: 100%;
+        border: 0;
+        background: var(--color-background-primary, Canvas);
+      }
+      .error {
+        margin: auto;
+        padding: 16px 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="root">
+      <nav>
+        <div class="title" id="title">MCP App</div>
+        <div class="status" id="status">Connecting to host…</div>
+      </nav>
+      <iframe
+        id="frame"
+        sandbox="allow-scripts allow-forms allow-modals allow-popups"
+        title="Rendered app"
+      ></iframe>
+    </main>
+    <script>
+      const titleEl = document.getElementById("title");
+      const statusEl = document.getElementById("status");
+      const frame = document.getElementById("frame");
+      const parentWindow = window.parent;
+      let nextID = 1;
+      const pending = new Map();
+      let hostContext = {};
+      let inputHtml;
+      let inputTitle;
+      let shownHtml;
+      let contentHeight;
+      const fallbackTitle = titleEl.textContent;
+      const nav = document.querySelector("nav");
+
+      function resizeFrame() {
+        const dims = hostContext.containerDimensions;
+        const max =
+          [dims?.height, dims?.maxHeight].find(
+            (n) => Number.isFinite(n) && n > 0,
+          ) ?? 800;
+        const available = Math.max(1, max - nav.offsetHeight);
+        frame.style.height = Math.min(contentHeight ?? 480, available) + "px";
+      }
+      function reportHeight() {
+        let last = 0;
+        function measure() {
+          const body = document.body;
+          const doc = document.documentElement;
+          const styles = [doc.style, body.style];
+          const saved = styles.map((s) => [s.height, s.minHeight]);
+          for (const style of styles) {
+            style.height = "auto";
+            style.minHeight = "0px";
+          }
+          const height = body.offsetHeight;
+          styles.forEach((style, i) => {
+            [style.height, style.minHeight] = saved[i];
+          });
+          if (height > 0 && height !== last) {
+            last = height;
+            parent.postMessage({ source: "yukino-create-app", height }, "*");
+          }
+        }
+        document.addEventListener("DOMContentLoaded", () => {
+          if (window.ResizeObserver)
+            new ResizeObserver(measure).observe(document.body);
+          measure();
+        });
+        window.addEventListener("load", measure);
+      }
+      function withHeightReporter(html) {
+        if (html.includes("data-yukino-height-reporter")) return html;
+        const script =
+          "<script data-yukino-height-reporter>(" +
+          reportHeight.toString() +
+          ")()<" +
+          "/script>";
+        const head = /<head\b[^>]*>/i.exec(html);
+        const at = head ? head.index + head[0].length : 0;
+        return html.slice(0, at) + script + html.slice(at);
+      }
+
+      function send(message) {
+        parentWindow.postMessage(message, "*");
+      }
+      function request(method, params) {
+        const id = nextID++;
+        return new Promise((resolve, reject) => {
+          pending.set(id, { resolve, reject });
+          send({ jsonrpc: "2.0", id, method, params });
+        });
+      }
+      function notify(method, params) {
+        send({ jsonrpc: "2.0", method, params: params || {} });
+      }
+      function readString(record, key) {
+        const value = record && record[key];
+        return typeof value === "string" && value !== "" ? value : undefined;
+      }
+      function applyHost(ctx) {
+        if (!ctx) return;
+        Object.assign(hostContext, ctx);
+        resizeFrame();
+        const root = document.documentElement;
+        if (hostContext.theme) {
+          root.dataset.theme = hostContext.theme;
+          root.style.colorScheme = hostContext.theme;
+        }
+        const variables = hostContext.styles && hostContext.styles.variables;
+        if (variables) {
+          for (const key of Object.keys(variables)) {
+            if (typeof variables[key] === "string")
+              root.style.setProperty(key, variables[key]);
+          }
+        }
+        const fonts =
+          hostContext.styles &&
+          hostContext.styles.css &&
+          hostContext.styles.css.fonts;
+        if (typeof fonts === "string" && fonts !== "") {
+          let style = document.getElementById("host-fonts");
+          if (!style) {
+            style = document.createElement("style");
+            style.id = "host-fonts";
+            document.head.appendChild(style);
+          }
+          style.textContent = fonts;
+        }
+      }
+      function show(html, title) {
+        titleEl.textContent = title || fallbackTitle;
+        statusEl.textContent = "Rendered";
+        if (shownHtml === html) return;
+        shownHtml = html;
+        contentHeight = undefined;
+        resizeFrame();
+        frame.srcdoc = withHeightReporter(html);
+      }
+      function clearApp(message) {
+        shownHtml = undefined;
+        contentHeight = undefined;
+        frame.removeAttribute("srcdoc");
+        titleEl.textContent = fallbackTitle;
+        statusEl.textContent = message;
+        resizeFrame();
+      }
+      function onToolInput(params) {
+        const html = readString(params.arguments, "html");
+        const title = readString(params.arguments, "title");
+        if (html !== undefined) {
+          inputHtml = html;
+          inputTitle = title;
+          show(html, title);
+        }
+      }
+      function onNotification(method, params) {
+        if (method === "ui/notifications/tool-input") onToolInput(params);
+        else if (method === "ui/notifications/tool-input-partial") {
+          const html = readString(params.arguments, "html");
+          clearApp(
+            "Generating app… " +
+              ((html ? html.length : 0) / 1024).toFixed(1) +
+              " KB",
+          );
+        } else if (method === "ui/notifications/tool-result") {
+          if (params.isError) {
+            clearApp("The create_app tool call failed.");
+            return;
+          }
+          const html =
+            readString(params._meta, "html") ||
+            readString(params.structuredContent, "html") ||
+            inputHtml;
+          const title =
+            readString(params._meta, "title") ||
+            readString(params.structuredContent, "title") ||
+            inputTitle;
+          if (html !== undefined) show(html, title);
+          else clearApp("Tool result contained no app HTML.");
+        } else if (method === "ui/notifications/tool-cancelled") {
+          clearApp("App creation was cancelled.");
+        } else if (method === "ui/notifications/host-context-changed") {
+          applyHost(params);
+        }
+      }
+      window.addEventListener("message", (event) => {
+        const msg = event.data;
+        if (
+          event.source === frame.contentWindow &&
+          shownHtml &&
+          msg?.source === "yukino-create-app"
+        ) {
+          if (Number.isFinite(msg.height) && msg.height > 0) {
+            contentHeight = Math.ceil(msg.height);
+            resizeFrame();
+          }
+          return;
+        }
+        if (event.source !== parentWindow) return;
+        if (!msg || msg.jsonrpc !== "2.0") return;
+        if (msg.id !== undefined && msg.method) {
+          if (msg.method === "ui/resource-teardown" || msg.method === "ping") {
+            send({ jsonrpc: "2.0", id: msg.id, result: {} });
+          } else {
+            send({
+              jsonrpc: "2.0",
+              id: msg.id,
+              error: { code: -32601, message: "Method not found" },
+            });
+          }
+          return;
+        }
+        if (msg.id !== undefined && (msg.result !== undefined || msg.error)) {
+          const waiter = pending.get(msg.id);
+          if (!waiter) return;
+          pending.delete(msg.id);
+          if (msg.error)
+            waiter.reject(new Error(msg.error.message || "rpc error"));
+          else waiter.resolve(msg.result);
+          return;
+        }
+        if (msg.method) onNotification(msg.method, msg.params || {});
+      });
+      function reportSize() {
+        notify("ui/notifications/size-changed", {
+          width: document.documentElement.clientWidth,
+          height: document.getElementById("root").offsetHeight,
+        });
+      }
+      request("ui/initialize", {
+        appInfo: { name: "yukino create_app", version: "1.0.0" },
+        appCapabilities: {},
+        protocolVersion: "2026-01-26",
+      })
+        .then((result) => {
+          applyHost(result && result.hostContext);
+          notify("ui/notifications/initialized");
+          statusEl.textContent = "Waiting for app…";
+          reportSize();
+          if (window.ResizeObserver) {
+            let frameID = 0;
+            new ResizeObserver(() => {
+              cancelAnimationFrame(frameID);
+              frameID = requestAnimationFrame(reportSize);
+            }).observe(document.getElementById("root"));
+          }
+        })
+        .catch((err) => {
+          titleEl.textContent = fallbackTitle;
+          frame.remove();
+          const alert = document.createElement("div");
+          alert.className = "error";
+          alert.setAttribute("role", "alert");
+          alert.textContent =
+            "Could not connect to the MCP host: " +
+            (err && err.message ? err.message : String(err));
+          document.getElementById("root").appendChild(alert);
+        });
+    </script>
+  </body>
+</html>

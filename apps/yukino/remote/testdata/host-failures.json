@@ -1,0 +1,166 @@
+{
+  "source_sha256": "de77e45e13eb390423aa1c13fd2094eb5c9e326a8bc576b2e00497467ed97449",
+  "scenarios": [
+    {
+      "name": "provider-unknown",
+      "messages": [
+        {
+          "type": "error",
+          "data": {
+            "message": "Unknown provider index: 99"
+          }
+        }
+      ]
+    },
+    {
+      "name": "provider-failed",
+      "messages": [
+        {
+          "type": "error",
+          "data": {
+            "message": "Failed to switch provider: <runtime-error>"
+          }
+        }
+      ]
+    },
+    {
+      "name": "provider-save-failed",
+      "messages": [
+        {
+          "type": "error",
+          "data": {
+            "message": "Failed to save provider: <runtime-error>"
+          }
+        }
+      ]
+    },
+    {
+      "name": "model-failed",
+      "messages": [
+        {
+          "type": "error",
+          "data": {
+            "message": "Failed to switch model: <runtime-error>"
+          }
+        }
+      ]
+    },
+    {
+      "name": "model-unchanged",
+      "messages": [
+        {
+          "type": "system",
+          "data": {
+            "message": "Model already set to m."
+          }
+        }
+      ]
+    },
+    {
+      "name": "image-empty",
+      "messages": [
+        {
+          "type": "image_error",
+          "data": {
+            "clientId": "image",
+            "message": "Uploaded image is empty."
+          }
+        }
+      ]
+    },
+    {
+      "name": "image-invalid",
+      "messages": [
+        {
+          "type": "image_error",
+          "data": {
+            "clientId": "image",
+            "message": "Uploaded file is not a recognized image (png, jpeg, gif, webp)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "image-truncated",
+      "messages": [
+        {
+          "type": "image_error",
+          "data": {
+            "clientId": "image",
+            "message": "Uploaded file is not a recognized image (png, jpeg, gif, webp)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "image-replay",
+      "messages": [
+        {
+          "type": "image_saved",
+          "data": {
+            "clientId": "image",
+            "path": "upload-6240e08e-3f01-8ef4-9d29-eb63bcce17da-sample_image.png"
+          }
+        },
+        {
+          "type": "image_saved",
+          "data": {
+            "clientId": "image",
+            "path": "upload-6240e08e-3f01-8ef4-9d29-eb63bcce17da-sample_image.png"
+          }
+        }
+      ]
+    },
+    {
+      "name": "resume-missing",
+      "messages": [
+        {
+          "type": "command_done",
+          "data": null
+        },
+        {
+          "type": "error",
+          "data": {
+            "message": "Session does not exist."
+          }
+        }
+      ]
+    },
+    {
+      "name": "resume-invalid-index",
+      "messages": [
+        {
+          "type": "command_done",
+          "data": null
+        },
+        {
+          "type": "error",
+          "data": {
+            "message": "Session does not exist."
+          }
+        }
+      ]
+    },
+    {
+      "name": "compact-failed",
+      "messages": [
+        {
+          "type": "system",
+          "data": {
+            "message": "Compacting conversation..."
+          }
+        },
+        {
+          "type": "error",
+          "data": {
+            "message": "fixture compact failure"
+          }
+        },
+        {
+          "type": "command_done",
+          "data": null
+        }
+      ]
+    }
+  ]
+}
